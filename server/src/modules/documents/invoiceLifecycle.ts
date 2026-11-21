@@ -29,6 +29,10 @@ import {
 import { encodeJsonField, fromJsonString } from "../../utils/jsonFields.js";
 import { round2, toNumber } from "../../utils/money.js";
 import {
+  addReservationPayment,
+  voidReservationPayment,
+} from "../reservationPayments/ledger.js";
+import {
   buildStructuredInvoice,
   parseInvoiceFiscal,
   validateInvoiceFiscal,
@@ -43,6 +47,16 @@ export const invoiceReadInclude = {
   },
   credit_notes: {
     select: { id: true, numero_facture: true, lifecycle_status: true },
+  },
+  reservation_payments: {
+    where: { voided_at: null },
+    select: {
+      id: true,
+      reservation_id: true,
+      method: true,
+      paid_on: true,
+      amount_cents: true,
+    },
   },
 } as const satisfies Prisma.FactureInclude;
 
@@ -752,35 +766,122 @@ export const shareableInvoice = async (id: string) => {
 
 export const updateInvoicePayment = async (
   id: string,
-  status: "reglee" | "non_reglee",
-) =>
-  prisma.$transaction(
-    async (tx) => {
-      const existing = await tx.facture.findUnique({ where: { id } });
-      if (!existing) throw invoiceError("Facture introuvable.", 404);
-      const saved = await tx.facture.update({
-        where: { id },
-        data: {
-          statut_paiement: status,
-          ...(existing.lifecycle_status === "draft"
-            ? { revision: { increment: 1 } }
-            : {}),
-        },
-        include: invoiceReadInclude,
-      });
-      await tx.auditLog.create({
-        data: {
-          organization_id: getOrganizationId(),
-          action: "invoice.payment_updated",
-          resource_type: "invoice",
-          resource_id: id,
-          metadata_json: JSON.stringify({
-            previous: existing.statut_paiement,
-            current: status,
-          }),
-        },
-      });
-      return saved;
-    },
-    { isolationLevel: "Serializable" },
-  );
+  input: {
+    statut_paiement: "reglee" | "non_reglee";
+    payment?: { method: string; paid_on: string };
+    expected_payment_id?: string;
+  },
+  userId?: string,
+) => {
+  const status = input.statut_paiement;
+  try {
+    return await prisma.$transaction(
+      async (tx) => {
+        const existing = await tx.facture.findUnique({
+          where: { id },
+          include: invoiceReadInclude,
+        });
+        if (!existing) throw invoiceError("Facture introuvable.", 404);
+        let paymentId: string | undefined;
+        if (
+          existing.document_kind === "invoice" &&
+          readInvoiceShare(existing.calculation_snapshot)
+        ) {
+          const activePayment = existing.reservation_payments[0];
+          if (status === "reglee" && activePayment) {
+            if (
+              input.payment &&
+              (input.payment.method !== activePayment.method ||
+                input.payment.paid_on !==
+                  activePayment.paid_on?.toISOString().slice(0, 10))
+            )
+              throw invoiceError(
+                "Un règlement existe déjà pour cette facture. Modifiez-le depuis la réservation.",
+              );
+            return existing;
+          }
+          if (status === "non_reglee" && activePayment) {
+            if (input.expected_payment_id !== activePayment.id)
+              throw invoiceError(
+                "Le règlement de la facture a changé. Actualisez la liste avant de réessayer.",
+              );
+            paymentId = activePayment.id;
+            await voidReservationPayment(
+              activePayment.reservation_id,
+              paymentId,
+              { db: tx, invoiceId: id },
+            );
+          } else if (status === "reglee") {
+            if (existing.lifecycle_status !== "issued")
+              throw invoiceError(
+                "Validez la facture avant d’enregistrer son règlement.",
+              );
+            const amount = round2(
+              toNumber(existing.solde_montant) ||
+                toNumber(existing.arrhes_montant),
+            );
+            if (amount <= 0 || !existing.reservation_id)
+              throw invoiceError(
+                "Cette facture n’a pas de solde à encaisser sur une réservation.",
+              );
+            if (
+              existing.credit_notes.some(
+                (note) => note.lifecycle_status === "issued",
+              )
+            )
+              throw invoiceError(
+                "Cette facture est annulée par un avoir émis.",
+              );
+            if (!input.payment)
+              throw invoiceError(
+                "Renseignez le moyen et la date du règlement.",
+                400,
+              );
+            paymentId = crypto.randomUUID();
+            await addReservationPayment(
+              existing.reservation_id,
+              {
+                ...input.payment,
+                id: paymentId,
+                amount,
+                purpose: "payment",
+                note: `Facture ${existing.numero_facture} · ${existing.locataire_nom}`,
+              },
+              userId,
+              { db: tx, invoiceId: id },
+            );
+          }
+        }
+        if (existing.statut_paiement === status && !paymentId) return existing;
+        const saved = await tx.facture.update({
+          where: { id },
+          data: {
+            statut_paiement: status,
+            ...(existing.lifecycle_status === "draft"
+              ? { revision: { increment: 1 } }
+              : {}),
+          },
+          include: invoiceReadInclude,
+        });
+        await tx.auditLog.create({
+          data: {
+            organization_id: getOrganizationId(),
+            user_id: userId,
+            action: "invoice.payment_updated",
+            resource_type: "invoice",
+            resource_id: id,
+            metadata_json: JSON.stringify({
+              previous: existing.statut_paiement,
+              current: status,
+              ...(paymentId && { reservation_payment_id: paymentId }),
+            }),
+          },
+        });
+        return saved;
+      },
+      { isolationLevel: "Serializable" },
+    );
+  } catch (error) {
+    throw normalizeConflict(error);
+  }
+};

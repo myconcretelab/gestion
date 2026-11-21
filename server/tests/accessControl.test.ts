@@ -179,6 +179,11 @@ test("le registre des règlements est réservé aux droits sur les montants, y c
     assert.equal(isAmountsOnlyApiPath(path), true);
     assert.equal(getRequiredBusinessPermission("POST", path), "reservations:write");
   }
+  const invoicePayment = "/invoices/i/payment";
+  assert.equal(getRequiredBusinessPermission("PATCH", invoicePayment), "invoices:write");
+  assert.deepEqual(getAdditionalBusinessPermissions("PATCH", invoicePayment, { payment: {} }), ["reservations:write"]);
+  assert.deepEqual(getAdditionalBusinessPermissions("PATCH", invoicePayment, { expected_payment_id: "payment" }), ["reservations:write"]);
+  assert.deepEqual(getAdditionalBusinessPermissions("PATCH", invoicePayment, { statut_paiement: "reglee" }), []);
   const redacted = redactMonetaryValues({ booking_source: "Direct", payment_tracking: { received: 200, remaining: 800, entries: [{ amount: 200 }] } });
   assert.deepEqual(redacted, { booking_source: "Direct", payment_tracking: {} });
 });

@@ -636,6 +636,7 @@ export default function ReservationPaymentsEditor({
             ) : null}
             {canWrite &&
             !entry.voided_at &&
+            !entry.source_invoice_id &&
             entry.origin !== "stripe" &&
             entry.origin !== "platform" ? (
               confirmVoid === entry.id ? (

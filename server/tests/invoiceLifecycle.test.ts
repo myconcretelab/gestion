@@ -179,6 +179,7 @@ before(async () => {
   const { runWithOrganization } =
     await import("../src/modules/organizations/context.js");
   const { default: invoices } = await import("../src/routes/invoices.js");
+  const { default: reservationPayments } = await import("../src/routes/reservationPayments.js");
   const { default: fiscalEntities } =
     await import("../src/modules/fiscal/routes.js");
   const app = express();
@@ -193,10 +194,11 @@ before(async () => {
     ),
   );
   app.use("/invoices", invoices);
+  app.use("/reservations/:id/payments", reservationPayments);
   app.use("/fiscal-entities", fiscalEntities);
   app.use(((error, _req, res, _next) =>
     res
-      .status(error.name === "ZodError" ? 400 : (error.status ?? 500))
+      .status(error.name === "ZodError" ? 400 : (error.status ?? error.statusCode ?? 500))
       .json({ error: error.message })) as express.ErrorRequestHandler);
   server = app.listen(0);
   await new Promise<void>((resolve) => server.once("listening", resolve));
@@ -1305,4 +1307,95 @@ test("un séjour est réparti au centime sans modifier sa réservation ni permet
   assert.equal(completed.body.invoices.length, 4);
   assert.equal(completed.body.remainingCents, 0);
   assert.deepEqual(await tenant.reservation.findUnique({ where: { id: reservation.id } }), reservation);
+
+  const ledgerUrl = `/reservations/${reservation.id}/payments`;
+  const historicalUrl = `/invoices/${id}/payment`;
+  const payment = {
+    statut_paiement: "reglee",
+    payment: { method: "Virement", paid_on: "2028-07-10" },
+  };
+  assert.equal((await request(historicalUrl, "PATCH", payment, orgB)).status, 404);
+  assert.equal((await request(historicalUrl, "PATCH", { statut_paiement: "reglee" })).status, 400);
+  assert.equal((await request(historicalUrl, "PATCH", {
+    ...payment, payment: { ...payment.payment, paid_on: "2028-02-30" },
+  })).status, 400);
+  assert.equal((await request(ledgerUrl)).body.received, 0);
+
+  // A historical paid flag can be reconciled explicitly, even if the PDF shows zero due.
+  const reconciled = await request(historicalUrl, "PATCH", payment);
+  assert.equal(reconciled.status, 200, JSON.stringify(reconciled.body));
+  const firstPayment = reconciled.body.reservation_payment;
+  assert.equal(firstPayment.amount_cents, 8551);
+  assert.equal(firstPayment.method, "Virement");
+  assert.equal(firstPayment.paid_on, "2028-07-10T12:00:00.000Z");
+  assert.equal((await request(historicalUrl, "PATCH", payment)).body.reservation_payment.id, firstPayment.id);
+  assert.equal((await request(historicalUrl, "PATCH", {
+    ...payment, payment: { ...payment.payment, method: "Espèces" },
+  })).status, 409);
+  assert.equal((await request(ledgerUrl)).body.remaining, 256.5);
+
+  const secondId = created.body.invoices.find((invoice: { name: string }) => invoice.name === "Destinataire 2").id;
+  const secondUrl = `/invoices/${secondId}/payment`;
+  assert.equal((await request(secondUrl, "PATCH", payment)).status, 409);
+  const secondDraft = await request(`/invoices/${secondId}`);
+  const secondPrepared = await request("/invoices/fiscal-preview", "POST", {
+    ...payload, split_invoice_id: secondId,
+  });
+  const secondFiscal = {
+    ...secondPrepared.body.fiscal_input,
+    buyer: fiscal.buyer,
+    lines: secondPrepared.body.fiscal_input.lines.map((line: Record<string, unknown>) => ({
+      ...line,
+      vat_category: "E",
+      vat_rate: 0,
+      exemption_reason: "TVA non applicable, article 293 B du CGI",
+    })),
+    reviewed: true,
+    tourist_tax_reviewed: true,
+    paid_amount: 10,
+    payment_terms: "Solde à l’arrivée",
+  };
+  const secondUpdated = await request(`/invoices/${secondId}`, "PUT", {
+    ...payload, fiscal_input: secondFiscal, revision: secondDraft.body.revision,
+  });
+  assert.equal(secondUpdated.status, 200, JSON.stringify(secondUpdated.body));
+  const secondIssued = await request(`/invoices/${secondId}/issue`, "POST", {
+    revision: secondUpdated.body.revision,
+  });
+  assert.equal(secondIssued.status, 200, JSON.stringify(secondIssued.body));
+  const deposit = await request(ledgerUrl, "POST", {
+    id: "79b8a9ba-16dc-4cab-90a5-ecfb1226dfcd", amount: 10, method: "Chèque",
+    purpose: "deposit", paid_on: "2028-07-09",
+  });
+  assert.equal(deposit.status, 201, JSON.stringify(deposit.body));
+  const secondPayment = { ...payment, payment: { ...payment.payment, method: "Carte" } };
+  const attempts = await Promise.all([
+    request(secondUrl, "PATCH", secondPayment),
+    request(secondUrl, "PATCH", secondPayment),
+  ]);
+  assert.ok(attempts.some((result) => result.status === 200), JSON.stringify(attempts));
+  assert.ok(attempts.every((result) => [200, 409].includes(result.status)), JSON.stringify(attempts));
+  const settled = await request(secondUrl, "PATCH", secondPayment);
+  assert.equal(settled.status, 200);
+  assert.equal(settled.body.statut_paiement, "reglee");
+  assert.equal(settled.body.reservation_payment.amount_cents, 7550);
+  assert.equal((await request(ledgerUrl)).body.remaining, 171);
+
+  assert.equal((await request(`${ledgerUrl}/${firstPayment.id}/void`, "POST")).status, 409);
+  assert.equal((await request(historicalUrl, "PATCH", { statut_paiement: "non_reglee" })).status, 409);
+  const undone = await request(historicalUrl, "PATCH", {
+    statut_paiement: "non_reglee",
+    expected_payment_id: firstPayment.id,
+  });
+  assert.equal(undone.status, 200, JSON.stringify(undone.body));
+  assert.equal(undone.body.statut_paiement, "non_reglee");
+  assert.equal(undone.body.reservation_payment, null);
+  const afterUndo = (await request(ledgerUrl)).body;
+  assert.equal(afterUndo.remaining, 256.51);
+  assert.ok(afterUndo.entries.find((entry: { id: string }) => entry.id === firstPayment.id).voided_at);
+  assert.ok(afterUndo.entries.find((entry: { id: string }) => entry.id === settled.body.reservation_payment.id).voided_at === null);
+  const reapplied = await request(historicalUrl, "PATCH", payment);
+  assert.equal(reapplied.status, 200, JSON.stringify(reapplied.body));
+  assert.notEqual(reapplied.body.reservation_payment.id, firstPayment.id);
+  assert.equal((await request(ledgerUrl)).body.remaining, 171);
 });

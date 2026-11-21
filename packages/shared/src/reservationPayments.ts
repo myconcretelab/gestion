@@ -96,6 +96,7 @@ export type ReservationPaymentEntry = {
   voided_at: string | null;
   refunded_amount?: number;
   reservation_id?: string;
+  source_invoice_id?: string;
   ota?: import("./ota.js").OtaAmounts;
 };
 export type ReservationPaymentTracking = {

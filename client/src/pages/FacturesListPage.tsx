@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import ActionMenu, { type ActionMenuItem } from "./shared/ActionMenu";
 import { apiFetch, isAbortError } from "../utils/api";
+import { canCurrentUserWritePage } from "../utils/auth";
 import type { Facture, Gite } from "../utils/types";
 import { invoiceDisplayNumber, invoiceLifecycleLabel } from "../utils/invoiceLifecycle";
 import { formatDate, formatEuro } from "../utils/format";
@@ -14,6 +15,7 @@ import {
   type DocumentEmailTemplateSettings,
 } from "../utils/documentEmail";
 import DocumentEmailComposerDialog from "./shared/DocumentEmailComposerDialog";
+import InvoicePaymentDialog from "./shared/InvoicePaymentDialog";
 import { useDebouncedValue } from "./shared/useDebouncedValue";
 import SandboxWorkshopEntry from "./shared/SandboxWorkshopEntry";
 
@@ -47,6 +49,9 @@ const FacturesListPage = () => {
     null,
   );
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [paymentDialog, setPaymentDialog] = useState<{ invoice: Facture; undo: boolean } | null>(null);
+  const canWrite = canCurrentUserWritePage("invoices");
+  const canWritePayment = canWrite && canCurrentUserWritePage("reservations");
 
   const queryString = useMemo(() => {
     const params = new URLSearchParams();
@@ -113,6 +118,10 @@ const FacturesListPage = () => {
   const togglePayment = async (facture: Facture) => {
     const nextStatus =
       facture.statut_paiement === "reglee" ? "non_reglee" : "reglee";
+    if (facture.split_stay && (nextStatus === "reglee" || facture.reservation_payment)) {
+      setPaymentDialog({ invoice: facture, undo: nextStatus === "non_reglee" });
+      return;
+    }
     setStatusUpdating((prev) => ({ ...prev, [facture.id]: true }));
     try {
       const updated = await apiFetch<Facture>(
@@ -238,6 +247,21 @@ const FacturesListPage = () => {
 
   return (
     <div>
+      {paymentDialog && (
+        <InvoicePaymentDialog
+          invoice={paymentDialog.invoice}
+          undo={paymentDialog.undo}
+          onClose={() => setPaymentDialog(null)}
+          onSaved={(updated) => {
+            setFactures((current) => current.map((item) => item.id === updated.id ? updated : item));
+            setPaymentDialog(null);
+            setError(null);
+            setNotice(paymentDialog.undo
+              ? "La saisie du règlement a été annulée sur la réservation."
+              : "Le règlement a été ajouté à la réservation.");
+          }}
+        />
+      )}
       <DocumentEmailComposerDialog
         open={Boolean(emailComposer)}
         title={
@@ -364,6 +388,13 @@ const FacturesListPage = () => {
                   Number(facture.arrhes_montant ?? 0);
                 const remaining = facture.lifecycle_status === "draft" ? facture.fiscal_issues?.length : undefined;
                 const editable = facture.lifecycle_status === "draft" && facture.document_kind !== "credit_note";
+                const paid = facture.statut_paiement === "reglee";
+                const canRecordPayment = facture.split_stay &&
+                  facture.lifecycle_status === "issued" &&
+                  Boolean(facture.reservation_id) &&
+                  totalMontant > 0 &&
+                  !facture.credit_notes?.some((note) => note.lifecycle_status === "issued");
+                const changesReservation = facture.split_stay && (!paid || facture.reservation_payment);
                 return (
                   <tr key={facture.id}>
                     <td>
@@ -401,16 +432,34 @@ const FacturesListPage = () => {
                         <label className="switch">
                           <input
                             type="checkbox"
-                            checked={facture.statut_paiement === "reglee"}
-                            disabled={Boolean(statusUpdating[facture.id])}
+                            aria-label={`Facture ${invoiceDisplayNumber(facture)} réglée`}
+                            checked={paid}
+                            disabled={!canWrite || Boolean(statusUpdating[facture.id]) ||
+                              Boolean(facture.split_stay && !canRecordPayment && !facture.reservation_payment) ||
+                              Boolean(changesReservation && !canWritePayment)}
                             onChange={() => togglePayment(facture)}
                           />
                           <span className="slider" />
                         </label>
                         <span>
-                          {facture.statut_paiement === "reglee" ? "Oui" : "Non"}
+                          {paid ? "Oui" : "Non"}
                         </span>
                       </div>
+                      {facture.reservation_payment ? (
+                        <div className="field-hint">
+                          {facture.reservation_payment.method}
+                          {facture.reservation_payment.paid_on && ` · ${formatDate(facture.reservation_payment.paid_on)}`}
+                        </div>
+                      ) : canWritePayment && paid && canRecordPayment ? (
+                        <button
+                          type="button"
+                          className="table-action table-action--neutral invoice-payment-action"
+                          onClick={() => setPaymentDialog({ invoice: facture, undo: false })}
+                          disabled={Boolean(statusUpdating[facture.id])}
+                        >
+                          Enregistrer le règlement
+                        </button>
+                      ) : null}
                     </td>
                     <td className="table-actions-cell">
                       <div className="table-actions">

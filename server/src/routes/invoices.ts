@@ -1,4 +1,4 @@
-import { reservationIncludedOptionCents, reservationTouristTax, reservationAmountToCollect } from "@contrats/shared";
+import { RESERVATION_MANUAL_PAYMENT_METHODS, reservationIncludedOptionCents, reservationTouristTax, reservationAmountToCollect } from "@contrats/shared";
 import { Router, type NextFunction, type Response } from "express";
 import { createSuperPdpEmissionRouter } from "../modules/superpdp/emissionRoutes.js";
 import { z } from "zod";
@@ -137,6 +137,11 @@ const invoiceShareUpdateSchema = invoiceSchema.pick({
 
 const paymentStatusSchema = z.object({
   statut_paiement: z.enum(["non_reglee", "reglee"]),
+  payment: z.object({
+    method: z.enum(RESERVATION_MANUAL_PAYMENT_METHODS),
+    paid_on: z.iso.date(),
+  }).optional(),
+  expected_payment_id: z.string().uuid().optional(),
 });
 const issuanceSchema = z.object({ revision: z.number().int().nonnegative() });
 const creditNoteSchema = z.object({ reason: z.string().trim().min(1).max(2000) });
@@ -206,6 +211,8 @@ const invoiceSeller = (invoice: any) => {
 const hydrateInvoice = (contrat: any) => ({
   ...hydrateInvoiceMoneyFields(contrat),
   split_stay: contrat.document_kind === "invoice" && Boolean(readInvoiceShare(contrat.calculation_snapshot)),
+  reservation_payments: undefined,
+  reservation_payment: contrat.reservation_payments?.[0] ?? null,
   frais_supplementaires: fromJsonString<InvoiceExtraFee[]>(contrat.frais_supplementaires, []),
   reservation_items: fromJsonString<InvoiceReservationItem[]>(contrat.reservation_items, []),
   options: fromJsonString<OptionsInput>(contrat.options, {}),
@@ -956,7 +963,8 @@ router.put("/:id", async (req, res, next) => {
 router.patch("/:id/payment", async (req, res, next) => {
   try {
     const data = paymentStatusSchema.parse(req.body);
-    const contrat = await updateInvoicePayment(req.params.id, data.statut_paiement);
+    const user = await getAuthenticatedAppUser(req);
+    const contrat = await updateInvoicePayment(req.params.id, data, user?.id);
     res.json(hydrateInvoice(contrat));
   } catch (err) {
     next(err);

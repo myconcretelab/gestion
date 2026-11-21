@@ -614,6 +614,12 @@ export type Contrat = {
 
 export type Facture = {
   split_stay?: boolean;
+  reservation_payment?: {
+    id: string;
+    method: string | null;
+    paid_on: string | null;
+    amount_cents: number;
+  } | null;
   fiscal_input?: import("@contrats/shared").InvoiceFiscalInput | null;
   fiscal_totals?: ReturnType<typeof import("@contrats/shared").computeInvoiceFiscal> | null;
   fiscal_issues?: string[];

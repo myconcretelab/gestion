@@ -1288,6 +1288,7 @@ model Facture {
   original_invoice Facture? @relation("InvoiceCredits", fields: [credited_invoice_id, organization_id], references: [id, organization_id], onDelete: Restrict)
   credit_notes Facture[] @relation("InvoiceCredits")
   electronic_transmissions ElectronicInvoiceTransmission[]
+  reservation_payments ReservationRecordedPayment[]
 
   @@unique([id, fiscal_entity_id, organization_id], map: "factures_id_entity_org_key")
   @@unique([organization_id, numero_facture], map: "factures_org_numero_key")
@@ -1823,6 +1824,7 @@ model GiteMonthlyEnergyReading {
 model ReservationRecordedPayment {
   id                String    @id @default(cuid())
   reservation_id    String
+  source_invoice_id String?
   amount_cents      Int
   method            String?
   purpose           String    @default("payment")
@@ -1838,6 +1840,9 @@ model ReservationRecordedPayment {
 
   reservation Reservation @relation(fields: [reservation_id], references: [id], onDelete: Restrict)
 
+  source_invoice Facture? @relation(fields: [source_invoice_id], references: [id], onDelete: Restrict, map: "recorded_payments_source_invoice_fkey")
+
+  @@index([source_invoice_id, voided_at], map: "recorded_payments_source_invoice_active_idx")
   @@index([organization_id, reservation_id], map: "reservation_recorded_payments_org_reservation_idx")
   @@index([organization_id, paid_on], map: "reservation_recorded_payments_org_paid_on_idx")
   @@map("reservation_recorded_payments")

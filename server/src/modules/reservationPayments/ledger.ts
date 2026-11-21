@@ -241,6 +241,9 @@ export const loadReservationPaymentTracking = async (
           origin: row.origin === "legacy" ? "legacy" : "manual",
           voided_at: iso(row.voided_at),
           reservation_id: row.reservation_id,
+          ...(row.source_invoice_id && {
+            source_invoice_id: row.source_invoice_id,
+          }),
           ...recordedTaxFields(row.tourist_tax_details),
           ...(row.ota_details
             ? {
@@ -752,12 +755,15 @@ export type NewRecordedPayment = {
   category?: OtaAmounts["category"];
   fee_amount?: number;
 };
+type InvoicePaymentTransaction = { db: Db; invoiceId: string };
+
 export const addReservationPayment = async (
   id: string,
   input: NewRecordedPayment,
   userId?: string,
-) =>
-  ledgerTransaction(async (tx) => {
+  invoice?: InvoicePaymentTransaction,
+) => {
+  const work = async (tx: Db) => {
     const stay = await lockedStay(id, tx);
     const existing = await tx.reservationRecordedPayment.findUnique({
       where: { id: input.id },
@@ -931,6 +937,7 @@ export const addReservationPayment = async (
       data: {
         id: input.id,
         reservation_id: stay.canonicalId,
+        source_invoice_id: invoice?.invoiceId,
         amount_cents: cents(input.amount),
         method: input.method,
         purpose: input.purpose,
@@ -959,7 +966,9 @@ export const addReservationPayment = async (
       });
     await syncManagedContractPayments(id, tx);
     return getReservationPaymentTracking(id, tx);
-  });
+  };
+  return invoice ? work(invoice.db) : ledgerTransaction(work);
+};
 
 export const updateReservationPaymentTouristTax = async (
   id: string,
@@ -1021,8 +1030,12 @@ export const updateReservationPaymentTouristTax = async (
     return getReservationPaymentTracking(id, tx);
   });
 
-export const voidReservationPayment = async (id: string, paymentId: string) =>
-  ledgerTransaction(async (tx) => {
+export const voidReservationPayment = async (
+  id: string,
+  paymentId: string,
+  invoice?: InvoicePaymentTransaction,
+) => {
+  const work = async (tx: Db) => {
     const stay = await lockedStay(id, tx);
     let tracking = await getReservationPaymentTracking(id, tx);
     if (!tracking.managed) {
@@ -1043,6 +1056,8 @@ export const voidReservationPayment = async (id: string, paymentId: string) =>
       where: { id: paymentId, reservation_id: { in: stay.ids } },
     });
     if (!row) throw ledgerError("Règlement introuvable.", 404);
+    if (row.source_invoice_id && row.source_invoice_id !== invoice?.invoiceId)
+      throw ledgerError("Annulez ce règlement depuis la liste des factures.");
     if (!row.voided_at)
       await tx.reservationRecordedPayment.update({
         where: { id: row.id },
@@ -1050,7 +1065,9 @@ export const voidReservationPayment = async (id: string, paymentId: string) =>
       });
     await syncManagedContractPayments(id, tx);
     return getReservationPaymentTracking(id, tx);
-  });
+  };
+  return invoice ? work(invoice.db) : ledgerTransaction(work);
+};
 
 export const updateReservationPaymentMethod = async (
   id: string,
