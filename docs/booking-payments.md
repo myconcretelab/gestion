@@ -39,7 +39,9 @@ La page de retour doit charger le widget Booked. L’URL est imposée par la con
 
 `NODE_ENV=production` ne déclenche jamais à lui seul le mode réel. Un choix inconnu, une clé incompatible ou une configuration incomplète masque le paiement en ligne ; le parcours sur place avec approbation manuelle reste disponible. Le réel est refusé hors production et vers une page de retour locale. Le fournisseur vérifie aussi que la clé appartient au compte configuré et que l’organisme courant est autorisé.
 
-Renseigner l’URL publique des conditions générales dans les [informations publiques du compte Stripe](https://dashboard.stripe.com/settings/public) avant d’activer le parcours carte. Vérifier en mode test que Checkout affiche le lien voulu et exige de cocher la case avant le paiement. Les CGV acceptées et le paiement déclenchent la confirmation des nouvelles réservations par carte.
+L’acceptation des CGV est obligatoire dans Checkout pour les arrhes ou la totalité du séjour, quel que soit le réglage de confirmation du gîte. Le lien de la case renvoie à la version publiée dans Gestion, sous `/conditions-de-location/2026-11-28.html` sur `APP_PUBLIC_URL`. La session Stripe conserve l’URL présentée au voyageur dans `booking_terms_url`.
+
+Renseigner cette même URL dans les [informations publiques du compte Stripe](https://dashboard.stripe.com/settings/public). Vérifier en mode test que Checkout ouvre les bonnes CGV et exige de cocher la case avant le paiement. Les CGV acceptées et le paiement déclenchent la confirmation des nouvelles réservations par carte. Pour une nouvelle version des CGV, créer une page datée et conserver les versions déjà acceptées.
 
 Les configurations, clés, secrets de webhook et bases de données de chaque installation restent séparés. Le réglage `STRIPE_MODE` des abonnements de Gestion n’influence pas les encaissements de séjours. Aucun réglage ni secret ne doit être transmis par le navigateur ou enregistré dans Git.
 

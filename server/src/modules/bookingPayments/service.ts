@@ -92,6 +92,9 @@ export const createBookingCheckout = async (
   const purpose = payment.purpose;
   const amount = payment.amount_cents;
   const expires = Math.floor(payment.expires_at.getTime() / 1000);
+  const termsUrl = payment.terms_required
+    ? new URL("/conditions-de-location/2026-11-28.html", env.APP_PUBLIC_URL).href
+    : null;
   const resultUrl = (result: string) =>
     `${config.returnUrl}#booked_payment=${encodeURIComponent(payment.id)}&token=${token}&result=${result}`;
   // Persist the intent first. A timed-out create call can still have created Checkout;
@@ -99,7 +102,16 @@ export const createBookingCheckout = async (
   const session = await stripe.checkout.sessions.create(
     {
       mode: "payment",
-      ...(payment.terms_required ? { consent_collection: { terms_of_service: "required" } } : {}),
+      ...(termsUrl
+        ? {
+            consent_collection: { terms_of_service: "required" },
+            custom_text: {
+              terms_of_service_acceptance: {
+                message: `J’accepte les [conditions générales de location](${termsUrl}).`,
+              },
+            },
+          }
+        : {}),
       allowed_payment_method_types: ["card"],
       locale: "fr",
       customer_email: request.email || undefined,
@@ -107,6 +119,7 @@ export const createBookingCheckout = async (
       metadata: {
         booking_payment_id: payment.id,
         organization_id: getOrganizationId(),
+        ...(termsUrl ? { booking_terms_url: termsUrl } : {}),
       },
       payment_intent_data: { metadata: { booking_payment_id: payment.id } },
       line_items: checkoutStayLines(

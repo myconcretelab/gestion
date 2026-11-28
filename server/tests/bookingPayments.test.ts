@@ -212,6 +212,54 @@ const mockPaymentMessaging = async (t: TestContext) => {
   return { sent, jobs };
 };
 
+test("Checkout affiche les mêmes CGV pour chaque gîte, quel que soit le réglage du contrat", async (t) => {
+  const sessions: Stripe.Checkout.SessionCreateParams[] = [];
+  t.mock.method(Stripe.StripeResource.prototype, "_makeRequest", async (
+    method: string,
+    path: string,
+    params: Stripe.Checkout.SessionCreateParams,
+  ) => {
+    if (method === "GET" && path === "/v1/account") return { id: "acct_fake" };
+    assert.equal(method, "POST");
+    assert.equal(path, "/v1/checkout/sessions");
+    sessions.push(params);
+    return { id: "cs_test_terms_" + sessions.length, url: "https://checkout.stripe.com/c/pay/cs_test_terms" };
+  });
+  await withStripeEnvironment({ BOOKING_STRIPE_SECRET_KEY: "sk_test_terms_fixture" }, async () => {
+    const giteId = "gite-payment-test";
+    try {
+      for (const contractRequired of [false, true]) {
+        await inOrg(() => db.default.gite.update({
+          where: { id: giteId },
+          data: { booking_contract_required: contractRequired },
+        }));
+        for (const purpose of ["deposit", "full"] as const) {
+          const { request, token } = await fixture(purpose);
+          await inOrg(() => service.createBookingCheckout(request.id, token));
+        }
+      }
+    } finally {
+      await inOrg(() => db.default.gite.update({
+        where: { id: giteId },
+        data: { booking_contract_required: false },
+      }));
+    }
+  });
+  assert.equal(sessions.length, 4);
+  const termsUrl = sessions[0].metadata?.booking_terms_url;
+  assert.ok(typeof termsUrl === "string");
+  const termsPath = new URL(termsUrl).pathname;
+  assert.match(termsPath, /^\/conditions-de-location\/\d{4}-\d{2}-\d{2}\.html$/);
+  const termsFile = new URL(`../../client/public${termsPath}`, import.meta.url);
+  assert.match(fs.readFileSync(termsFile, "utf8"), /Conditions générales de location/);
+  for (const session of sessions) {
+    assert.equal(session.consent_collection?.terms_of_service, "required");
+    assert.equal(session.metadata?.booking_terms_url, termsUrl);
+    assert.ok(session.custom_text?.terms_of_service_acceptance);
+    assert.ok(session.custom_text.terms_of_service_acceptance.message.includes(termsUrl));
+  }
+});
+
 test("Stripe confirme uniquement une nouvelle session qui atteste l’acceptation des CGV", async () => {
   await inOrg(async () => {
     const withoutConsent = await fixture();
