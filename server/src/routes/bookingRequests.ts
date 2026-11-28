@@ -12,6 +12,7 @@ import {
   ensureBookingRequestPending,
   expireStaleBookingRequests,
   getBookingRequestHoldExpiresAt,
+  getBookingOptionDeadline,
   hydrateBookingRequest,
   parseBookedDateInput,
   reviseBookingRequestOptions,
@@ -40,6 +41,11 @@ const decisionSchema = z.object({
 
 const internalNoteSchema = z.object({
   internal_note: z.string().trim().max(20_000).optional().default(""),
+});
+
+const optionSchema = z.object({
+  deadline: z.iso.date().optional(),
+  internal_note: z.string().trim().max(20_000).optional(),
 });
 
 const dateUpdateSchema = z.object({
@@ -96,7 +102,9 @@ const bookingRequestGiteSelect = {
 } satisfies Prisma.GiteSelect;
 
 const bookingRequestInclude = {
-  payment: { select: { id: true, status: true, purpose: true, amount_cents: true, paid_amount_cents: true, total_cents: true, refunded_amount_cents: true, paid_at: true, review_reason: true } },
+  contract: { select: { id: true, numero_contrat: true, date_envoi_email: true,
+    statut_reception_contrat: true, signed_document_path: true, statut_paiement_arrhes: true, arrhes_montant: true } },
+  payment: { select: { id: true, status: true, purpose: true, amount_cents: true, paid_amount_cents: true, total_cents: true, refunded_amount_cents: true, paid_at: true, terms_accepted_at: true, review_reason: true } },
   gite: { select: bookingRequestGiteSelect },
   approved_reservation: {
     select: {
@@ -399,6 +407,38 @@ router.post("/:id/internal-note", async (req, res, next) => {
   }
 });
 
+router.post("/:id/option", async (req, res, next) => {
+  try {
+    const { deadline, internal_note } = optionSchema.parse(req.body ?? {});
+    const request = await loadBookingRequest(req.params.id);
+    if (!request) return res.status(404).json({ error: "Demande introuvable." });
+    if (!request.contract_required) {
+      return res.status(409).json({ error: "Cette demande suit le parcours de confirmation directe." });
+    }
+    ensureBookingRequestPending(request);
+
+    const updated = await prisma.$transaction(async (tx) => {
+      await lockBookingGite(tx, request.gite_id);
+      await assertTransactionAvailability(tx, request);
+      const now = new Date();
+      return tx.bookingRequest.update({
+        where: { id: request.id, status: "pending", updatedAt: request.updatedAt, hold_expires_at: { gt: now } },
+        data: {
+          status: "option",
+          hold_expires_at: getBookingOptionDeadline(request.date_entree, now, deadline),
+          internal_note: internal_note === undefined ? request.internal_note : internal_note || null,
+        },
+        include: bookingRequestInclude,
+      });
+    });
+    res.json(toBookingRequestPayload(updated));
+  } catch (error) {
+    const mapped = mapBookedError(error);
+    if (mapped) return res.status(mapped.status).json(mapped.body);
+    next(error);
+  }
+});
+
 router.post("/:id/approve", async (req, res, next) => {
   try {
     await expireStaleBookingRequests();
@@ -409,6 +449,9 @@ router.post("/:id/approve", async (req, res, next) => {
     }
 
     ensureBookingRequestPending(bookingRequest);
+    if (bookingRequest.contract_required) {
+      return res.status(409).json({ error: "Mettez les dates en option et confirmez depuis le retour du contrat." });
+    }
     const resolvedInternalNote =
       internal_note === undefined ? String(bookingRequest.internal_note ?? "").trim() : internal_note;
 

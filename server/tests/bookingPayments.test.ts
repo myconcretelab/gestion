@@ -106,6 +106,7 @@ const fixture = async (
       },
       client_reference_id: request.payment!.id,
       payment_status: "paid",
+      consent: { terms_of_service: "accepted", promotions: null },
       status: "complete",
       amount_total: request.payment!.amount_cents,
       currency: "eur",
@@ -210,6 +211,27 @@ const mockPaymentMessaging = async (t: TestContext) => {
   });
   return { sent, jobs };
 };
+
+test("Stripe confirme uniquement une nouvelle session qui atteste l’acceptation des CGV", async () => {
+  await inOrg(async () => {
+    const withoutConsent = await fixture();
+    assert.equal(await service.applyVerifiedSession({ ...withoutConsent.session, consent: null }), "requires_review");
+    const pending = await db.default.bookingRequest.findUniqueOrThrow({
+      where: { id: withoutConsent.request.id }, include: { payment: true },
+    });
+    assert.equal(pending.approved_reservation_id, null);
+    assert.equal(pending.payment?.terms_accepted_at, null);
+    assert.match(pending.payment?.review_reason ?? "", /conditions générales/);
+
+    const accepted = await fixture();
+    assert.equal(await service.applyVerifiedSession(accepted.session), "confirmed");
+    const approved = await db.default.bookingRequest.findUniqueOrThrow({
+      where: { id: accepted.request.id }, include: { payment: true },
+    });
+    assert.ok(approved.approved_reservation_id);
+    assert.ok(approved.payment?.terms_accepted_at);
+  });
+});
 
 test("SMS après paiement des arrhes ou de la totalité : texte configuré et un seul envoi", async (t) => {
   const { sent, jobs } = await mockPaymentMessaging(t);
@@ -1522,4 +1544,132 @@ test("un paiement complet du formulaire conserve la ventilation du devis Stripe"
     assert.equal(tracking.entries[0].tourist_tax?.amountCents, 600);
     assert.equal(tracking.entries[0].tourist_tax_stale, false);
   });
+});
+
+test("une demande en option bloque les dates et confirme une seule fois après le retour complet", async () => {
+  const { default: requestsRouter } = await import("../src/routes/bookingRequests.js");
+  const { default: contractsRouter } = await import("../src/routes/contracts.js");
+  const { loadBookedConflicts } = await import("../src/services/booked.js");
+  const app = express();
+  app.use(express.json());
+  app.use((_req, _res, next) => { void inOrg(async () => next()); });
+  app.use("/requests", requestsRouter);
+  app.use("/contracts", contractsRouter);
+  app.use((error: any, _req: any, res: any, _next: any) => {
+    res.status(error.statusCode ?? 500).json({ error: error.message });
+  });
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve) => server.once("listening", resolve));
+  const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const post = (route: string, json = {}, method = "POST") => fetch(base + route, {
+    method,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(json),
+  });
+  try {
+    const request = await inOrg(() => db.default.bookingRequest.create({
+      data: {
+        gite_id: "gite-payment-test",
+        contract_required: true,
+        hote_nom: "Voyageur en option",
+        email: "option@example.test",
+        telephone: "0600000000",
+        date_entree: new Date("2090-07-01"),
+        date_sortie: new Date("2090-07-04"),
+        nb_nuits: 3,
+        nb_adultes: 1,
+        pricing_snapshot: JSON.stringify(quote),
+        hold_expires_at: new Date(Date.now() + 3_600_000),
+      },
+    }));
+    assert.equal((await post(`/requests/${request.id}/approve`)).status, 409);
+    const optionResponse = await post(`/requests/${request.id}/option`);
+    assert.equal(optionResponse.status, 200);
+    const option = await optionResponse.json();
+    assert.equal(option.status, "option");
+    assert.equal(option.approved_reservation_id, null);
+    const conflicts = await inOrg(() => loadBookedConflicts({
+      giteId: request.gite_id,
+      dateEntree: request.date_entree,
+      dateSortie: request.date_sortie,
+    }));
+    assert.deepEqual(conflicts.bookingRequests.map((item) => item.id), [request.id]);
+    assert.deepEqual(conflicts.reservations, []);
+
+    const previousSkipPdf = process.env.SKIP_PDF_GENERATION;
+    process.env.SKIP_PDF_GENERATION = "1";
+    let contractResponse: Response;
+    try {
+      contractResponse = await post("/contracts", {
+        gite_id: request.gite_id,
+        booking_request_id: request.id,
+        locataire_nom: request.hote_nom,
+        locataire_email: request.email,
+        locataire_tel: request.telephone,
+        nb_adultes: 1,
+        nb_enfants_2_17: 0,
+        date_debut: request.date_entree.toISOString().slice(0, 10),
+        date_fin: request.date_sortie.toISOString().slice(0, 10),
+        heure_arrivee: "17:00",
+        heure_depart: "12:00",
+        prix_par_nuit: 100,
+        arrhes_montant: 90,
+        arrhes_date_limite: option.hold_expires_at.slice(0, 10),
+        caution_montant: 0,
+        cheque_menage_montant: 0,
+      });
+    } finally {
+      if (previousSkipPdf === undefined) delete process.env.SKIP_PDF_GENERATION;
+      else process.env.SKIP_PDF_GENERATION = previousSkipPdf;
+    }
+    const contract = await contractResponse.json();
+    assert.equal(contractResponse.status, 201, JSON.stringify(contract));
+    assert.equal(contract.booking_request_id, request.id);
+    assert.equal(contract.reservation_id, null);
+    const confirmPath = `/contracts/${contract.id}/confirm-option`;
+    const returnPath = `/contracts/${contract.id}/return-processing`;
+    assert.equal((await post(`/contracts/${contract.id}/create-linked-reservation`)).status, 409);
+    assert.equal((await post(confirmPath)).status, 409);
+    assert.equal((await post(returnPath, { statut_reception_contrat: "recu" }, "PATCH")).status, 200);
+    assert.equal((await post(confirmPath)).status, 409);
+    assert.equal((await post(returnPath, { statut_paiement_arrhes: "recu" }, "PATCH")).status, 200);
+    const elapsedDay = new Date(Date.now() - 2 * 86_400_000);
+    await inOrg(async () => {
+      await db.default.bookingRequest.update({ where: { id: request.id }, data: { hold_expires_at: elapsedDay } });
+      await db.default.contrat.update({ where: { id: contract.id }, data: { arrhes_date_limite: elapsedDay } });
+    });
+    const expired = await (await fetch(base + `/requests/${request.id}`)).json();
+    assert.equal(expired.status, "option_expired");
+    assert.equal((await post(confirmPath)).status, 409);
+
+    const overlapping = await inOrg(() => db.default.reservation.create({ data: {
+      gite_id: request.gite_id,
+      hote_nom: "Autre réservation",
+      date_entree: request.date_entree,
+      date_sortie: request.date_sortie,
+      nb_nuits: 3,
+      nb_adultes: 1,
+      prix_par_nuit: 100,
+      prix_total: 300,
+    } }));
+    assert.equal((await post(confirmPath, { accept_expired: true })).status, 409);
+    await inOrg(() => db.default.reservation.delete({ where: { id: overlapping.id } }));
+    const confirmed = await post(confirmPath, { accept_expired: true });
+    assert.equal(confirmed.status, 200);
+    const reservationId = (await confirmed.json()).reservation_id;
+    assert.ok(reservationId);
+    assert.equal((await (await post(confirmPath)).json()).reservation_id, reservationId);
+    await inOrg(async () => {
+      const updated = await db.default.bookingRequest.findUniqueOrThrow({ where: { id: request.id } });
+      assert.equal(updated.status, "approved");
+      assert.equal(updated.approved_reservation_id, reservationId);
+      assert.equal(await db.default.reservation.count({ where: { origin_reference: request.id } }), 1);
+      assert.equal(await db.default.organizationJob.count({ where: {
+        type: { startsWith: "booking.contract_confirmation." },
+        idempotency_key: { endsWith: request.id },
+      } }), 3);
+    });
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 });

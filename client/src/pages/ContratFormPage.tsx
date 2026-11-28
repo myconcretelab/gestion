@@ -5,7 +5,7 @@ import TouristTaxStayEditor from "./shared/TouristTaxStayEditor";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { apiFetch, isAbortError } from "../utils/api";
-import type { Contrat, ContratOptions, Reservation } from "../utils/types";
+import type { BookingRequest, Contrat, ContratOptions, Reservation } from "../utils/types";
 import { formatEuro } from "../utils/format";
 import {
   addDays,
@@ -87,7 +87,8 @@ const ContratFormPage = () => {
   const { id } = useParams();
   const [searchParams] = useSearchParams();
   const isEdit = Boolean(id);
-  const fromReservationId = (searchParams.get("fromReservationId") ?? "").trim();
+  const fromBookingRequestId = isEdit ? "" : (searchParams.get("fromBookingRequestId") ?? "").trim();
+  const fromReservationId = fromBookingRequestId ? "" : (searchParams.get("fromReservationId") ?? "").trim();
   const [giteId, setGiteId] = useState("");
   const [locataireNom, setLocataireNom] = useState("");
   const [locataireAdresse, setLocataireAdresse] = useState("");
@@ -127,6 +128,7 @@ const ContratFormPage = () => {
   const [loadingFromReservation, setLoadingFromReservation] = useState(false);
   const [sourceReservationLabel, setSourceReservationLabel] = useState<string | null>(null);
   const [prefilledReservationGiteId, setPrefilledReservationGiteId] = useState<string | null>(null);
+  const [loadedBookingOption, setLoadedBookingOption] = useState<string | null>(null);
   const [linkedReservationId, setLinkedReservationId] = useState<string | null>(null);
   const gites = useDocumentGites({
     setSelectedGiteId: setGiteId,
@@ -263,13 +265,58 @@ const ContratFormPage = () => {
   }, [isEdit, fromReservationId]);
 
   useEffect(() => {
-    if (isEdit || fromReservationId) return;
+    if (!fromBookingRequestId) return;
+    const controller = new AbortController();
+    setLoadingFromReservation(true);
+    setError(null);
+    apiFetch<BookingRequest>(`/booking-requests/${fromBookingRequestId}`, { signal: controller.signal })
+      .then((request) => {
+        if (controller.signal.aborted) return;
+        if (request.status !== "option" || request.contract) {
+          throw new Error("Ouvrez la demande pour retrouver son contrat ou vérifier le statut de l’option.");
+        }
+        setLoadedBookingOption(request.id);
+        setLinkedReservationId(null);
+        setSourceReservationLabel(request.hote_nom);
+        setPrefilledReservationGiteId(request.gite_id);
+        setGiteId(request.gite_id);
+        setLocataireNom(request.hote_nom);
+        setLocataireAdresse("");
+        setLocataireTel(request.telephone ?? "");
+        setLocataireEmail(request.email ?? "");
+        setNbAdultes(request.nb_adultes);
+        setNbEnfants(request.nb_enfants_2_17);
+        setDateDebut(toDateInputValue(request.date_entree));
+        setDateFin(toDateInputValue(request.date_sortie));
+        setPrixParNuit(request.pricing_snapshot.montant_hebergement / request.nb_nuits);
+        setRemiseMode("euro");
+        setRemiseValue("");
+        setOptions(mergeOptions(request.options));
+        setArrhesDateTouched(true);
+        setArrhesDateLimite(toDateInputValue(request.hold_expires_at));
+        setArrhesAuto(false);
+        setArrhesMontant(String(request.pricing_snapshot.arrhes_theoriques));
+        setStatutArrhes("non_recu");
+        setDatePaiementArrhes("");
+        setModePaiementArrhes("");
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Impossible de charger l’option.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingFromReservation(false);
+      });
+    return () => controller.abort();
+  }, [fromBookingRequestId]);
+
+  useEffect(() => {
+    if (isEdit || fromReservationId || fromBookingRequestId) return;
     setLoadingFromReservation(false);
     setSourceReservationLabel(null);
     setPrefilledReservationGiteId(null);
     setLinkedReservationId(null);
     setLocataireEmail("");
-  }, [isEdit, fromReservationId]);
+  }, [isEdit, fromReservationId, fromBookingRequestId]);
 
   useEffect(() => {
     if (isEdit && editingContract && giteId === editingContract.gite_id) return;
@@ -306,6 +353,8 @@ const ContratFormPage = () => {
     options,
   });
 
+  const fixedOptionTerms = Boolean(fromBookingRequestId || editingContract?.booking_request_id);
+
   const updateOption = (key: ServiceOptionKey, value: any) => {
     setOptions((prev) => ({ ...prev, [key]: { ...prev[key], ...value } }));
   };
@@ -315,19 +364,19 @@ const ContratFormPage = () => {
   };
 
   useEffect(() => {
-    if (!selectedGite) return;
+    if (!selectedGite || fixedOptionTerms) return;
     if (prixNuitListe.length > 0 && !prixNuitListe.includes(prixParNuit)) {
       setPrixParNuit(prixNuitListe[0]);
     }
-  }, [selectedGite, prixNuitListe, prixParNuit]);
+  }, [selectedGite, prixNuitListe, prixParNuit, fixedOptionTerms]);
 
   useEffect(() => {
     if (!selectedGite) return;
     if (isEdit && editingContract && selectedGite.id === editingContract.gite_id) return;
-    if (!isEdit && prefilledReservationGiteId && selectedGite.id === prefilledReservationGiteId) return;
+    if (!isEdit && !fromBookingRequestId && prefilledReservationGiteId === selectedGite.id) return;
     setHeureArrivee(selectedGite.heure_arrivee_defaut || "17:00");
     setHeureDepart(selectedGite.heure_depart_defaut || "12:00");
-  }, [selectedGite, isEdit, editingContract, prefilledReservationGiteId]);
+  }, [selectedGite, isEdit, editingContract, prefilledReservationGiteId, fromBookingRequestId]);
 
   useEffect(() => {
     if (!selectedGite) return;
@@ -414,6 +463,7 @@ const ContratFormPage = () => {
       clauses: clausesText ? { texte_additionnel: clausesText } : {},
       statut_paiement_arrhes: statutArrhes,
       reservation_id: linkedReservationId,
+      booking_request_id: loadedBookingOption ?? undefined,
     };
 
     if (arrhesMontant.trim()) {
@@ -453,6 +503,7 @@ const ContratFormPage = () => {
     datePaiementArrhes,
     modePaiementArrhes,
     linkedReservationId,
+    loadedBookingOption,
   ]);
 
   const payloadKey = useMemo(() => JSON.stringify(previewPayload), [previewPayload]);
@@ -498,7 +549,7 @@ const ContratFormPage = () => {
     endpointBase: "/contracts",
     id,
     isEdit,
-    canSubmit: Boolean(giteId),
+    canSubmit: Boolean(giteId) && (!fromBookingRequestId || loadedBookingOption === fromBookingRequestId),
     payload: previewPayload,
     payloadKey,
     getValidationFieldErrors,
@@ -536,7 +587,7 @@ const ContratFormPage = () => {
       {error && <div className="note">{error}</div>}
       {!isEdit && loadingFromReservation && <div className="note">Préremplissage depuis la réservation...</div>}
       {!isEdit && !loadingFromReservation && sourceReservationLabel && (
-        <div className="note note--success">Contrat prérempli depuis la réservation de {sourceReservationLabel}.</div>
+        <div className="note note--success">Contrat prérempli depuis {fromBookingRequestId ? "la demande en option" : "la réservation"} de {sourceReservationLabel}.</div>
       )}
       <div className="card">
         <div className="section-title">Infos locataire</div>
@@ -545,6 +596,7 @@ const ContratFormPage = () => {
             Gîte
             <select
               value={giteId}
+              disabled={fixedOptionTerms}
               onChange={(e) => {
                 clearFieldError("gite_id");
                 setGiteId(e.target.value);
@@ -663,6 +715,7 @@ const ContratFormPage = () => {
                 <input
                   type="date"
                   value={dateDebut}
+                  readOnly={fixedOptionTerms}
                   onChange={(e) => {
                     clearFieldError("date_debut");
                     handleDateDebutChange(e.target.value);
@@ -675,6 +728,7 @@ const ContratFormPage = () => {
                 <input
                   type="date"
                   value={dateFin}
+                  readOnly={fixedOptionTerms}
                   min={minDateFin}
                   onChange={(e) => {
                     clearFieldError("date_fin");
@@ -723,8 +777,8 @@ const ContratFormPage = () => {
           <div className="field-group">
             <div className="field-group__label">Tarif séjour</div>
             <label className={getFieldClassName("prix_par_nuit")}>
-              Prix par nuit
-              {prixNuitListe.length > 0 ? (
+              {fixedOptionTerms ? "Prix moyen par nuit" : "Prix par nuit"}
+              {!fixedOptionTerms && prixNuitListe.length > 0 ? (
                 <select
                   value={prixParNuit}
                   onChange={(e) => {
@@ -742,14 +796,14 @@ const ContratFormPage = () => {
                 <>
                   <input
                     type="number"
-                    step={1}
+                    step={fixedOptionTerms ? "any" : 1}
                     value={prixParNuit}
                     onChange={(e) => {
                       clearFieldError("prix_par_nuit");
                       setPrixParNuit(Number(e.target.value));
                     }}
                   />
-                  <div className="field-hint">Ajoutez des tarifs dans la gestion des gîtes.</div>
+                  {!fixedOptionTerms ? <div className="field-hint">Ajoutez des tarifs dans la gestion des gîtes.</div> : null}
                 </>
               )}
               {renderFieldError("prix_par_nuit")}
@@ -809,10 +863,11 @@ const ContratFormPage = () => {
               {renderFieldError("arrhes_montant")}
             </div>
             <label className={getFieldClassName("arrhes_date_limite")}>
-              Date limite arrhes
+              {fixedOptionTerms ? "Échéance de l’option" : "Date limite arrhes"}
               <input
                 type="date"
                 value={arrhesDateLimite}
+                  readOnly={fixedOptionTerms}
                 onChange={(e) => {
                   clearFieldError("arrhes_date_limite");
                   setArrhesDateTouched(true);
@@ -947,7 +1002,7 @@ const ContratFormPage = () => {
           onChange={tourist_tax => setOptions(previous => ({ ...previous, tourist_tax }))}
           nights={totals.nbNuits} adults={nbAdultes} children={nbEnfants}
           accommodation={totals.totalSansOptions} start={dateDebut}
-          initialize={!isEdit && !fromReservationId} />
+          initialize={!isEdit && !fromReservationId && !fromBookingRequestId} />
         <div className="option-grid">
           <div className="option-card option-card--rules">
             <div className="option-title">Règles du gîte</div>
@@ -1272,13 +1327,14 @@ const ContratFormPage = () => {
                 Télécharger le PDF
               </button>
               {createdContract.locataire_email?.trim() && (
-                <Link to={`/contrats?${new URLSearchParams({ q: createdContract.numero_contrat, email: createdContract.id })}`}>
+                <Link to={fixedOptionTerms
+                  ? `/contrats/${createdContract.id}?action=email`
+                  : `/contrats?${new URLSearchParams({ q: createdContract.numero_contrat, email: createdContract.id })}`}>
                   Envoyer par email
                 </Link>
               )}
-              <Link to={`/contrats?${new URLSearchParams({ q: createdContract.numero_contrat })}`}>
-                Voir dans la liste des contrats
-              </Link>
+              {fixedOptionTerms ? <Link to={`/contrats/${createdContract.id}`}>Voir le contrat</Link>
+                : <Link to={`/contrats?${new URLSearchParams({ q: createdContract.numero_contrat })}`}>Voir dans la liste des contrats</Link>}
             </>
           )}
         </div>

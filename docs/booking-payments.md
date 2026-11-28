@@ -2,11 +2,17 @@
 
 Le client choisit, après ses coordonnées et options :
 
-- **Paiement sur place** : demande en attente, approbation manuelle et blocage habituel de 24 h.
+- **Paiement sur place** : demande en attente et blocage initial de 24 h. Le mode par gîte détermine si l’approbation confirme le séjour ou ouvre une option en attendant le contrat.
 - **Arrhes par carte** : montant `arrhes_theoriques` du devis existant (taux du gîte sur l’hébergement). Les options restent comprises dans le total du séjour et le solde restant.
 - **Totalité par carte** : montant `total_global`, options et taxe collectée comprises.
 
 Le serveur recalcule le devis. Aucune somme envoyée par le navigateur ne fixe le prix encaissé. Les coordonnées bancaires sont saisies chez Stripe Checkout ; elles ne transitent pas par WordPress ou Gestion.
+
+## Demandes confirmées après retour du contrat
+
+Dans la fiche du gîte, choisir **Après retour du contrat signé** pour les nouvelles demandes sans paiement en ligne. Dans **Demandes**, mettre les dates en option et vérifier son échéance. La durée proposée est de sept jours, au plus tard le jour de l’arrivée. Le contrat reprend les dates, les coordonnées disponibles, les options et le prix du séjour.
+
+Le calendrier distingue les options actives par un motif hachuré. Depuis la demande, on peut préparer le contrat, suivre les éléments reçus et ouvrir le courriel d’envoi ou de relance. Depuis **Traiter le retour**, enregistrer la signature et les arrhes prévues, puis choisir **Confirmer et prévenir le voyageur**. Un retour après l’échéance demande une vérification explicite des disponibilités.
 
 ## Configuration séparée
 
@@ -33,6 +39,8 @@ La page de retour doit charger le widget Booked. L’URL est imposée par la con
 
 `NODE_ENV=production` ne déclenche jamais à lui seul le mode réel. Un choix inconnu, une clé incompatible ou une configuration incomplète masque le paiement en ligne ; le parcours sur place avec approbation manuelle reste disponible. Le réel est refusé hors production et vers une page de retour locale. Le fournisseur vérifie aussi que la clé appartient au compte configuré et que l’organisme courant est autorisé.
 
+Renseigner l’URL publique des conditions générales dans les [informations publiques du compte Stripe](https://dashboard.stripe.com/settings/public) avant d’activer le parcours carte. Vérifier en mode test que Checkout affiche le lien voulu et exige de cocher la case avant le paiement. Les CGV acceptées et le paiement déclenchent la confirmation des nouvelles réservations par carte.
+
 Les configurations, clés, secrets de webhook et bases de données de chaque installation restent séparés. Le réglage `STRIPE_MODE` des abonnements de Gestion n’influence pas les encaissements de séjours. Aucun réglage ni secret ne doit être transmis par le navigateur ou enregistré dans Git.
 
 En développement local, le rapprochement périodique et la page de retour peuvent vérifier les sessions par l’API Stripe sans exposer Local à Internet. Le lanceur local des gîtes charge sa configuration privée hors des dépôts ; seuls les appels HTTPS vers `api.stripe.com:443` sont ajoutés à son isolation réseau. Les courriels restent capturés par Mailpit. Le lanceur local impose aussi `BOOKING_STRIPE_MODE=test`, indépendamment de la configuration de production.
@@ -49,7 +57,7 @@ Pour activer les encaissements après déploiement, renseigner dans la configura
 
 ## Confirmation et suivi
 
-Checkout expire après environ 31 minutes ; les dates sont bloquées environ 34 minutes. Un retour « succès » du navigateur ne suffit jamais à confirmer : le serveur attend une session réellement payée et contrôle sa référence, son organisme, le mode configuré, le montant et la devise.
+Checkout expire après environ 31 minutes ; les dates sont bloquées environ 34 minutes. Un retour « succès » du navigateur ne suffit jamais à confirmer : le serveur attend une session réellement payée et contrôle sa référence, son organisme, le mode configuré, le montant, la devise et l’acceptation des CGV pour les nouvelles sessions. Gestion conserve l’identifiant de la session Stripe et la date à laquelle le serveur a constaté l’acceptation. Si cette acceptation manque pour une session qui l’exige, le paiement est enregistré **à vérifier**.
 
 Un verrou de base de données protège les allocations concurrentes du parcours Booked. La confirmation et la création de réservation se font dans la même transaction. Les notifications sont reprises en cas d’échec d’envoi ; elles peuvent exceptionnellement être répétées si le processus s’interrompt après l’envoi et avant son enregistrement.
 

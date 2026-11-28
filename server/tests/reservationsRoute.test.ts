@@ -220,6 +220,8 @@ test("POST /reservations conserve un séjour qui chevauche deux années en une s
   const prisma = prismaModule.default as any;
   const original = {
     giteFindUnique: prisma.gite.findUnique,
+    giteUpdate: prisma.gite.update,
+    bookingRequestFindFirst: prisma.bookingRequest.findFirst,
     reservationFindMany: prisma.reservation.findMany,
     reservationCreate: prisma.reservation.create,
     runtimeSettingFindFirst: prisma.organizationRuntimeSetting.findFirst,
@@ -232,6 +234,8 @@ test("POST /reservations conserve un séjour qui chevauche deux années en une s
     prisma.organizationRuntimeSetting.findFirst = async () => null;
     prisma.gite.findUnique = async () => ({ id: "g1", airbnb_listing_id: null });
     prisma.reservation.findMany = async () => [];
+    prisma.gite.update = async () => ({});
+    prisma.bookingRequest.findFirst = async () => null;
     prisma.reservation.create = async ({ data }: any) => {
       createdRows.push(data);
       return {
@@ -284,6 +288,8 @@ test("POST /reservations conserve un séjour qui chevauche deux années en une s
     assert.equal((response.body as any).created_reservations, undefined);
   } finally {
     prisma.gite.findUnique = original.giteFindUnique;
+    prisma.gite.update = original.giteUpdate;
+    prisma.bookingRequest.findFirst = original.bookingRequestFindFirst;
     prisma.reservation.findMany = original.reservationFindMany;
     prisma.reservation.create = original.reservationCreate;
     prisma.organizationRuntimeSetting.findFirst = original.runtimeSettingFindFirst;

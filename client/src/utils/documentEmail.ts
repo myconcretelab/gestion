@@ -1,4 +1,4 @@
-import { buildBookingRequestOptionsTemplateValues } from "@contrats/shared";
+import { buildContractOptionEmail, buildBookingRequestOptionsTemplateValues } from "@contrats/shared";
 import type { BookingRequest, ContratOptions } from "./types";
 import { buildGiteNameWithPreposition } from "./giteName";
 
@@ -30,6 +30,9 @@ type BuildContractMailtoHrefParams = BuildDocumentMailtoHrefBaseParams & {
   nbNuits: number;
   arrhesMontant: number;
   arrhesDateLimite: string;
+  bookingOption?: "pending" | "confirmed";
+  isReminder?: boolean;
+  contractReceived?: boolean;
   statutPaiementSolde?: "non_regle" | "regle";
   statutPaiementArrhes?: "non_recu" | "recu";
   datePaiementArrhes?: string | null;
@@ -412,8 +415,20 @@ export const buildDocumentMailtoHref = (
       destinationUrl: template.destinationUrl ?? "",
     });
   }
-  const subject = renderSubjectTemplate(template, templateValues);
-  const body = renderBodyLines(template.bodyLines, templateValues);
+  const optionMessage = documentType === "contrat" && params.bookingOption ? buildContractOptionEmail({
+    confirmed: params.bookingOption === "confirmed",
+    reminder: Boolean(params.isReminder),
+    greeting,
+    giteName: safeGiteNom,
+    arrival: templateValues.dateDebutLong,
+    departure: templateValues.dateFinLong,
+    deadline: templateValues.arrhesDateLimiteLong,
+    contractReceived: params.contractReceived,
+    arrhesDue: params.arrhesMontant > 0 && params.statutPaiementArrhes !== "recu" ? templateValues.arrhesMontant : undefined,
+    documentUrl: templateValues.documentDeliveryValue,
+  }) : null;
+  const subject = optionMessage?.subject ?? renderSubjectTemplate(template, templateValues);
+  const body = optionMessage?.text ?? renderBodyLines(template.bodyLines, templateValues);
 
   return buildMailtoHref({ recipient, subject, body });
 };

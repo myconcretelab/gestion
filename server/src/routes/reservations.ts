@@ -1,3 +1,4 @@
+import { assertNoContractOption, lockBookingGite } from "../modules/bookingPayments/locking.js";
 import reportAllocationRouter from "../modules/finance/reports/allocationRoutes.js";
 import reservationPaymentsRouter from "./reservationPayments.js";
 import { getBookingSource } from "@contrats/shared";
@@ -10,7 +11,7 @@ import crypto from "node:crypto";
 import { addDays, format } from "date-fns";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
-import prisma from "../db/prisma.js";
+import prisma, { type TenantTransactionClient } from "../db/prisma.js";
 import { getOrganizationId } from "../services/organizationContext.js";
 import { env } from "../config/env.js";
 import { getRemainingDueAmount, round2, toNumber } from "../utils/money.js";
@@ -799,7 +800,7 @@ const findConflicts = async (params: {
   dateSortie: Date;
   excludeId?: string;
   excludeIds?: string[];
-}) => {
+}, db: Pick<TenantTransactionClient, "reservation"> = prisma) => {
   const where: any = {
     date_entree: { lt: params.dateSortie },
     date_sortie: { gt: params.dateEntree },
@@ -811,7 +812,7 @@ const findConflicts = async (params: {
   if (excludedIds.length === 1) where.NOT = { id: excludedIds[0] };
   if (excludedIds.length > 1) where.NOT = { id: { in: excludedIds } };
 
-  return prisma.reservation.findMany({
+  return db.reservation.findMany({
     where,
     include: {
       gite: { select: reservationGiteSelect },
@@ -1969,7 +1970,7 @@ router.get("/calendar", async (req, res, next) => {
     const from = makeUtcDate(year, startMonth, 1);
     const to = new Date(Date.UTC(year, startMonth - 1 + months, 1));
 
-    const [gites, reservationRows] = await Promise.all([
+    const [gites, reservationRows, bookingOptions] = await Promise.all([
       prisma.gite.findMany({
         select: {
           id: true,
@@ -1987,6 +1988,10 @@ router.get("/calendar", async (req, res, next) => {
         },
         select: calendarReservationSelect,
         orderBy: [{ date_entree: "asc" }, { createdAt: "asc" }],
+      }),
+      prisma.bookingRequest.findMany({
+        where: { status: "option", hold_expires_at: { gt: new Date() }, date_entree: { lt: to }, date_sortie: { gt: from } },
+        select: { id: true, gite_id: true, hote_nom: true, date_entree: true, date_sortie: true, nb_nuits: true, nb_adultes: true, hold_expires_at: true },
       }),
     ]);
 
@@ -2053,6 +2058,7 @@ router.get("/calendar", async (req, res, next) => {
           reservationIdsWithLinkedContract.has(reservation.id) ||
           (reservation.stay_group_id ? stayGroupIdsWithLinkedContract.has(reservation.stay_group_id) : false),
       })),
+      booking_options: bookingOptions,
       source_colors: readSourceColorSettings().colors,
     });
   } catch (err) {
@@ -2348,34 +2354,29 @@ router.post("/", async (req, res, next) => {
       buildReservationOriginData({ originSystem: "app", exportToIcal: true }),
       crypto.randomUUID(),
     );
-    const conflictById = new Map<string, any>();
-
-    for (const { segment } of prepared.records) {
-      const conflicts = await findConflicts({
-        association,
-        dateEntree: segment.dateEntree,
-        dateSortie: segment.dateSortie,
-      });
-      for (const conflict of conflicts) {
-        conflictById.set(conflict.id, conflict);
+    const outcome = await prisma.$transaction(async (tx) => {
+      if (association.gite_id) await lockBookingGite(tx, association.gite_id);
+      const conflictById = new Map();
+      for (const { segment } of prepared.records) {
+        const conflicts = await findConflicts({ association, dateEntree: segment.dateEntree, dateSortie: segment.dateSortie }, tx);
+        for (const conflict of conflicts) conflictById.set(conflict.id, conflict);
+        if (association.gite_id) {
+          await assertNoContractOption(tx, association.gite_id, segment.dateEntree, segment.dateSortie);
+        }
       }
-    }
+      if (conflictById.size > 0) return { conflicts: [...conflictById.values()] };
 
-    if (conflictById.size > 0) {
-      return res.status(409).json(buildConflictPayload([...conflictById.values()]));
-    }
-
-    const createdReservations = await prisma.$transaction(
-      prepared.records.map(({ data }) => {
-        return prisma.reservation.create({
-          data,
-          include: {
-            gite: { select: { id: true, nom: true, prefixe_contrat: true, ordre: true } },
-            placeholder: { select: { id: true, abbreviation: true, label: true } },
-          },
-        });
-      })
-    );
+      const created = await Promise.all(prepared.records.map(({ data }) => tx.reservation.create({
+        data,
+        include: {
+          gite: { select: { id: true, nom: true, prefixe_contrat: true, ordre: true } },
+          placeholder: { select: { id: true, abbreviation: true, label: true } },
+        },
+      })));
+      return { created };
+    });
+    if (outcome.conflicts) return res.status(409).json(buildConflictPayload(outcome.conflicts));
+    const createdReservations = outcome.created;
 
     const hydratedCreated = await attachLinkedContractsToReservations(
       createdReservations.map(hydrateReservation),
@@ -2595,22 +2596,24 @@ router.put("/:id", async (req, res, next) => {
         })
       : [{ id: existing.id }];
     const existingGroupIds = existingGroupRows.map((row) => row.id);
-    const conflicts = await findConflicts({
-      association,
-      dateEntree: computed.dateEntree,
-      dateSortie: computed.dateSortie,
-      excludeIds: existingGroupIds,
-    });
-    if (conflicts.length > 0) {
-      return res.status(409).json(buildConflictPayload(conflicts));
-    }
-
     const shouldUpdateLinkedContractDepartureTime = shouldApplyLateCheckoutDepartureTime(
       existing.options,
       payload.options,
     );
 
-    const reservation = await prisma.$transaction(async (tx) => {
+    const outcome = await prisma.$transaction(async (tx) => {
+      if (association.gite_id && (association.gite_id !== existing.gite_id ||
+          +computed.dateEntree !== +existing.date_entree || +computed.dateSortie !== +existing.date_sortie)) {
+        await lockBookingGite(tx, association.gite_id);
+        await assertNoContractOption(tx, association.gite_id, computed.dateEntree, computed.dateSortie);
+      }
+      const conflicts = await findConflicts({
+        association,
+        dateEntree: computed.dateEntree,
+        dateSortie: computed.dateSortie,
+        excludeIds: existingGroupIds,
+      }, tx);
+      if (conflicts.length > 0) return { conflicts };
       const updatedReservation = await tx.reservation.update({
         where: { id: existing.id },
         data: {
@@ -2676,10 +2679,11 @@ router.put("/:id", async (req, res, next) => {
         });
       }
 
-      return updatedReservation;
+      return { reservation: updatedReservation };
     });
 
-    return res.json(await hydrateReservationWithLinkedContract(reservation));
+    if (outcome.conflicts) return res.status(409).json(buildConflictPayload(outcome.conflicts));
+    return res.json(await hydrateReservationWithLinkedContract(outcome.reservation));
   } catch (err) {
     next(err);
   }

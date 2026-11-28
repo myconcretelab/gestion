@@ -118,15 +118,20 @@ before(async () => {
       },
     ],
   });
-  await db.gite.create({
-    data: {
-      ...gitePayload,
-      telephones: "[]",
-      id: "gite-old",
-      organization_id: orgA,
-    },
-    select: { id: true },
-  });
+  // Before the fiscal migration, seed only columns available in the historical database.
+  await db.$executeRaw`
+    INSERT INTO "gites" (
+      "id", "organization_id", "nom", "prefixe_contrat", "adresse_ligne1",
+      "capacite_max", "nb_adultes_max", "nb_adultes_habituel", "proprietaires_noms",
+      "proprietaires_adresse", "telephones", "taxe_sejour_par_personne_par_nuit",
+      "iban", "titulaire", "updatedAt"
+    ) VALUES (
+      ${"gite-old"}, ${orgA}, ${gitePayload.nom}, ${gitePayload.prefixe_contrat}, ${gitePayload.adresse_ligne1},
+      ${gitePayload.capacite_max}, ${gitePayload.nb_adultes_max}, ${gitePayload.nb_adultes_habituel},
+      ${gitePayload.proprietaires_noms}, ${gitePayload.proprietaires_adresse}, ${"[]"},
+      ${gitePayload.taxe_sejour_par_personne_par_nuit}, ${gitePayload.iban}, ${gitePayload.titulaire}, ${new Date()}
+    )
+  `;
   const historicalInvoiceData = {
     id: "invoice-old",
     organization_id: orgA,
@@ -486,7 +491,8 @@ test("la migration conserve les propriétaires, factures, PDF référencés et c
   const [gite] = await db.$queryRawUnsafe<Array<Record<string, unknown>>>(
     'SELECT * FROM "gites" WHERE "id" = \'gite-old\'',
   );
-  const { fiscal_establishment_id, taxe_sejour_config, ...existing } = gite;
+  const { fiscal_establishment_id, taxe_sejour_config, booking_contract_required, ...existing } = gite;
+  assert.equal(booking_contract_required, false);
   assert.equal(taxe_sejour_config, null);
   assert.equal(fiscal_establishment_id, null);
   assert.deepEqual(existing, priorGite);

@@ -159,6 +159,7 @@ type CalendarReservation = Pick<
     >
   > & {
     has_linked_contract?: boolean;
+    optionExpiresAt?: string;
   };
 
 type CalendarPrimaryPayload = {
@@ -166,6 +167,9 @@ type CalendarPrimaryPayload = {
   gites: CalendarGite[];
   reservations: CalendarReservation[];
   source_colors: Record<string, string>;
+  booking_options?: Array<Pick<CalendarReservation, "id" | "gite_id" | "hote_nom" | "date_entree" | "date_sortie" | "nb_nuits" | "nb_adultes"> & {
+    hold_expires_at: string;
+  }>;
 };
 
 type PendingCalendarScrollTarget =
@@ -230,7 +234,8 @@ const getReservationOverlapNights = (reservation: CalendarReservation, from: Dat
   return overlapEnd > overlapStart ? Math.round((overlapEnd - overlapStart) / DAY_MS) : 0;
 };
 
-const getReservationDisplayLabel = (reservation: CalendarReservation) => reservation.hote_nom.trim() || reservation.hote_nom;
+const getReservationDisplayLabel = (reservation: CalendarReservation) =>
+  (reservation.optionExpiresAt ? "En option · " : "") + reservation.hote_nom;
 
 const hexToRgba = (hex: string, alpha: number) => {
   const sanitized = hex.replace("#", "");
@@ -422,10 +427,11 @@ const buildCalendarMonthData = ({
     weeks.pop();
   }
 
-  const occupiedNights = monthReservations.reduce((sum, reservation) => sum + getReservationOverlapNights(reservation, monthStart, monthEnd), 0);
+  const confirmedReservations = monthReservations.filter((reservation) => !reservation.optionExpiresAt);
+  const occupiedNights = confirmedReservations.reduce((sum, reservation) => sum + getReservationOverlapNights(reservation, monthStart, monthEnd), 0);
   const occupancyRate = daysInMonth > 0 ? occupiedNights / daysInMonth : 0;
   const revenueTotal = round2(
-    monthReservations.reduce(
+    confirmedReservations.reduce(
       (sum, reservation) =>
         sum + getReservationMonthlyAmountsForMonth(reservation, year, monthNumber).total,
       0
@@ -439,7 +445,7 @@ const buildCalendarMonthData = ({
     title: `${MONTHS[monthIndex]} ${year}`,
     subtitle: MONTHS[monthIndex],
     daysInMonth,
-    reservations: monthReservations,
+    reservations: confirmedReservations,
     weeks,
     occupiedNights,
     occupancyRate,
@@ -515,7 +521,17 @@ const CalendrierPage = () => {
     );
     if (signal.aborted) return;
     setGites(payload.gites);
-    setReservations((previous) => mode === "extend" ? mergeTimelineRows(previous, payload.reservations) : payload.reservations);
+    const bookingOptions: CalendarReservation[] = (payload.booking_options ?? []).map((option) => ({
+      ...option,
+      id: "option:" + option.id,
+      optionExpiresAt: option.hold_expires_at,
+      prix_total: 0,
+      frais_optionnels_montant: 0,
+      frais_optionnels_declares: false,
+      source_paiement: null,
+    }));
+    const rows = [...payload.reservations, ...bookingOptions];
+    setReservations((previous) => mode === "extend" ? mergeTimelineRows(previous, rows) : rows);
     setSourceColors(payload.source_colors ?? DEFAULT_PAYMENT_SOURCE_COLORS);
     setSelectedGiteId((previous) => previous || payload.gites[0]?.id || "");
   };
@@ -528,6 +544,16 @@ const CalendrierPage = () => {
     scrollRef: usesViewportScroll ? undefined : boardScrollRef,
     stickyOffset: viewportStickyOffsets.weekdays + (usesViewportScroll ? viewportStickyOffsets.topbar + viewportStickyOffsets.hero : 0),
   });
+  useEffect(() => {
+    const nextExpiration = reservations.reduce((soonest, item) =>
+      item.optionExpiresAt ? Math.min(soonest, +new Date(item.optionExpiresAt)) : soonest, Infinity);
+    if (!Number.isFinite(nextExpiration)) return;
+    const timer = window.setTimeout(() => {
+      setReservations((current) => current.filter((item) => !item.optionExpiresAt || +new Date(item.optionExpiresAt) > Date.now()));
+    }, Math.min(Math.max(0, nextExpiration - Date.now() + 1), 2_147_483_647));
+    return () => window.clearTimeout(timer);
+  }, [reservations]);
+
   const loading = !timeline.range && timeline.busy;
   const openTimeline = timeline.open;
   const jumpTo = useCallback(async (target: PendingCalendarScrollTarget) => {
@@ -822,7 +848,7 @@ const CalendrierPage = () => {
     });
 
     reservationsWithDetails.forEach((reservation) => {
-      if (!reservation.gite_id) return;
+      if (!reservation.gite_id || reservation.optionExpiresAt) return;
       const byMonth = byGite.get(reservation.gite_id);
       if (!byMonth) return;
 
@@ -1134,6 +1160,10 @@ const CalendrierPage = () => {
 
   const handleReservationOpen = useCallback(
     (reservation: CalendarReservation, options?: { monthNumber?: number; year?: number }) => {
+      if (reservation.optionExpiresAt) {
+        navigate("/demandes/" + encodeURIComponent(reservation.id.slice("option:".length)));
+        return;
+      }
       if (usesViewportScroll) {
         setSelectedDateRange(null);
         setSourcePickerReservationId(null);
@@ -1144,7 +1174,7 @@ const CalendrierPage = () => {
 
       openReservationInListing(reservation, options);
     },
-    [openReservationInListing, usesViewportScroll]
+    [navigate, openReservationInListing, usesViewportScroll]
   );
 
   const handleReservationInsertFromSelection = useCallback(
@@ -1662,6 +1692,7 @@ const CalendrierPage = () => {
                                     }}
                                     className={[
                                       "calendar-reservation",
+                                      segment.reservation.optionExpiresAt ? "calendar-reservation--option" : "",
                                       segment.showLabel ? "" : "calendar-reservation--continuation",
                                       segment.isPast ? "calendar-reservation--past" : "",
                                       hoveredReservation?.segmentKey === segmentKey ? "calendar-reservation--hovered" : "",
@@ -1680,7 +1711,7 @@ const CalendrierPage = () => {
                                       } as CSSProperties
                                     }
                                     onMouseEnter={() =>
-                                      setHoveredReservation({
+                                      !segment.reservation.optionExpiresAt && setHoveredReservation({
                                         reservationId: segment.reservation.id,
                                         monthIndex: monthData.index,
                                         weekIndex: week.index,
@@ -1691,7 +1722,7 @@ const CalendrierPage = () => {
                                       setHoveredReservation((current) => (current?.segmentKey === segmentKey ? null : current))
                                     }
                                     onFocus={() =>
-                                      setHoveredReservation({
+                                      !segment.reservation.optionExpiresAt && setHoveredReservation({
                                         reservationId: segment.reservation.id,
                                         monthIndex: monthData.index,
                                         weekIndex: week.index,
@@ -1716,6 +1747,8 @@ const CalendrierPage = () => {
                                       });
                                     }}
                                     aria-describedby={hoveredReservation?.segmentKey === segmentKey ? "calendar-floating-popover" : undefined}
+                                    aria-label={segment.reservation.optionExpiresAt ? segment.label : undefined}
+                                    title={segment.reservation.optionExpiresAt ? "En option jusqu’au " + formatShortDate(segment.reservation.optionExpiresAt) : undefined}
                                     tabIndex={0}
                                   >
                                     {segment.showLabel ? (
@@ -1735,7 +1768,7 @@ const CalendrierPage = () => {
                                               <span className="calendar-reservation__label-text">{segment.label}</span>
                                             </span>
                                           </strong>
-                                          <span className="calendar-reservation__price">
+                                          {!segment.reservation.optionExpiresAt ? <span className="calendar-reservation__price">
                                             {formatEuro(
                                               getReservationMonthlyAmountsForMonth(
                                                 segment.reservation,
@@ -1743,7 +1776,7 @@ const CalendrierPage = () => {
                                                 monthData.monthNumber
                                               ).total
                                             )}
-                                          </span>
+                                          </span> : null}
                                         </span>
                                       </>
                                     ) : null}

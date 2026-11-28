@@ -25,7 +25,7 @@ test("l'assistant crée une installation complète depuis une base vide", () => 
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "contrats-fresh-install-"));
   const database = path.join(temp, "fresh.db");
   fs.writeFileSync(database, "");
-  const childEnv = { ...process.env, NODE_ENV: "test", DATABASE_URL: `file:${database}`, DATA_DIR: path.join(temp, "data"), SETUP_TOKEN: "fresh-install-token-32-characters-long" };
+  const childEnv = { ...process.env, NODE_ENV: "test", DATABASE_URL: `file:${database}`, DATABASE_URL_SQLITE: `file:${database}`, DATA_DIR: path.join(temp, "data"), SETUP_TOKEN: "fresh-install-token-32-characters-long" };
   try {
     const migrate = spawnSync(process.execPath, ["scripts/prisma.mjs", "migrate", "deploy"], { cwd: serverRoot, env: childEnv, encoding: "utf8" });
     assert.equal(migrate.status, 0, migrate.stderr || migrate.stdout);
@@ -62,7 +62,7 @@ test("la reprise d'une installation existante conserve les gîtes et les réglag
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "contrats-existing-install-"));
   const database = path.join(temp, "existing.db");
   fs.writeFileSync(database, "");
-  const childEnv = { ...process.env, NODE_ENV: "test", DATABASE_URL: `file:${database}`, DATA_DIR: path.join(temp, "data"), SETUP_TOKEN: "existing-install-token-32-characters" };
+  const childEnv = { ...process.env, NODE_ENV: "test", DATABASE_URL: `file:${database}`, DATABASE_URL_SQLITE: `file:${database}`, DATA_DIR: path.join(temp, "data"), SETUP_TOKEN: "existing-install-token-32-characters" };
   try {
     const migrate = spawnSync(process.execPath, ["scripts/prisma.mjs", "migrate", "deploy"], { cwd: serverRoot, env: childEnv, encoding: "utf8" });
     assert.equal(migrate.status, 0, migrate.stderr || migrate.stdout);
@@ -123,7 +123,7 @@ test("une sauvegarde standard est validée puis restaurée sans secrets", () => 
   const receipt = path.join(dataDir, "organizations", "owner-test-org", "uploads", "tourist-tax-remittances", "receipt-id");
   fs.mkdirSync(path.dirname(receipt), { recursive: true });
   fs.writeFileSync(receipt, "%PDF-1.4 preserved receipt");
-  const env = { ...process.env, DATABASE_URL: `file:${database}`, DATA_DIR: dataDir };
+  const env = { ...process.env, DATABASE_URL: `file:${database}`, DATABASE_URL_SQLITE: `file:${database}`, DATA_DIR: dataDir };
   try {
     const backup = spawnSync(process.execPath, ["scripts/installation-data.mjs", "backup", archive], { cwd: serverRoot, env, encoding: "utf8" }); assert.equal(backup.status, 0, backup.stderr || backup.stdout);
     const preview = spawnSync(process.execPath, ["scripts/installation-data.mjs", "preview", archive], { cwd: serverRoot, env, encoding: "utf8" }); assert.equal(preview.status, 0, preview.stderr || preview.stdout); assert.match(preview.stdout, /"secretsIncluded": false/); assert.doesNotMatch(preview.stdout, /server-auth-settings/);

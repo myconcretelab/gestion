@@ -153,6 +153,7 @@ test("GET /reservations/calendar charge un payload primaire filtre par chevauche
   const originals = {
     giteFindMany: prisma.gite.findMany,
     reservationFindMany: prisma.reservation.findMany,
+    bookingRequestFindMany: prisma.bookingRequest.findMany,
     contratFindMany: prisma.contrat.findMany,
   };
   let capturedReservationArgs: any = null;
@@ -177,6 +178,7 @@ test("GET /reservations/calendar charge un payload primaire filtre par chevauche
         },
       ];
     };
+    prisma.bookingRequest.findMany = async () => [];
     prisma.contrat.findMany = async () => [
       { reservation_id: "reservation-1" },
     ];
@@ -239,6 +241,7 @@ test("GET /reservations/calendar charge un payload primaire filtre par chevauche
   } finally {
     prisma.gite.findMany = originals.giteFindMany;
     prisma.reservation.findMany = originals.reservationFindMany;
+    prisma.bookingRequest.findMany = originals.bookingRequestFindMany;
     prisma.contrat.findMany = originals.contratFindMany;
   }
 });
@@ -292,6 +295,8 @@ test("GET /reservations/:id retourne 404 si la reservation est absente", async (
 test("POST /reservations retourne skipped si le gite n'a pas d'ID Airbnb", async () => {
   const originals = {
     giteFindUnique: prisma.gite.findUnique,
+    giteUpdate: prisma.gite.update,
+    bookingRequestFindFirst: prisma.bookingRequest.findFirst,
     reservationFindMany: prisma.reservation.findMany,
     reservationCreate: prisma.reservation.create,
     transaction: prisma.$transaction,
@@ -307,13 +312,15 @@ test("POST /reservations retourne skipped si le gite n'a pas d'ID Airbnb", async
       return { id: "gite-1", airbnb_listing_id: null };
     };
     prisma.reservation.findMany = async () => [];
+    prisma.gite.update = async () => ({});
+    prisma.bookingRequest.findFirst = async () => null;
     prisma.reservation.create = async ({ data }: any) => ({
       id: "reservation-1",
       ...data,
       gite: { id: "gite-1", nom: "Gite test", prefixe_contrat: "GT", ordre: 0 },
       placeholder: null,
     });
-    prisma.$transaction = async (operations: Promise<unknown>[]) => Promise.all(operations);
+    prisma.$transaction = async (work: any) => work(prisma);
 
     const reservationsRouterModule = await import("../src/routes/reservations.ts");
     const post = getRouteHandler(reservationsRouterModule.default, "post", "/");
@@ -338,6 +345,8 @@ test("POST /reservations retourne skipped si le gite n'a pas d'ID Airbnb", async
     assert.equal((response.body as any).airbnb_calendar_refresh.status, "skipped");
   } finally {
     prisma.gite.findUnique = originals.giteFindUnique;
+    prisma.gite.update = originals.giteUpdate;
+    prisma.bookingRequest.findFirst = originals.bookingRequestFindFirst;
     prisma.reservation.findMany = originals.reservationFindMany;
     prisma.reservation.create = originals.reservationCreate;
     prisma.$transaction = originals.transaction;
@@ -348,6 +357,8 @@ test("POST /reservations retourne skipped si le gite n'a pas d'ID Airbnb", async
 test("POST /reservations sauvegarde la reservation meme si Pump est debranche", async () => {
   const originals = {
     giteFindUnique: prisma.gite.findUnique,
+    giteUpdate: prisma.gite.update,
+    bookingRequestFindFirst: prisma.bookingRequest.findFirst,
     reservationFindMany: prisma.reservation.findMany,
     reservationCreate: prisma.reservation.create,
     transaction: prisma.$transaction,
@@ -366,6 +377,8 @@ test("POST /reservations sauvegarde la reservation meme si Pump est debranche", 
       return { id: "gite-1", airbnb_listing_id: "48504640" };
     };
     prisma.reservation.findMany = async () => [];
+    prisma.gite.update = async () => ({});
+    prisma.bookingRequest.findFirst = async () => null;
     prisma.reservation.create = async ({ data }: any) => {
       createdCount += 1;
       return {
@@ -375,7 +388,7 @@ test("POST /reservations sauvegarde la reservation meme si Pump est debranche", 
         placeholder: null,
       };
     };
-    prisma.$transaction = async (operations: Promise<unknown>[]) => Promise.all(operations);
+    prisma.$transaction = async (work: any) => work(prisma);
 
     const reservationsRouterModule = await import("../src/routes/reservations.ts");
     const post = getRouteHandler(reservationsRouterModule.default, "post", "/");
@@ -403,6 +416,8 @@ test("POST /reservations sauvegarde la reservation meme si Pump est debranche", 
     assert.ok(typeof (response.body as any).airbnb_calendar_refresh.job_id === "string");
   } finally {
     prisma.gite.findUnique = originals.giteFindUnique;
+    prisma.gite.update = originals.giteUpdate;
+    prisma.bookingRequest.findFirst = originals.bookingRequestFindFirst;
     prisma.reservation.findMany = originals.reservationFindMany;
     prisma.reservation.create = originals.reservationCreate;
     prisma.$transaction = originals.transaction;

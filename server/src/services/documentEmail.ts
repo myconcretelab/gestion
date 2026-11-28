@@ -1,3 +1,4 @@
+import { buildContractOptionEmail } from "@contrats/shared";
 import {
   renderEmailPresentation,
   type EmailBranding,
@@ -34,6 +35,9 @@ export type ContractEmailDocument = BaseDocumentEmail & {
   nb_nuits: number;
   arrhes_montant: number;
   arrhes_date_limite: string | Date;
+  booking_option?: "pending" | "confirmed";
+  is_reminder?: boolean;
+  contract_received?: boolean;
   statut_paiement_solde?: "non_regle" | "regle";
   statut_paiement_arrhes?: "non_recu" | "recu";
   date_paiement_arrhes?: string | Date | null;
@@ -349,11 +353,21 @@ export const buildContractEmailMessage = (
     destinationUrl: template.destinationUrl ?? "",
     ...buildDeliveryTemplateValues("contrat", deliveryMode, documentUrl),
   };
-  const subject = renderSubjectTemplate(template, templateValues);
-
+  const optionMessage = contract.booking_option ? buildContractOptionEmail({
+    confirmed: contract.booking_option === "confirmed",
+    reminder: Boolean(contract.is_reminder),
+    greeting: templateValues.greeting,
+    giteName,
+    arrival: templateValues.dateDebutLong,
+    departure: templateValues.dateFinLong,
+    deadline: templateValues.arrhesDateLimiteLong,
+    contractReceived: contract.contract_received,
+    arrhesDue: contract.arrhes_montant > 0 && contract.statut_paiement_arrhes !== "recu" ? templateValues.arrhesMontant : undefined,
+    documentUrl: templateValues.documentDeliveryValue,
+  }) : null;
   const fallback = {
-    subject,
-    text: renderBodyLines(template.bodyLines, templateValues),
+    subject: optionMessage?.subject ?? renderSubjectTemplate(template, templateValues),
+    text: optionMessage?.text ?? renderBodyLines(template.bodyLines, templateValues),
     html: "",
   };
 

@@ -54,8 +54,9 @@ const BookingRequestDetailPage = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [submittingAction, setSubmittingAction] = useState<"approve" | "approve-email" | "reject" | "refresh" | null>(null);
+  const [submittingAction, setSubmittingAction] = useState<"approve" | "approve-email" | "reject" | "refresh" | "option" | null>(null);
   const [dateEditor, setDateEditor] = useState<{ date_entree: string; date_sortie: string } | null>(null);
+  const [optionDeadline, setOptionDeadline] = useState("");
   const [savingDates, setSavingDates] = useState(false);
   const [savingInternalNote, setSavingInternalNote] = useState(false);
   const [emailComposer, setEmailComposer] = useState<ApprovalEmailComposerState | null>(null);
@@ -65,6 +66,11 @@ const BookingRequestDetailPage = () => {
   const editingStay = Boolean(optionsEditor) || loadingOptions || savingOptions || Boolean(dateEditor) || savingDates;
   const phoneHref = buildPhoneHref(request?.telephone);
   const gitePhoto = request?.gite?.photos?.[0] ?? null;
+  const isOption = request?.status === "option";
+  const contract = request?.contract;
+  const signed = contract?.statut_reception_contrat === "recu" || Boolean(contract?.signed_document_path);
+  const arrhesRequired = Number(contract?.arrhes_montant ?? request?.pricing_snapshot.arrhes_theoriques ?? 0) > 0;
+  const arrhesReceived = contract?.statut_paiement_arrhes === "recu";
 
   useEffect(() => {
     const controller = new AbortController();
@@ -73,6 +79,7 @@ const BookingRequestDetailPage = () => {
     setNotice(null);
     setOptionsEditor(null);
     setDateEditor(null);
+    setOptionDeadline("");
     setEmailComposer(null);
 
     apiFetch<BookingRequest>(`/booking-requests/${requestId}`, { signal: controller.signal })
@@ -113,6 +120,25 @@ const BookingRequestDetailPage = () => {
           ? actionError.message
           : "Action impossible.",
       );
+    } finally {
+      setSubmittingAction(null);
+    }
+  };
+
+  const holdDates = async () => {
+    if (!request) return;
+    setSubmittingAction("option");
+    setError(null);
+    setNotice(null);
+    try {
+      const updated = await apiFetch<BookingRequest>(`/booking-requests/${request.id}/option`, {
+        method: "POST",
+        json: { deadline: optionDeadline || undefined, internal_note: internalNote },
+      });
+      setRequest(updated);
+      dispatchBookingRequestsChanged();
+    } catch (actionError) {
+      setError(actionError instanceof Error ? actionError.message : "Impossible de mettre les dates en option.");
     } finally {
       setSubmittingAction(null);
     }
@@ -341,12 +367,39 @@ const BookingRequestDetailPage = () => {
 
             {request.payment ? <div className="note" role="status">
               <strong>Paiement par carte — {request.payment.purpose === "deposit" ? "arrhes" : "totalité"}</strong>
-              <p>{request.payment.status === "pending" ? "Paiement en cours. La réservation sera confirmée automatiquement après encaissement." : request.payment.status === "paid" ? "Paiement reçu, réservation confirmée automatiquement." : request.payment.status === "expired" ? "Paiement expiré ou annulé. Aucune confirmation." : "Ce paiement nécessite votre vérification."}</p>
+              <p>{request.payment.status === "pending"
+                ? "Paiement en cours. La réservation sera confirmée après encaissement et acceptation des conditions générales."
+                : request.payment.status === "paid"
+                  ? "Paiement reçu. Réservation confirmée."
+                  : request.payment.status === "expired" ? "Paiement expiré ou annulé." : "Ce paiement nécessite votre vérification."}</p>
               <p>Encaissé : {formatEuro(request.payment.paid_amount_cents / 100)} · Solde initial : {formatEuro(Math.max(0, request.payment.total_cents - request.payment.paid_amount_cents) / 100)}</p>
+              {request.payment.terms_accepted_at ? <p>✓ Conditions générales acceptées · {new Date(request.payment.terms_accepted_at).toLocaleString("fr-FR")}</p> : null}
               {request.payment.refunded_amount_cents > 0 ? <p>Remboursé : {formatEuro(request.payment.refunded_amount_cents / 100)}</p> : null}
               {request.payment.review_reason ? <p>{request.payment.review_reason}</p> : null}
             </div> : null}
 
+            {request.contract_required && (isOption || request.status === "option_expired" || contract) ? (
+              <section className="booking-option-followup" aria-label="Suivi du contrat">
+                <ul className="booking-option-followup__steps">
+                  <li data-done={Boolean(contract?.date_envoi_email)}>{contract?.date_envoi_email ? "✓ Contrat envoyé" : "○ Contrat à envoyer"}</li>
+                  <li data-done={signed}>{signed ? "✓ Contrat signé reçu" : "○ Signature attendue"}</li>
+                  {arrhesRequired ? <li data-done={arrhesReceived}>{arrhesReceived ? "✓ Arrhes reçues" : "○ Arrhes attendues"}</li> : null}
+                </ul>
+                <div className="actions">
+                  {isOption && !contract ? <Link className="booking-option-followup__primary" to={`/contrats/nouveau?fromBookingRequestId=${encodeURIComponent(request.id)}`}>Préparer le contrat</Link> : null}
+                  {contract ? <Link to={`/contrats/${contract.id}`}>Voir le contrat</Link> : null}
+                  {contract && isOption && request.email && (!signed || (arrhesRequired && !arrhesReceived)) ? (
+                    <Link className={contract.date_envoi_email ? undefined : "booking-option-followup__primary"} to={`/contrats/${contract.id}?action=email`}>
+                      {contract.date_envoi_email ? "Relancer" : "Envoyer le contrat"}
+                    </Link>
+                  ) : null}
+                  {contract && (isOption || request.status === "option_expired") ? (
+                    <Link className={signed && (!arrhesRequired || arrhesReceived) ? "booking-option-followup__primary" : undefined}
+                      to={`/contrats/${contract.id}?action=return`}>Traiter le retour</Link>
+                  ) : null}
+                </div>
+              </section>
+            ) : null}
             {notice ? <div className="note">{notice}</div> : null}
 
             <div className="booking-requests-page__grid">
@@ -524,12 +577,26 @@ const BookingRequestDetailPage = () => {
 
             {request.status === "pending" && !request.payment ? (
               <div className="actions booking-request-detail-page__actions">
+                {request.contract_required ? (
+                  <>
+                    <label className="field">
+                      Date limite de l’option
+                      <input type="date" value={optionDeadline} max={request.date_entree.slice(0, 10)}
+                        onChange={(event) => setOptionDeadline(event.target.value)} />
+                      <small>Par défaut, 7 jours, dans la limite de la date d’arrivée.</small>
+                    </label>
+                    <button type="button" onClick={() => void holdDates()} disabled={Boolean(submittingAction) || editingStay}>
+                      {submittingAction === "option" ? "Enregistrement…" : "Mettre les dates en option"}
+                    </button>
+                  </>
+                ) : <>
                 <button type="button" onClick={() => void openApprovalEmailComposer()} disabled={Boolean(submittingAction) || editingStay}>
                   {submittingAction === "approve-email" ? "Préparation…" : "Prévisualiser puis approuver"}
                 </button>
                 <button type="button" className="button-secondary" onClick={() => void approveRequest()} disabled={Boolean(submittingAction) || editingStay}>
                   {submittingAction === "approve" ? "Envoi…" : request.email ? "Approuver sans relecture" : "Approuver sans email"}
                 </button>
+                </>}
                 <button type="button" className="button-secondary" onClick={() => void rejectRequest()} disabled={Boolean(submittingAction) || editingStay}>
                   {submittingAction === "reject" ? "Refus…" : "Rejeter"}
                 </button>

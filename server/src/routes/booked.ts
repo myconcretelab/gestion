@@ -7,6 +7,7 @@ import { z } from "zod";
 import prisma from "../db/prisma.js";
 import { optionsSchema } from "./shared/rentalDocument.js";
 import {
+  BOOKING_BLOCKING_STATUSES,
   assertBookedAvailability,
   computeBookedQuote,
   encodeBookingRequestOptions,
@@ -83,6 +84,7 @@ const loadPublicGite = async (giteId: string) =>
       nb_enfants_max: true,
       email: true,
       arrhes_taux_defaut: true,
+      booking_contract_required: true,
       prix_nuit_liste: true,
       prix_nuit_basse_saison: true,
       prix_nuit_haute_saison: true,
@@ -191,6 +193,7 @@ router.get("/gites/:id/config", async (req, res, next) => {
       },
       taxe_sejour_par_personne_par_nuit: Number(gite.taxe_sejour_par_personne_par_nuit) || 0,
       arrhes_taux_defaut: Number(gite.arrhes_taux_defaut) || 0,
+      booking_contract_required: gite.booking_contract_required,
       payments: { online: bookingPaymentsEnabled(), mode: bookingStripeConfig()?.mode ?? null },
     });
   } catch (error) {
@@ -332,7 +335,7 @@ router.get("/gites/:id/availability", async (req, res, next) => {
       prisma.bookingRequest.findMany({
         where: {
           gite_id: gite.id,
-          status: "pending",
+          status: { in: BOOKING_BLOCKING_STATUSES },
           hold_expires_at: { gt: new Date() },
           date_entree: { lt: to },
           date_sortie: { gt: from },
@@ -477,6 +480,7 @@ router.post("/requests", async (req, res, next) => {
         message_client: payload.message_client ?? null,
         pricing_snapshot: encodeBookingRequestPricingSnapshot(pricingSnapshot),
         status: "pending",
+        contract_required: !online && gite.booking_contract_required,
         hold_expires_at: online ? new Date(Date.now() + 34 * 60_000) : getBookingRequestHoldExpiresAt(),
       },
       include: {

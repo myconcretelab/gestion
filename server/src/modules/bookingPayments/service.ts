@@ -1,3 +1,4 @@
+import { runContractConfirmationJobBatch } from "./contractOptionNotifications.js";
 import { sendBookingPaymentEmails } from "../../services/bookingRequestEmail.js";
 import { env } from "../../config/env.js";
 import { buildBookingConfirmation } from "./confirmation.js";
@@ -61,6 +62,7 @@ export const prepareBookingPayment = (
     data: {
       organization_id: getOrganizationId(),
       stripe_mode: bookingStripeConfig()?.mode ?? "test",
+      terms_required: true,
       purpose,
       amount_cents: amount,
       total_cents: total,
@@ -97,6 +99,7 @@ export const createBookingCheckout = async (
   const session = await stripe.checkout.sessions.create(
     {
       mode: "payment",
+      ...(payment.terms_required ? { consent_collection: { terms_of_service: "required" } } : {}),
       allowed_payment_method_types: ["card"],
       locale: "fr",
       customer_email: request.email || undefined,
@@ -199,6 +202,9 @@ export const applyVerifiedSession = async (
       request.approved_reservation_id
     )
       review = "La demande a déjà été traitée.";
+    const acceptedTerms = session.consent?.terms_of_service === "accepted";
+    if (current.terms_required && !acceptedTerms)
+      review ??= "L’acceptation des conditions générales est absente de la session Stripe. Vérifiez le dossier avant de confirmer.";
     if (current.refunded_amount_cents > 0)
       review =
         "Ce paiement a déjà fait l’objet d’un remboursement ; ne pas confirmer automatiquement.";
@@ -211,13 +217,15 @@ export const applyVerifiedSession = async (
           "Paiement reçu après réattribution des dates : vérification et remboursement éventuel nécessaires.";
       }
     }
+    const recordedAt = new Date();
     await tx.bookingPayment.update({
       where: { id: current.id },
       data: {
         stripe_session_id: session.id,
         stripe_payment_intent: intent,
         paid_amount_cents: session.amount_total || 0,
-        paid_at: new Date(),
+        paid_at: recordedAt,
+        terms_accepted_at: acceptedTerms ? recordedAt : null,
         status: review ? "requires_review" : "paid",
         review_reason: review,
       },
@@ -471,14 +479,15 @@ export const reconcileBookingPayments = async () => {
 };
 let timer: NodeJS.Timeout | undefined;
 export const startBookingPaymentsWorker = () => {
-  if (timer || !bookingStripeConfig()) return;
+  if (timer || (!bookingStripeConfig() && !env.ORGANIZATION_JOB_WORKER_ENABLED)) return;
   let running = false;
   const tick = async () => {
     if (running) return;
     running = true;
     try {
+      if (env.ORGANIZATION_JOB_WORKER_ENABLED) await runContractConfirmationJobBatch();
       await reconcileBookingPayments();
-      if (env.ORGANIZATION_JOB_WORKER_ENABLED) {
+      if (env.ORGANIZATION_JOB_WORKER_ENABLED && bookingStripeConfig()) {
         await runBookingSmsJobBatch();
         await runBookingTelegramJobBatch();
       }

@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { apiFetch, buildApiUrl } from "../utils/api";
 import type { Contrat } from "../utils/types";
 import { formatDate, formatEuro } from "../utils/format";
@@ -30,6 +30,9 @@ type EmailComposerState = {
 
 const ContratDetailPage = () => {
   const { id } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedAction = searchParams.get("action");
+  const lastHandledAction = useRef<string | null>(null);
   const [contrat, setContrat] = useState<Contrat | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pdfNonce] = useState(() => Date.now());
@@ -50,6 +53,7 @@ const ContratDetailPage = () => {
   const [internalCommentSaving, setInternalCommentSaving] = useState(false);
   const [signedDocumentLightboxOpen, setSignedDocumentLightboxOpen] = useState(false);
   const [signedDocumentUploadOpen, setSignedDocumentUploadOpen] = useState(false);
+  const [returnOpen, setReturnOpen] = useState(false);
 
   const normalizeInternalComment = (value: string | null | undefined) =>
     String(value ?? "").trim();
@@ -163,7 +167,7 @@ const ContratDetailPage = () => {
     }
   };
 
-  const openEmailComposer = async () => {
+  const openEmailComposer = useCallback(async () => {
     if (!id || !contrat?.locataire_email) return;
     try {
       const version =
@@ -196,6 +200,9 @@ const ContratDetailPage = () => {
         nbNuits: contrat.nb_nuits,
         arrhesMontant: contrat.arrhes_montant,
         arrhesDateLimite: contrat.arrhes_date_limite,
+        bookingOption: contrat.booking_request_id ? (contrat.reservation_id ? "confirmed" : "pending") : undefined,
+        isReminder: Boolean(contrat.date_envoi_email),
+        contractReceived: contrat.statut_reception_contrat === "recu" || Boolean(contrat.signed_document_path),
         statutPaiementSolde: contrat.statut_paiement_solde,
         statutPaiementArrhes: contrat.statut_paiement_arrhes,
         datePaiementArrhes: contrat.date_paiement_arrhes ?? null,
@@ -218,7 +225,7 @@ const ContratDetailPage = () => {
     } catch (err) {
       setError((err as Error).message);
     }
-  };
+  }, [contrat, id]);
 
   const sendEmail = async () => {
     if (!id || !contrat?.locataire_email || !emailComposer) return;
@@ -283,6 +290,19 @@ const ContratDetailPage = () => {
     }
   };
 
+  useEffect(() => {
+    if (!requestedAction) { lastHandledAction.current = null; return; }
+    if (!contrat || contrat.id !== id) return;
+    const actionKey = contrat.id + ":" + requestedAction;
+    if (lastHandledAction.current === actionKey) return;
+    lastHandledAction.current = actionKey;
+    if (requestedAction === "email") void openEmailComposer();
+    if (requestedAction === "return") setReturnOpen(true);
+    const next = new URLSearchParams(searchParams);
+    next.delete("action");
+    setSearchParams(next, { replace: true });
+  }, [contrat, id, openEmailComposer, requestedAction, searchParams, setSearchParams]);
+
   if (error && !contrat) return <div className="note">{error}</div>;
   if (!contrat) return <div>Chargement...</div>;
 
@@ -291,6 +311,7 @@ const ContratDetailPage = () => {
   const balancePaid = contrat.statut_paiement_solde === "regle";
   const contractFrozen = Boolean(contrat.pdf_sent_path);
   const email = contrat.locataire_email;
+  const pendingOption = Boolean(contrat.booking_request_id && !contrat.reservation_id);
   const phoneHref = contrat.locataire_tel
     ? contrat.locataire_tel.replace(/\s+/g, "")
     : "";
@@ -380,8 +401,20 @@ const ContratDetailPage = () => {
           setNotice("Le contrat signé a été enregistré.");
         }}
       />
-      <Link to="/contrats" className="back-link">
-        Retour
+      <ContractReturnDrawer
+        open={returnOpen}
+        contract={contrat}
+        onClose={() => setReturnOpen(false)}
+        onUpdated={(updated) => {
+          setContrat(updated);
+          setError(null);
+          setNotice(updated.reservation_id && pendingOption
+            ? "Réservation confirmée. Les notifications sont en cours d’envoi."
+            : "Le retour du contrat a été enregistré.");
+        }}
+      />
+      <Link to={contrat.booking_request_id ? `/demandes/${contrat.booking_request_id}` : "/contrats"} className="back-link">
+        {contrat.booking_request_id ? "Retour à la demande" : "Retour"}
       </Link>
 
       <div className="card detail-card">
@@ -402,18 +435,18 @@ const ContratDetailPage = () => {
             ) : (
               <Link to={`/contrats/${contrat.id}/edition`}>Éditer</Link>
             )}
-            <Link
-              to={`/factures/nouvelle?fromContractId=${encodeURIComponent(contrat.id)}`}
-            >
-              Créer facture
-            </Link>
+            {pendingOption ? (
+              <button type="button" onClick={() => setReturnOpen(true)}>Traiter le retour</button>
+            ) : (
+              <Link to={`/factures/nouvelle?fromContractId=${encodeURIComponent(contrat.id)}`}>Créer facture</Link>
+            )}
             {email ? (
               <button
                 type="button"
                 onClick={() => void openEmailComposer()}
                 disabled={emailSending}
               >
-                Email
+                {pendingOption ? (contrat.date_envoi_email ? "Relancer" : "Envoyer le contrat") : "Email"}
               </button>
             ) : (
               <button

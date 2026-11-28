@@ -64,3 +64,39 @@ export const defaultBookingEmailTextSettings = Object.fromEntries(
     },
   ]),
 ) as Record<BookingEmailTemplateKey, { subject: string; body: string }>;
+
+export const buildContractOptionEmail = (params: {
+  confirmed: boolean;
+  reminder: boolean;
+  greeting: string;
+  giteName: string;
+  arrival: string;
+  departure: string;
+  deadline: string;
+  contractReceived?: boolean;
+  arrhesDue?: string;
+  documentUrl: string;
+}) => {
+  const stay = [params.giteName, "du " + params.arrival + " au " + params.departure].filter(Boolean).join(" ");
+  const missing = [
+    ...(!params.contractReceived ? ["nous retourner le contrat signé"] : []),
+    ...(params.arrhesDue ? ["régler les arrhes de " + params.arrhesDue] : []),
+  ];
+  const instructions = missing.length
+    ? "Pour confirmer votre réservation, merci de " + missing.join(" et de ") + " d’ici cette date."
+    : "Nous avons reçu les éléments nécessaires et reviendrons vers vous pour confirmer votre réservation.";
+  return {
+    subject: params.confirmed ? "Copie de votre contrat de location"
+      : params.reminder ? "Relance pour votre séjour en option" : "Vos dates sont en option · contrat de location",
+    text: [
+      params.greeting,
+      ...(params.confirmed ? ["Voici une copie du contrat pour votre séjour " + stay + "."]
+        : [
+            "Nous vous gardons les dates pour votre séjour " + stay + " jusqu’au " + params.deadline + " inclus.",
+            instructions,
+          ]),
+      params.documentUrl ? "Télécharger votre contrat\n" + params.documentUrl : "Vous trouverez le contrat en pièce jointe.",
+      "À bientôt !",
+    ].join("\n\n"),
+  };
+};

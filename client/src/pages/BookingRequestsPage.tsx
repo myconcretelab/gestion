@@ -7,7 +7,7 @@ import { formatPhoneForDisplay } from "../utils/phone";
 import { formatBookingRequestCreatedAt, requestStatusLabels } from "./bookingRequestUi";
 
 type RequestGroup = {
-  key: "pending" | "processed";
+  key: "pending" | "options" | "processed";
   title: string;
   statuses: BookingRequestStatus[];
   requests: BookingRequest[];
@@ -93,10 +93,16 @@ const BookingRequestsPage = () => {
         requests: requests.filter((request) => request.status === "pending"),
       },
       {
+        key: "options",
+        title: "Contrats à suivre",
+        statuses: ["option"],
+        requests: requests.filter((request) => request.status === "option"),
+      },
+      {
         key: "processed",
         title: "Déjà traitées",
-        statuses: ["approved", "rejected", "expired"],
-        requests: requests.filter((request) => request.status !== "pending"),
+        statuses: ["approved", "rejected", "expired", "option_expired"],
+        requests: requests.filter((request) => request.status !== "pending" && request.status !== "option"),
       },
     ];
 
@@ -198,8 +204,8 @@ const BookingRequestsPage = () => {
                         <span>{request.nb_nuits} nuit{request.nb_nuits > 1 ? "s" : ""}</span>
                       </span>
                       <span className="booking-requests-page__item-created">
-                        <span>Demande reçue</span>
-                        <strong>{formatBookingRequestCreatedAt(request.createdAt)}</strong>
+                        <span>{request.status === "option" ? "En option jusqu’au" : "Demande reçue"}</span>
+                        <strong>{request.status === "option" ? formatDate(request.hold_expires_at) : formatBookingRequestCreatedAt(request.createdAt)}</strong>
                       </span>
                       <span className={`badge badge--${request.status}`}>{requestStatusLabels[request.status]}</span>
                       <span className="booking-requests-page__item-chevron"><ChevronIcon /></span>

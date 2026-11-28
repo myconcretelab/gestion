@@ -10,7 +10,7 @@ import type { OptionsInput } from "./contractCalculator.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export const BOOKING_REQUEST_STATUS_VALUES = ["pending", "approved", "rejected", "expired"] as const;
+export const BOOKING_REQUEST_STATUS_VALUES = ["pending", "option", "approved", "rejected", "expired", "option_expired"] as const;
 export type BookingRequestStatus = (typeof BOOKING_REQUEST_STATUS_VALUES)[number];
 export const BOOKING_REQUEST_HOLD_HOURS = 24;
 
@@ -221,17 +221,36 @@ const normalizeOptionsForGite = (gite: {
   regle_tiers_personnes_info: boolean;
 }, options: OptionsInput | null | undefined) => normalizeOptions(options ?? {}, gite);
 
-export const expireStaleBookingRequests = async (now = new Date()) =>
-  prisma.bookingRequest.updateMany({
-    where: {
-      status: "pending",
-      hold_expires_at: { lte: now },
-    },
-    data: {
-      status: "expired",
-      decided_at: now,
-    },
+export const BOOKING_BLOCKING_STATUSES = ["pending", "option"];
+
+export const expireStaleBookingRequests = async (now = new Date()) => {
+  await prisma.bookingRequest.updateMany({
+    where: { status: "pending", hold_expires_at: { lte: now } },
+    data: { status: "expired", decided_at: now },
   });
+  await prisma.bookingRequest.updateMany({
+    where: { status: "option", hold_expires_at: { lte: now } },
+    data: { status: "option_expired", decided_at: now },
+  });
+};
+
+const parisDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" });
+const parisOffset = new Intl.DateTimeFormat("en", { timeZone: "Europe/Paris", timeZoneName: "longOffset" });
+export const getBookingOptionDeadline = (arrival: Date, now = new Date(), requestedDay?: string) => {
+  const today = parisDay.format(now);
+  const arrivalDay = formatBookedDateInput(arrival);
+  const inSevenDays = new Date(Date.parse(today) + 7 * DAY_MS).toISOString().slice(0, 10);
+  const day = requestedDay ?? (inSevenDays < arrivalDay ? inSevenDays : arrivalDay);
+  if (day < today || day > arrivalDay) {
+    throw new BookedValidationError({
+      code: "invalid_option_deadline",
+      message: "Choisissez une échéance entre aujourd’hui et le jour de l’arrivée.",
+    });
+  }
+  const offset = parisOffset.formatToParts(new Date(day + "T12:00:00Z"))
+    .find(({ type }) => type === "timeZoneName")?.value.replace("GMT", "") || "+00:00";
+  return new Date(day + "T23:59:59.999" + offset);
+};
 
 export const getBookingRequestHoldExpiresAt = (now = new Date()) =>
   new Date(now.getTime() + BOOKING_REQUEST_HOLD_HOURS * 60 * 60 * 1000);
@@ -565,7 +584,7 @@ const getAvailableNightsUntilNextBlock = async (params: {
     prisma.bookingRequest.findMany({
       where: {
         gite_id: params.giteId,
-        status: "pending",
+        status: { in: BOOKING_BLOCKING_STATUSES },
         hold_expires_at: { gt: new Date() },
         date_entree: { gte: params.dateSortie },
         ...(params.excludeBookingRequestId ? { NOT: { id: params.excludeBookingRequestId } } : {}),
@@ -610,7 +629,7 @@ export const loadBookedConflicts = async (params: {
     prisma.bookingRequest.findMany({
       where: {
         gite_id: params.giteId,
-        status: "pending",
+        status: { in: BOOKING_BLOCKING_STATUSES },
         hold_expires_at: { gt: new Date() },
         date_entree: { lt: params.dateSortie },
         date_sortie: { gt: params.dateEntree },

@@ -1,3 +1,4 @@
+import { assertActiveContractOption, assertOptionContractTerms, confirmContractOption, loadContractOption, optionConflict } from "../modules/bookingPayments/contractOption.js";
 import { notifyContractReceived } from "../services/ownerNotificationEvents.js";
 import { cleaningBillingSuffix } from "@contrats/shared";
 import { BOOKING_SOURCES } from "@contrats/shared";
@@ -73,7 +74,7 @@ const contractSchema = z.object({
   gite_id: z.string().min(1),
   locataire_nom: z.string().min(1),
   locataire_adresse: z.string().optional().default(""),
-  locataire_tel: z.string().min(1),
+  locataire_tel: z.string(),
   locataire_email: z.preprocess(emptyStringToNull, z.string().trim().email().nullable()).optional(),
   nb_adultes: z.number().int().min(0),
   nb_enfants_2_17: z.number().int().min(0),
@@ -98,6 +99,7 @@ const contractSchema = z.object({
   date_paiement_arrhes: nullableDateString,
   mode_paiement_arrhes: z.preprocess(emptyStringToNull, z.enum(arrhesPaymentModeValues).nullable()).optional(),
   reservation_id: z.preprocess(emptyStringToNull, z.string().trim().min(1).nullable()).optional(),
+  booking_request_id: z.string().trim().min(1).optional(),
 });
 
 const receptionStatusSchema = z.object({
@@ -406,6 +408,9 @@ const toContractEmailDocument = (contrat: any): ContractEmailDocument => ({
   nb_nuits: contrat.nb_nuits,
   arrhes_montant: toNumber(contrat.arrhes_montant),
   arrhes_date_limite: contrat.arrhes_date_limite,
+  booking_option: contrat.booking_request_id ? (contrat.reservation_id ? "confirmed" : "pending") : undefined,
+  contract_received: contrat.statut_reception_contrat === "recu" || Boolean(contrat.signed_document_path),
+  is_reminder: Boolean(contrat.date_envoi_email),
   statut_paiement_solde: contrat.statut_paiement_solde ?? "non_regle",
   statut_paiement_arrhes: contrat.statut_paiement_arrhes ?? "non_recu",
   date_paiement_arrhes: contrat.date_paiement_arrhes ?? null,
@@ -759,6 +764,18 @@ router.post("/", async (req, res, next) => {
       return res.status(400).json({ error: "La date de fin doit être postérieure à la date de début." });
     }
 
+    const bookingOption = data.booking_request_id ? await loadContractOption(data.booking_request_id) : null;
+    if (!bookingOption && !data.locataire_tel.trim()) {
+      return res.status(400).json({ error: "Le téléphone du locataire est requis." });
+    }
+    if (bookingOption) {
+      assertActiveContractOption(bookingOption);
+      assertOptionContractTerms(bookingOption, {
+        giteId: data.gite_id, dateDebut, dateFin, deadline: parseDate(data.arrhes_date_limite),
+      });
+      if (data.reservation_id) throw optionConflict("La réservation est créée lors de la confirmation de l’option.");
+    }
+
     const options = normalizeOptions(data.options as OptionsInput, gite);
 
     const totalsPre = computeTotals({
@@ -811,7 +828,7 @@ router.post("/", async (req, res, next) => {
       dateDebut
     );
 
-    const reservationId = await syncReservationFromDocument({
+    const reservationId = bookingOption ? null : await syncReservationFromDocument({
       explicitReservationId: data.reservation_id ?? null,
       giteId: data.gite_id,
       locataireNom: data.locataire_nom,
@@ -866,12 +883,13 @@ router.post("/", async (req, res, next) => {
         mode_paiement_arrhes: arrhesTracking.mode_paiement_arrhes,
         notes: data.notes ?? null,
         reservation_id: reservationId,
+        booking_request_id: bookingOption?.id,
         ...stripeTracking,
       },
       include: { gite: true },
     });
 
-    if (await isManagedReservation(reservationId)) {
+    if (reservationId && await isManagedReservation(reservationId)) {
       await syncManagedContractPayments(reservationId);
       contrat = (await getContractPaymentContext(contrat.id))!;
     }
@@ -935,6 +953,18 @@ router.put("/:id", async (req, res, next) => {
         ? data.arrhes_montant
         : round2(toNumber(existing.arrhes_montant));
 
+    const bookingOption = existing.booking_request_id ? await loadContractOption(existing.booking_request_id) : null;
+    if (!bookingOption && !data.locataire_tel.trim()) {
+      return res.status(400).json({ error: "Le téléphone du locataire est requis." });
+    }
+    if (bookingOption) {
+      assertActiveContractOption(bookingOption);
+      assertOptionContractTerms(bookingOption, {
+        giteId: data.gite_id, dateDebut, dateFin, deadline: parseDate(data.arrhes_date_limite),
+      });
+      if (data.reservation_id) throw optionConflict("La réservation est créée lors de la confirmation de l’option.");
+    }
+
     const options = normalizeOptions(data.options as OptionsInput, gite);
 
     const totals = computeTotals({
@@ -960,7 +990,7 @@ router.put("/:id", async (req, res, next) => {
     });
 
     const stripeTracking = await contractStripeTracking(data.reservation_id ?? existing.reservation_id, { giteId: data.gite_id, dateDebut, dateFin, total: totals.totalGlobal, arrhes: arrhesMontant });
-    const reservationId = await syncReservationFromDocument({
+    const reservationId = bookingOption ? null : await syncReservationFromDocument({
       explicitReservationId: data.reservation_id ?? null,
       existingReservationId: existing.reservation_id ?? null,
       giteId: data.gite_id,
@@ -1073,6 +1103,10 @@ router.post("/:id/send-email", async (req, res, next) => {
       include: { gite: true },
     });
     if (!contrat) return res.status(404).json({ error: "Contrat introuvable" });
+
+    if (contrat.booking_request_id && !contrat.reservation_id) {
+      assertActiveContractOption(await loadContractOption(contrat.booking_request_id));
+    }
 
     let absolutePath = path.join(process.cwd(), contrat.pdf_path);
     if (!isFrozenContract(contrat) && (await shouldRegeneratePdf(contrat, absolutePath))) {
@@ -1390,6 +1424,24 @@ router.post("/:id/signed-document", async (req, res, next) => {
   }
 });
 
+router.post("/:id/confirm-option", async (req, res, next) => {
+  try {
+    const { accept_expired } = z.object({ accept_expired: z.boolean().default(false) }).parse(req.body ?? {});
+    const contract = await prisma.contrat.findUnique({ where: { id: req.params.id } });
+    if (!contract) return res.status(404).json({ error: "Contrat introuvable" });
+    if (!contract.booking_request_id) throw optionConflict("Ce contrat n’est pas rattaché à une option.");
+    const confirmed = await prisma.$transaction((tx) => confirmContractOption(tx, {
+      requestId: contract.booking_request_id!,
+      contractId: contract.id,
+      giteId: contract.gite_id,
+      acceptExpired: accept_expired,
+    }));
+    res.json(hydrateContract(confirmed));
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.post("/:id/create-linked-reservation", async (req, res, next) => {
   try {
     const existing = await prisma.contrat.findUnique({
@@ -1406,6 +1458,7 @@ router.post("/:id/create-linked-reservation", async (req, res, next) => {
       return res.json(hydrateContract(updated));
     }
 
+    if (existing.booking_request_id) throw optionConflict("Utilisez la confirmation depuis le retour du contrat.");
     const options = normalizeOptions(fromJsonString<OptionsInput>(existing.options, {}), existing.gite);
     const totals = computeTotals({
       dateDebut: existing.date_debut,

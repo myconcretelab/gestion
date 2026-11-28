@@ -1,5 +1,5 @@
 import type { TenantTransactionClient } from "../../db/prisma.js";
-import { BookedValidationError } from "../../services/booked.js";
+import { BOOKING_BLOCKING_STATUSES, BookedValidationError } from "../../services/booked.js";
 
 // A real database write takes the gîte row lock before checking and allocating dates.
 // PostgreSQL serializes competing allocations; SQLite serializes writers.
@@ -33,7 +33,7 @@ export const assertTransactionAvailability = async (
   const otherRequest = await tx.bookingRequest.findFirst({
     where: {
       ...dates,
-      status: "pending",
+      status: { in: BOOKING_BLOCKING_STATUSES },
       hold_expires_at: { gt: new Date() },
       ...(request.id ? { NOT: { id: request.id } } : {}),
     },
@@ -46,4 +46,30 @@ export const assertTransactionAvailability = async (
       message:
         "Ces dates ne sont plus disponibles. Choisissez un autre séjour.",
     });
+};
+
+export const assertNoContractOption = async (
+  tx: TenantTransactionClient,
+  giteId: string,
+  dateEntree: Date,
+  dateSortie: Date,
+) => {
+  const option = await tx.bookingRequest.findFirst({
+    where: {
+      gite_id: giteId,
+      status: "option",
+      hold_expires_at: { gt: new Date() },
+      date_entree: { lt: dateSortie },
+      date_sortie: { gt: dateEntree },
+    },
+    select: { id: true },
+  });
+  if (option) {
+    throw new BookedValidationError({
+      code: "contract_option_conflict",
+      statusCode: 409,
+      message: "Ces dates sont en option pour une autre demande.",
+      details: { booking_request_id: option.id },
+    });
+  }
 };

@@ -96,6 +96,7 @@ const emptyForm = {
   caution_montant_defaut: 0,
   cheque_menage_montant_defaut: 0,
   arrhes_taux_defaut: 0.2,
+  booking_contract_required: false,
   electricity_price_per_kwh: 0,
   frais_gestion: {
     version: 1,
@@ -1750,6 +1751,7 @@ const GitesPage = () => {
       caution_montant_defaut: selected.caution_montant_defaut ?? 0,
       cheque_menage_montant_defaut: selected.cheque_menage_montant_defaut ?? 0,
       arrhes_taux_defaut: selected.arrhes_taux_defaut ?? 0.2,
+      booking_contract_required: selected.booking_contract_required ?? false,
       electricity_price_per_kwh: selected.electricity_price_per_kwh ?? 0,
       frais_gestion: normalizeExpenseManagement(selected.frais_gestion),
       prix_nuit_basse_saison: selected.prix_nuit_basse_saison ?? 0,
@@ -2142,6 +2144,7 @@ const GitesPage = () => {
         caution_montant_defaut: toNumberOrDefault(form.caution_montant_defaut),
         cheque_menage_montant_defaut: toNumberOrDefault(form.cheque_menage_montant_defaut),
         arrhes_taux_defaut: toNumberOrDefault(form.arrhes_taux_defaut, 0.2),
+        booking_contract_required: form.booking_contract_required,
         electricity_price_per_kwh: toNumberOrDefault(form.electricity_price_per_kwh),
         frais_gestion: normalizeExpenseManagement(form.frais_gestion, expenseCategories),
         prix_nuit_basse_saison: toNumberOrDefault(form.prix_nuit_basse_saison),
@@ -4285,6 +4288,17 @@ const GitesPage = () => {
                 value={form.cheque_menage_montant_defaut}
                 onChange={(e) => handleChange("cheque_menage_montant_defaut", readNumberInput(e.target.value))}
               />
+            </label>
+            <label className="field">
+              Confirmation des demandes sans paiement en ligne
+              <select
+                value={form.booking_contract_required ? "contract" : "direct"}
+                onChange={(event) => handleChange("booking_contract_required", event.target.value === "contract")}
+              >
+                <option value="direct">Confirmation directe</option>
+                <option value="contract">Après retour du contrat signé</option>
+              </select>
+              <small>S’applique aux nouvelles demandes de ce gîte. Sur Stripe, le voyageur accepte les conditions générales au moment de payer.</small>
             </label>
             <label className="field">
               Arrhes par défaut (%)

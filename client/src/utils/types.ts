@@ -49,6 +49,7 @@ export type Gite = {
   nom: string;
   nom_avec_preposition?: string | null;
   prefixe_contrat: string;
+  booking_contract_required?: boolean;
   adresse_ligne1: string;
   adresse_ligne2?: string | null;
   public_slug?: string | null;
@@ -506,13 +507,15 @@ export type BookingQuote = {
   };
 };
 
-export type BookingRequestStatus = "pending" | "approved" | "rejected" | "expired";
+export type BookingRequestStatus = "pending" | "option" | "approved" | "rejected" | "expired" | "option_expired";
 
 export type BookingPaymentSummary = {
  id: string; status: string; purpose: string; amount_cents: number; paid_amount_cents: number;
- total_cents: number; refunded_amount_cents: number; paid_at?: string | null; review_reason?: string | null;
+ total_cents: number; refunded_amount_cents: number; paid_at?: string | null; terms_accepted_at?: string | null; review_reason?: string | null;
 };
 export type BookingRequest = {
+  contract_required?: boolean;
+  contract?: Pick<Contrat, "id" | "numero_contrat" | "date_envoi_email" | "statut_reception_contrat" | "signed_document_path" | "statut_paiement_arrhes" | "arrhes_montant"> | null;
   payment?: BookingPaymentSummary | null;
   id: string;
   gite_id: string;
@@ -562,6 +565,7 @@ export type InvoiceExtraFee = {
 };
 
 export type Contrat = {
+  booking_request_id?: string | null;
   payments_managed?: boolean;
   reservation_contact?: Pick<Reservation, "adresse" | "email" | "telephone"> | null;
   id: string;

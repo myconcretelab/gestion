@@ -61,6 +61,7 @@ export const buildReservationsIcs = (params: {
     updatedAt?: Date | null;
     origin_system?: string | null;
     origin_reference?: string | null;
+    tentative?: boolean;
   }>;
 }) => {
   const stamp = formatUtcTimestamp(new Date());
@@ -75,7 +76,8 @@ export const buildReservationsIcs = (params: {
 
   for (const reservation of params.reservations) {
     const updatedAt = reservation.updatedAt ?? reservation.createdAt ?? new Date();
-    const summary = reservation.hote_nom.trim() ? `Reserve - ${reservation.hote_nom.trim()}` : "Reserve";
+    const summary = reservation.tentative ? "En option"
+      : reservation.hote_nom.trim() ? `Reserve - ${reservation.hote_nom.trim()}` : "Reserve";
     const descriptionParts = [
       reservation.source_paiement?.trim() ? `Source: ${reservation.source_paiement.trim()}` : null,
       reservation.commentaire?.trim() ? `Note: ${reservation.commentaire.trim()}` : null,
@@ -90,7 +92,7 @@ export const buildReservationsIcs = (params: {
     if (descriptionParts.length > 0) {
       lines.push(foldIcalLine(`DESCRIPTION:${escapeIcalText(descriptionParts.join("\n"))}`));
     }
-    lines.push("STATUS:CONFIRMED");
+    lines.push(reservation.tentative ? "STATUS:TENTATIVE" : "STATUS:CONFIRMED");
     lines.push("TRANSP:OPAQUE");
     lines.push("END:VEVENT");
   }
@@ -118,7 +120,7 @@ export const getGiteIcalExport = async (params: { giteId: string; token: string 
   todayUtc.setUTCHours(0, 0, 0, 0);
   const from = new Date(todayUtc.getTime() - DAY_MS);
 
-  const rows = await prisma.reservation.findMany({
+  const [rows, options] = await Promise.all([prisma.reservation.findMany({
     where: {
       gite_id: gite.id,
       date_sortie: { gte: from },
@@ -139,12 +141,18 @@ export const getGiteIcalExport = async (params: { giteId: string; token: string 
       prix_par_nuit: true,
     },
     orderBy: [{ date_entree: "asc" }, { updatedAt: "asc" }, { id: "asc" }],
-  });
+  }), prisma.bookingRequest.findMany({
+    where: { gite_id: gite.id, status: "option", hold_expires_at: { gt: new Date() }, date_sortie: { gte: from } },
+    select: { id: true, date_entree: true, date_sortie: true, updatedAt: true },
+    orderBy: [{ date_entree: "asc" }, { id: "asc" }],
+  })]);
 
   const reservations = rows.filter((reservation) => shouldExportReservationToIcal(reservation));
   const body = buildReservationsIcs({
     giteName: gite.nom,
-    reservations,
+    reservations: [...reservations, ...options.map((option) => ({
+      ...option, hote_nom: "", tentative: true, origin_system: "booked", origin_reference: option.id,
+    }))],
   });
 
   return {

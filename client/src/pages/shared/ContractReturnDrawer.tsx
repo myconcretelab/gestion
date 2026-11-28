@@ -1,3 +1,4 @@
+import { dispatchBookingRequestsChanged } from "../../utils/bookingRequestsBadge";
 import { BOOKING_SOURCES, getBookingSource } from "@contrats/shared";
 import { createPortal } from "react-dom";
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from "react";
@@ -104,6 +105,11 @@ const ContractReturnDrawer = ({ open, contract, mode = "return", onClose, onUpda
   const [fileInputKey, setFileInputKey] = useState(0);
   const [signedDocumentLightboxOpen, setSignedDocumentLightboxOpen] = useState(false);
   const [contractReceived, setContractReceived] = useState(false);
+  const [acceptExpired, setAcceptExpired] = useState(false);
+  const [signedDocumentSaved, setSignedDocumentSaved] = useState(false);
+  const pendingOption = Boolean(contract?.booking_request_id && !contract.reservation_id);
+  const parisToday = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" }).format(new Date());
+  const optionExpired = pendingOption && toDateInputValue(contract?.arrhes_date_limite) < parisToday;
   const [receptionDate, setReceptionDate] = useState("");
   const [arrhesPaid, setArrhesPaid] = useState(false);
   const [arrhesDate, setArrhesDate] = useState("");
@@ -150,6 +156,8 @@ const ContractReturnDrawer = ({ open, contract, mode = "return", onClose, onUpda
     setSignedDocumentLightboxOpen(false);
     setReservation(null);
     setContractReceived(contract.statut_reception_contrat === "recu");
+    setAcceptExpired(false);
+    setSignedDocumentSaved(Boolean(contract.signed_document_path));
     setReceptionDate(
       toDateInputValue(contract.date_reception_contrat) ||
         (contract.statut_reception_contrat === "recu" ? todayInputValue() : "")
@@ -255,7 +263,7 @@ const ContractReturnDrawer = ({ open, contract, mode = "return", onClose, onUpda
     }
   };
 
-  const submit = async () => {
+  const submit = async (confirm = false) => {
     if (!contract || (documentOnly && !pendingSignedDocument)) return;
     const initialContact = reservation ? getReservationContact(reservation, contract) : null;
     const contactChanges: Partial<typeof contact> = {};
@@ -302,6 +310,15 @@ const ContractReturnDrawer = ({ open, contract, mode = "return", onClose, onUpda
           json: pendingSignedDocument,
         });
         updated = { ...updated, ...documentUpdated };
+        setSignedDocumentSaved(true);
+        setPendingSignedDocument(null);
+      }
+      if (confirm) {
+        updated = await apiFetch<Contrat>(`/contracts/${contract.id}/confirm-option`, {
+          method: "POST",
+          json: { accept_expired: acceptExpired },
+        });
+        dispatchBookingRequestsChanged();
       }
       setError(null);
       setPendingSignedDocument(null);
@@ -416,11 +433,12 @@ const ContractReturnDrawer = ({ open, contract, mode = "return", onClose, onUpda
             </div>
             <div className="contract-return-drawer__grid">
               <div className="field contract-return-drawer__toggle-field">
-                <span>Contrat reçu</span>
+                <span>{pendingOption ? "Contrat signé reçu" : "Contrat reçu"}</span>
                 <label className="switch">
                   <input
                     ref={firstFieldRef}
                     type="checkbox"
+                    aria-label={pendingOption ? "Contrat signé reçu" : "Contrat reçu"}
                     checked={contractReceived}
                     onChange={(event) => {
                       const checked = event.target.checked;
@@ -447,6 +465,7 @@ const ContractReturnDrawer = ({ open, contract, mode = "return", onClose, onUpda
                 <label className="switch">
                   <input
                     type="checkbox"
+                    aria-label="Arrhes reçues"
                     checked={arrhesPaid}
                     disabled={reservation?.payments_managed || loading}
                     onChange={(event) => {
@@ -537,11 +556,13 @@ const ContractReturnDrawer = ({ open, contract, mode = "return", onClose, onUpda
 
           <section className="contract-return-drawer__section">
             <div className="contract-return-drawer__section-head">
-              <strong>Réservation actuelle</strong>
+              <strong>{pendingOption ? "Séjour en option" : "Réservation actuelle"}</strong>
               <span>
-                {hasReservation
-                  ? "Les options ci-dessous alimentent le calcul de la réservation."
-                  : "Aucune réservation liée à ce contrat."}
+                {pendingOption
+                  ? (optionExpired ? "Option expirée depuis le " + formatDate(contract.arrhes_date_limite) : "Dates bloquées jusqu’au " + formatDate(contract.arrhes_date_limite))
+                  : hasReservation
+                    ? "Les options ci-dessous alimentent le calcul de la réservation."
+                    : "Aucune réservation liée à ce contrat."}
               </span>
             </div>
 
@@ -602,7 +623,7 @@ const ContractReturnDrawer = ({ open, contract, mode = "return", onClose, onUpda
                   onChange={setOptions}
                 />
               </>
-            ) : (
+            ) : pendingOption ? null : (
               <div className="contract-return-drawer__empty-state">
                 <p>Liez une réservation pour renseigner les coordonnées du locataire.</p>
                 <button
@@ -680,6 +701,17 @@ const ContractReturnDrawer = ({ open, contract, mode = "return", onClose, onUpda
             </div>
           </section>
 
+          {!documentOnly && optionExpired ? (
+            <label className="field contract-return-drawer__section">
+              <span>Retour après échéance</span>
+              <span className="contract-option-late-return">
+                <input type="checkbox" checked={acceptExpired} disabled={saving}
+                  onChange={(event) => setAcceptExpired(event.target.checked)} />
+                Vérifier de nouveau les disponibilités et confirmer si les dates sont libres.
+              </span>
+            </label>
+          ) : null}
+
           {!documentOnly ? <section className="contract-return-drawer__section">
             <div className="contract-return-drawer__section-head">
               <strong>Notes internes</strong>
@@ -708,11 +740,22 @@ const ContractReturnDrawer = ({ open, contract, mode = "return", onClose, onUpda
           </button>
           <button
             type="button"
-            onClick={submit}
+            onClick={() => void submit()}
             disabled={saving || loading || linkingReservation || preparingSignedDocument || (documentOnly && !pendingSignedDocument)}
           >
             {saving ? "Enregistrement..." : documentOnly ? "Enregistrer le document" : "Enregistrer"}
           </button>
+          {!documentOnly && pendingOption ? (
+            <button
+              type="button"
+              onClick={() => void submit(true)}
+              disabled={saving || preparingSignedDocument || (optionExpired && !acceptExpired)
+                || !(contractReceived || signedDocumentSaved || pendingSignedDocument)
+                || (contract.arrhes_montant > 0 && !arrhesPaid)}
+            >
+              Confirmer et prévenir le voyageur
+            </button>
+          ) : null}
         </div>
         </section>
       </div>

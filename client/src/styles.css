@@ -22584,3 +22584,60 @@ button.gite-task-card__title:hover { text-decoration: underline; text-underline-
   padding: 12px;
   overflow-anchor: none;
 }
+
+.calendar-reservation.calendar-reservation--option {
+  border-color: var(--primary-strong);
+  color: var(--ink);
+  background: repeating-linear-gradient(
+    -45deg,
+    var(--primary-soft) 0 5px,
+    color-mix(in srgb, var(--primary) 22%, var(--primary-soft)) 5px 9px
+  );
+}
+
+.booking-requests-page__status--option,
+.badge--option {
+  background: var(--primary-soft);
+  color: var(--ink);
+}
+
+.booking-option-followup {
+  display: grid;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  padding: 1rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--border);
+}
+
+.booking-option-followup__steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.booking-option-followup__steps li {
+  padding: 0.35rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+}
+
+.booking-option-followup__steps li[data-done="true"] {
+  background: var(--primary-soft);
+  color: var(--ink);
+}
+
+.booking-option-followup .actions .booking-option-followup__primary {
+  background: var(--primary-soft);
+  box-shadow: inset 0 0 0 1px var(--primary-strong);
+  color: var(--ink);
+}
+
+.contract-option-late-return {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}

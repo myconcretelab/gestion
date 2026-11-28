@@ -15,9 +15,11 @@ export const getBookingRequestOptionLines = (request: BookingRequest) => {
 
 export const requestStatusLabels: Record<BookingRequestStatus, string> = {
   pending: "À traiter",
-  approved: "Approuvée",
+  option: "En option",
+  approved: "Confirmée",
   rejected: "Refusée",
   expired: "Expirée",
+  option_expired: "Option expirée",
 };
 
 export const requestStatusDetail: Record<
@@ -27,6 +29,14 @@ export const requestStatusDetail: Record<
   pending: {
     title: "Demande en attente",
     description: "Aucune réservation n'a encore été créée pour cette demande.",
+  },
+  option: {
+    title: "Dates en option",
+    description: "Confirmez le séjour dès réception du contrat signé et des arrhes prévues.",
+  },
+  option_expired: {
+    title: "Option expirée",
+    description: "Les dates sont libérées. Un retour tardif peut être traité après une nouvelle vérification des disponibilités.",
   },
   approved: {
     title: "Demande approuvée",
@@ -62,12 +72,15 @@ export const formatBookingRequestCreatedAt = (value?: string, now = new Date()) 
 
 export const getRequestTimelineLabel = (request: BookingRequest) => {
   if (request.status === "pending") return "Blocage jusqu’au";
-  if (request.status === "expired") return "Expiration";
+  if (request.status === "option") return "En option jusqu’au";
+  if (request.status === "expired" || request.status === "option_expired") return "Expiration";
   return "Décision";
 };
 
 export const getRequestTimelineValue = (request: BookingRequest) =>
-  new Date(request.decided_at ?? request.hold_expires_at).toLocaleString("fr-FR");
+  request.status === "option"
+    ? new Date(request.hold_expires_at).toLocaleDateString("fr-FR", { timeZone: "Europe/Paris", dateStyle: "long" })
+    : new Date(request.decided_at ?? request.hold_expires_at).toLocaleString("fr-FR");
 
 export const buildApprovedReservationHref = (request: BookingRequest) => {
   const reservationId = request.approved_reservation?.id ?? request.approved_reservation_id;

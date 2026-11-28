@@ -450,6 +450,7 @@ model Gite {
   nom                                 String
   nom_avec_preposition                String?
   prefixe_contrat                     String
+  booking_contract_required           Boolean   @default(false)
   adresse_ligne1                      String
   adresse_ligne2                      String?
   capacite_max                        Int
@@ -1196,9 +1197,11 @@ model Contrat {
   notes                         String?
   commentaire_interne           String?
   reservation_id                String?
+  booking_request_id            String?   @unique(map: "contrats_booking_request_id_key")
   organization_id               String    @default("org_historical_broceliande")
 
-  gite Gite @relation(fields: [gite_id], references: [id])
+  gite            Gite            @relation(fields: [gite_id], references: [id])
+  booking_request BookingRequest? @relation(fields: [booking_request_id], references: [id], onDelete: SetNull)
 
   @@unique([organization_id, numero_contrat], map: "contrats_org_numero_key")
   @@index([reservation_id], map: "contrats_reservation_id_idx")
@@ -1750,6 +1753,8 @@ model BookingPayment {
   tourist_tax_details   String?
   expires_at            DateTime
   paid_at               DateTime?
+  terms_required        Boolean    @default(false)
+  terms_accepted_at     DateTime?
   review_reason         String?
   notification_sent_at  DateTime?
   notification_lease_at DateTime?
@@ -1782,6 +1787,7 @@ model BookingRequest {
   pricing_snapshot        Json
   status                  String    @default("pending")
   hold_expires_at         DateTime
+  contract_required       Boolean   @default(false)
   decided_at              DateTime?
   decision_note           String?
   createdAt               DateTime  @default(now())
@@ -1790,6 +1796,7 @@ model BookingRequest {
 
   gite                 Gite         @relation(fields: [gite_id], references: [id], onDelete: Cascade)
   payment              BookingPayment?
+  contract             Contrat?
   approved_reservation Reservation? @relation("ApprovedBookingRequest", fields: [approved_reservation_id], references: [id], onDelete: SetNull)
 
   @@index([gite_id, status, hold_expires_at], map: "booking_requests_gite_status_hold_idx")
