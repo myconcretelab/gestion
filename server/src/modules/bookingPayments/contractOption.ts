@@ -12,6 +12,7 @@ import {
   type OptionsInput,
 } from "../../services/contractCalculator.js";
 import { encodeJsonField, fromJsonString } from "../../utils/jsonFields.js";
+import { toNumber } from "../../utils/money.js";
 import { assertTransactionAvailability, lockBookingGite } from "./locking.js";
 import { bookingReservationData } from "./reservation.js";
 
@@ -130,20 +131,23 @@ export const confirmContractOption = async (
   await assertTransactionAvailability(tx, request);
 
   const options = fromJsonString<OptionsInput>(contract.options, {});
+  const prixParNuit = toNumber(contract.prix_par_nuit);
+  const remiseMontant = toNumber(contract.remise_montant);
+  const arrhesMontant = toNumber(contract.arrhes_montant);
   const totals = computeTotals({
     dateDebut: contract.date_debut,
     dateFin: contract.date_fin,
-    prixParNuit: contract.prix_par_nuit,
-    remiseMontant: contract.remise_montant,
+    prixParNuit,
+    remiseMontant,
     nbAdultes: contract.nb_adultes,
     nbEnfants: contract.nb_enfants_2_17,
-    arrhesMontant: contract.arrhes_montant,
+    arrhesMontant,
     options,
     gite: contract.gite,
   });
   assertTouristTaxReady(totals);
   if (
-    contract.arrhes_montant > 0 &&
+    arrhesMontant > 0 &&
     contract.statut_paiement_arrhes !== "recu"
   ) {
     throw optionConflict(
@@ -162,7 +166,7 @@ export const confirmContractOption = async (
     tourist_tax: options.tourist_tax,
     tourist_tax_result: totals.touristTaxes?.[0],
     total_global: totals.totalGlobal,
-    arrhes_theoriques: contract.arrhes_montant,
+    arrhes_theoriques: arrhesMontant,
   });
   const updatedRequest = {
     hote_nom: contract.locataire_nom,
