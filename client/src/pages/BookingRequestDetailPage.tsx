@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { apiFetch, isAbortError, isApiError } from "../utils/api";
 import { formatDate, formatEuro } from "../utils/format";
@@ -57,6 +57,7 @@ const BookingRequestDetailPage = () => {
   const [submittingAction, setSubmittingAction] = useState<"approve" | "approve-email" | "reject" | "refresh" | "option" | null>(null);
   const [dateEditor, setDateEditor] = useState<{ date_entree: string; date_sortie: string } | null>(null);
   const [optionDeadline, setOptionDeadline] = useState("");
+  const focusContractForRequest = useRef<string | null>(null);
   const [savingDates, setSavingDates] = useState(false);
   const [savingInternalNote, setSavingInternalNote] = useState(false);
   const [emailComposer, setEmailComposer] = useState<ApprovalEmailComposerState | null>(null);
@@ -135,6 +136,7 @@ const BookingRequestDetailPage = () => {
         method: "POST",
         json: { deadline: optionDeadline || undefined, internal_note: internalNote },
       });
+      focusContractForRequest.current = updated.id;
       setRequest(updated);
       dispatchBookingRequestsChanged();
     } catch (actionError) {
@@ -386,7 +388,20 @@ const BookingRequestDetailPage = () => {
                   {arrhesRequired ? <li data-done={arrhesReceived}>{arrhesReceived ? "✓ Arrhes reçues" : "○ Arrhes attendues"}</li> : null}
                 </ul>
                 <div className="actions">
-                  {isOption && !contract ? <Link className="booking-option-followup__primary" to={`/contrats/nouveau?fromBookingRequestId=${encodeURIComponent(request.id)}`}>Préparer le contrat</Link> : null}
+                  {isOption && !contract ? (
+                    <Link
+                      ref={(link) => {
+                        if (link && focusContractForRequest.current === request.id) {
+                          focusContractForRequest.current = null;
+                          link.focus();
+                        }
+                      }}
+                      className="booking-option-followup__primary"
+                      to={`/contrats/nouveau?fromBookingRequestId=${encodeURIComponent(request.id)}`}
+                    >
+                      Préparer le contrat
+                    </Link>
+                  ) : null}
                   {contract ? <Link to={`/contrats/${contract.id}`}>Voir le contrat</Link> : null}
                   {contract && isOption && request.email && (!signed || (arrhesRequired && !arrhesReceived)) ? (
                     <Link className={contract.date_envoi_email ? undefined : "booking-option-followup__primary"} to={`/contrats/${contract.id}?action=email`}>
@@ -579,13 +594,21 @@ const BookingRequestDetailPage = () => {
               <div className="actions booking-request-detail-page__actions">
                 {request.contract_required ? (
                   <>
-                    <label className="field">
+                    <p className="booking-request-detail-page__option-hint" id="booking-option-explanation">
+                      L’option bloque les dates jusqu’à l’échéance. Vous pourrez ensuite préparer le contrat depuis cette fiche.
+                    </p>
+                    <label className="field booking-request-detail-page__option-deadline">
                       Date limite de l’option
                       <input type="date" value={optionDeadline} max={request.date_entree.slice(0, 10)}
                         onChange={(event) => setOptionDeadline(event.target.value)} />
                       <small>Par défaut, 7 jours, dans la limite de la date d’arrivée.</small>
                     </label>
-                    <button type="button" onClick={() => void holdDates()} disabled={Boolean(submittingAction) || editingStay}>
+                    <button
+                      type="button"
+                      aria-describedby="booking-option-explanation"
+                      onClick={() => void holdDates()}
+                      disabled={Boolean(submittingAction) || editingStay}
+                    >
                       {submittingAction === "option" ? "Enregistrement…" : "Mettre les dates en option"}
                     </button>
                   </>

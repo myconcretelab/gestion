@@ -20679,9 +20679,28 @@ button.personal-expenses-status:disabled {
 }
 
 .booking-request-detail-page__actions {
+  align-items: center;
   margin-top: 20px;
   padding-top: 18px;
   border-top: 1px solid #e2e8f0;
+}
+
+.booking-request-detail-page__option-hint {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+  line-height: 1.4;
+}
+
+.booking-request-detail-page__option-deadline {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.booking-request-detail-page__option-deadline small {
+  color: var(--muted);
+  font-weight: 400;
 }
 
 .booking-request-detail-page__refresh-hint {
