@@ -10,7 +10,7 @@ Le serveur recalcule le devis. Aucune somme envoyée par le navigateur ne fixe l
 
 ## Demandes confirmées après retour du contrat
 
-Dans la fiche du gîte, choisir **Après retour du contrat signé** pour les nouvelles demandes sans paiement en ligne. Dans **Demandes**, mettre les dates en option et vérifier son échéance. La durée proposée est de sept jours, au plus tard le jour de l’arrivée. Le contrat reprend les dates, les coordonnées disponibles, les options et le prix du séjour.
+Dans la fiche du gîte, choisir **Après retour du contrat signé** pour les demandes sans paiement en ligne encore en attente, y compris celles reçues avant le changement de réglage. Une demande expirée reprend le réglage actuel si elle est réactivée. Dans **Demandes**, mettre les dates en option et vérifier son échéance. La durée proposée est de sept jours, au plus tard le jour de l’arrivée. Le contrat reprend les dates, les coordonnées disponibles, les options et le prix du séjour.
 
 Le calendrier distingue les options actives par un motif hachuré. Depuis la demande, on peut préparer le contrat, suivre les éléments reçus et ouvrir le courriel d’envoi ou de relance. Depuis **Traiter le retour**, enregistrer la signature et les arrhes prévues, puis choisir **Confirmer et prévenir le voyageur**. Un retour après l’échéance demande une vérification explicite des disponibilités.
 

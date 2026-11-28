@@ -246,7 +246,7 @@ test("POST /booking-requests/:id/approve crée une réservation booked avec les 
     } as any);
     prisma.$transaction = async (callback: any) =>
       callback({
-        gite: { update: async () => ({}) },
+        gite: { update: async () => ({ booking_contract_required: false }) },
         reservation: { findFirst: async () => null,
           create: async ({ data }: any) => {
             createdReservationData = data;
@@ -572,6 +572,7 @@ test("POST /booking-requests/:id/refresh réactive une demande expirée après v
     message_client: null,
     pricing_snapshot: JSON.stringify({ nb_nuits: 3, montant_hebergement: 240 }),
     status: "expired",
+    contract_required: false,
     hold_expires_at: new Date("2026-09-28T00:00:00.000Z"),
     decided_at: new Date("2026-09-28T00:00:00.000Z"),
     decision_note: null,
@@ -580,6 +581,7 @@ test("POST /booking-requests/:id/refresh réactive une demande expirée après v
     gite: {
       id: "g1",
       nom: "La Grée",
+      booking_contract_required: true,
       email: "owner@example.com",
       photos: [{ id: "photo-1", url: "/photo.jpg", is_primary: true }],
     },
@@ -644,6 +646,7 @@ test("POST /booking-requests/:id/refresh réactive une demande expirée après v
     assert.equal(nextError, null);
     assert.equal(response.statusCode, 200);
     assert.equal(updateData.status, "pending");
+    assert.equal((response.body as any).contract_required, true);
     assert.equal(updateData.decided_at, null);
     assert.equal(updateData.decision_note, null);
     assert.ok(updateData.hold_expires_at.getTime() >= startedAt + 23 * 60 * 60 * 1000);

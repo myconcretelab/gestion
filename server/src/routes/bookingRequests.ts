@@ -91,6 +91,7 @@ const bookingRequestGiteSelect = {
   id: true,
   nom: true,
   nom_avec_preposition: true,
+  booking_contract_required: true,
   email: true,
   adresse_ligne1: true,
   adresse_ligne2: true,
@@ -133,10 +134,13 @@ const mapBookedError = (error: unknown) => {
   return null;
 };
 
-const toBookingRequestPayload = (bookingRequest: any) => hydrateBookingRequest({
+type BookingRequestWithDetails = Prisma.BookingRequestGetPayload<{ include: typeof bookingRequestInclude }>;
+
+const toBookingRequestPayload = (bookingRequest: BookingRequestWithDetails) => hydrateBookingRequest({
   ...bookingRequest,
-  gite: bookingRequest.gite,
-  approved_reservation: bookingRequest.approved_reservation,
+  contract_required: bookingRequest.status === "pending" && !bookingRequest.payment
+    ? Boolean(bookingRequest.gite.booking_contract_required)
+    : bookingRequest.contract_required,
 });
 
 const loadBookingRequest = async (id: string) =>
@@ -412,19 +416,24 @@ router.post("/:id/option", async (req, res, next) => {
     const { deadline, internal_note } = optionSchema.parse(req.body ?? {});
     const request = await loadBookingRequest(req.params.id);
     if (!request) return res.status(404).json({ error: "Demande introuvable." });
-    if (!request.contract_required) {
-      return res.status(409).json({ error: "Cette demande suit le parcours de confirmation directe." });
-    }
     ensureBookingRequestPending(request);
 
     const updated = await prisma.$transaction(async (tx) => {
-      await lockBookingGite(tx, request.gite_id);
+      const gite = await lockBookingGite(tx, request.gite_id);
+      if (!gite.booking_contract_required) {
+        throw new BookedValidationError({
+          code: "contract_not_required",
+          message: "Ce gîte est réglé en confirmation directe.",
+          statusCode: 409,
+        });
+      }
       await assertTransactionAvailability(tx, request);
       const now = new Date();
       return tx.bookingRequest.update({
         where: { id: request.id, status: "pending", updatedAt: request.updatedAt, hold_expires_at: { gt: now } },
         data: {
           status: "option",
+          contract_required: true,
           hold_expires_at: getBookingOptionDeadline(request.date_entree, now, deadline),
           internal_note: internal_note === undefined ? request.internal_note : internal_note || null,
         },
@@ -449,9 +458,6 @@ router.post("/:id/approve", async (req, res, next) => {
     }
 
     ensureBookingRequestPending(bookingRequest);
-    if (bookingRequest.contract_required) {
-      return res.status(409).json({ error: "Mettez les dates en option et confirmez depuis le retour du contrat." });
-    }
     const resolvedInternalNote =
       internal_note === undefined ? String(bookingRequest.internal_note ?? "").trim() : internal_note;
 
@@ -463,7 +469,14 @@ router.post("/:id/approve", async (req, res, next) => {
     });
 
     const updated = await prisma.$transaction(async (tx) => {
-      await lockBookingGite(tx, bookingRequest.gite_id);
+      const gite = await lockBookingGite(tx, bookingRequest.gite_id);
+      if (gite.booking_contract_required) {
+        throw new BookedValidationError({
+          code: "contract_required",
+          message: "Mettez les dates en option et confirmez depuis le retour du contrat.",
+          statusCode: 409,
+        });
+      }
       await assertTransactionAvailability(tx, bookingRequest);
       const reservation = await tx.reservation.create({ data: bookingReservationData(bookingRequest, resolvedInternalNote) });
 
@@ -471,6 +484,7 @@ router.post("/:id/approve", async (req, res, next) => {
         where: { id: bookingRequest.id, status: "pending", updatedAt: bookingRequest.updatedAt, hold_expires_at: { gt: new Date() } },
         data: {
           status: "approved",
+          contract_required: false,
           decided_at: new Date(),
           decision_note: decision_note || null,
           internal_note: resolvedInternalNote || null,

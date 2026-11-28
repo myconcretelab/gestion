@@ -1594,7 +1594,7 @@ test("un paiement complet du formulaire conserve la ventilation du devis Stripe"
   });
 });
 
-test("une demande en option bloque les dates et confirme une seule fois après le retour complet", async () => {
+test("une ancienne demande reprend le mode du gîte puis conserve son option jusqu’à confirmation", async () => {
   const { default: requestsRouter } = await import("../src/routes/bookingRequests.js");
   const { default: contractsRouter } = await import("../src/routes/contracts.js");
   const { loadBookedConflicts } = await import("../src/services/booked.js");
@@ -1614,11 +1614,14 @@ test("une demande en option bloque les dates et confirme une seule fois après l
     headers: { "content-type": "application/json" },
     body: JSON.stringify(json),
   });
+  const setContractMode = (booking_contract_required: boolean) => inOrg(() => db.default.gite.update({
+    where: { id: "gite-payment-test" },
+    data: { booking_contract_required },
+  }));
   try {
     const request = await inOrg(() => db.default.bookingRequest.create({
       data: {
         gite_id: "gite-payment-test",
-        contract_required: true,
         hote_nom: "Voyageur en option",
         email: "option@example.test",
         telephone: "0600000000",
@@ -1630,12 +1633,32 @@ test("une demande en option bloque les dates et confirme une seule fois après l
         hold_expires_at: new Date(Date.now() + 3_600_000),
       },
     }));
-    assert.equal((await post(`/requests/${request.id}/approve`)).status, 409);
+    const detail = async (id = request.id) => (await fetch(base + `/requests/${id}`)).json();
+    assert.equal(request.contract_required, false);
+    assert.equal((await detail()).contract_required, false);
+    const directMode = await post(`/requests/${request.id}/option`);
+    assert.equal(directMode.status, 409);
+    assert.equal((await directMode.json()).code, "contract_not_required");
+
+    await setContractMode(true);
+    assert.equal((await detail()).contract_required, true);
+    const directApproval = await post(`/requests/${request.id}/approve`);
+    assert.equal(directApproval.status, 409);
+    assert.equal((await directApproval.json()).code, "contract_required");
+    const stripe = await fixture();
+    assert.equal((await detail(stripe.request.id)).contract_required, false);
+    const stripeOption = await post(`/requests/${stripe.request.id}/option`);
+    assert.equal(stripeOption.status, 409);
+    assert.equal((await stripeOption.json()).code, "online_payment_locked");
+
     const optionResponse = await post(`/requests/${request.id}/option`);
     assert.equal(optionResponse.status, 200);
     const option = await optionResponse.json();
     assert.equal(option.status, "option");
+    assert.equal(option.contract_required, true);
     assert.equal(option.approved_reservation_id, null);
+    await setContractMode(false);
+    assert.equal((await detail()).contract_required, true);
     const conflicts = await inOrg(() => loadBookedConflicts({
       giteId: request.gite_id,
       dateEntree: request.date_entree,
@@ -1719,5 +1742,6 @@ test("une demande en option bloque les dates et confirme une seule fois après l
     });
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
+    await setContractMode(false);
   }
 });

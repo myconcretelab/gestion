@@ -4298,7 +4298,7 @@ const GitesPage = () => {
                 <option value="direct">Confirmation directe</option>
                 <option value="contract">Après retour du contrat signé</option>
               </select>
-              <small>S’applique aux nouvelles demandes de ce gîte. Sur Stripe, le voyageur accepte les conditions générales au moment de payer.</small>
+              <small>S’applique aux demandes sans paiement en ligne encore en attente. Sur Stripe, le voyageur accepte les conditions générales au moment de payer.</small>
             </label>
             <label className="field">
               Arrhes par défaut (%)

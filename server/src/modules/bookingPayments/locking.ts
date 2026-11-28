@@ -3,15 +3,15 @@ import { BOOKING_BLOCKING_STATUSES, BookedValidationError } from "../../services
 
 // A real database write takes the gîte row lock before checking and allocating dates.
 // PostgreSQL serializes competing allocations; SQLite serializes writers.
-export const lockBookingGite = async (
+export const lockBookingGite = (
   tx: TenantTransactionClient,
   giteId: string,
-) => {
-  await tx.gite.update({
+) =>
+  tx.gite.update({
     where: { id: giteId },
     data: { updatedAt: new Date() },
+    select: { booking_contract_required: true },
   });
-};
 export const assertTransactionAvailability = async (
   tx: TenantTransactionClient,
   request: {
