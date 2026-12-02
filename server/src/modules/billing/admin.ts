@@ -1,11 +1,11 @@
 import { systemPrisma } from "../../db/prisma.js";
 
-export const isPlatformAdministrator = async (userId: string) =>
-  Boolean(
-    await systemPrisma.platformAdministrator.findFirst({
-      where: { user_id: userId, status: "active" },
-    }),
-  );
+export const isPlatformAdministrator = async (userId: string) => {
+  const profile = await systemPrisma.appUser.findUnique({ where: { id: userId }, select: { user_id: true } });
+  return Boolean(await systemPrisma.platformAdministrator.findFirst({
+    where: { user_id: profile?.user_id ?? userId, status: "active" },
+  }));
+};
 
 export const listPlatformAdministrators = () =>
   systemPrisma.platformAdministrator.findMany({

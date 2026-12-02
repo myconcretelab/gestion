@@ -114,6 +114,10 @@ type UserRow = {
   memberships: Array<{ organizationId: string; organizationName: string; role: string; status: string }>;
 };
 
+type ClientUser = { id: string; displayName: string; email: string | null; loginId: string | null; role: "owner" | "member"; active: boolean; createdAt: string };
+type NewPerson = { firstName: string; lastName: string; loginId: string; email: string; password: string };
+const emptyPerson = (): NewPerson => ({ firstName: "", lastName: "", loginId: "", email: "", password: "" });
+
 const statusLabels: Record<string, string> = {
   trialing: "Essai",
   active: "Actif",
@@ -218,6 +222,9 @@ function Overview({ dashboard, onNavigate }: { dashboard: Dashboard; onNavigate:
 
 function OrganizationDetails({ organizationId, onClose, onChanged }: { organizationId: string; onClose: () => void; onChanged: () => Promise<void> }) {
   const [detail, setDetail] = useState<OrganizationDetail | null>(null);
+  const [clientUsers, setClientUsers] = useState<ClientUser[]>([]);
+  const [newUser, setNewUser] = useState<NewPerson & { role: "owner" | "member" }>({ ...emptyPerson(), role: "member" });
+  const [organizationDraft, setOrganizationDraft] = useState({ name: "", slug: "" });
   const [status, setStatus] = useState("active");
   const [planCode, setPlanCode] = useState("");
   const [featureKey, setFeatureKey] = useState("");
@@ -228,8 +235,13 @@ function OrganizationDetails({ organizationId, onClose, onChanged }: { organizat
   const [message, setMessage] = useState("");
 
   const load = useCallback(async () => {
-    const value = await apiFetch<OrganizationDetail>(`/platform/billing/organizations/${organizationId}`);
+    const [value, users] = await Promise.all([
+      apiFetch<OrganizationDetail>(`/platform/billing/organizations/${organizationId}`),
+      apiFetch<ClientUser[]>(`/platform/billing/organizations/${organizationId}/users`),
+    ]);
     setDetail(value);
+    setClientUsers(users);
+    setOrganizationDraft({ name: value.organization.name, slug: value.organization.slug });
     setStatus(value.billing.subscription?.status ?? "active");
     setPlanCode(value.billing.plan?.code ?? "");
   }, [organizationId]);
@@ -260,11 +272,39 @@ function OrganizationDetails({ organizationId, onClose, onChanged }: { organizat
     finally { setSaving(false); }
   };
 
+  const createUser = async (event: FormEvent) => {
+    event.preventDefault(); setSaving(true); setMessage("");
+    try {
+      await apiFetch(`/platform/billing/organizations/${organizationId}/users`, { method: "POST", json: newUser });
+      setNewUser({ ...emptyPerson(), role: "member" }); await Promise.all([load(), onChanged()]); setMessage("Compte utilisateur créé.");
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Création impossible."); } finally { setSaving(false); }
+  };
+
+  const saveOrganization = async (event: FormEvent) => {
+    event.preventDefault(); setSaving(true); setMessage("");
+    try {
+      await apiFetch(`/platform/billing/organizations/${organizationId}`, { method: "PATCH", json: organizationDraft });
+      await Promise.all([load(), onChanged()]); setMessage("Organisation mise à jour.");
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Modification impossible."); } finally { setSaving(false); }
+  };
+
+  const changeUserActive = async (user: ClientUser) => {
+    setSaving(true); setMessage("");
+    try {
+      await apiFetch(`/platform/billing/organizations/${organizationId}/users/${user.id}`, { method: "PATCH", json: { active: !user.active } });
+      await Promise.all([load(), onChanged()]); setMessage(user.active ? "Compte désactivé." : "Compte réactivé.");
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Modification impossible."); } finally { setSaving(false); }
+  };
+
   return <aside className="admin-drawer" aria-label="Détail du client">
     <header className="admin-drawer__header"><div><small>Fiche client</small><h2>{detail?.organization.name ?? "Chargement…"}</h2><span>{detail?.organization.slug}</span></div><button type="button" className="admin-close" aria-label="Fermer" onClick={onClose}>×</button></header>
     {!detail ? <div className="admin-loading">Chargement…</div> : <div className="admin-drawer__content">
       {message ? <p className="admin-feedback" role="status">{message}</p> : null}
+      <section><h3>Organisation</h3><form className="admin-form" onSubmit={saveOrganization}><label>Nom interne<input required minLength={2} maxLength={160} value={organizationDraft.name} onChange={(event) => setOrganizationDraft({ ...organizationDraft, name: event.target.value })} /></label><label>Identifiant d’URL<input required pattern="[a-z0-9]+(-[a-z0-9]+)*" maxLength={80} value={organizationDraft.slug} onChange={(event) => setOrganizationDraft({ ...organizationDraft, slug: event.target.value })} /></label><button className="admin-secondary-button" type="submit" disabled={saving}>Enregistrer l’organisation</button></form></section>
       <section><h3>Abonnement</h3><form className="admin-form" onSubmit={updateSubscription}><label>Forfait<select value={planCode} onChange={(event) => setPlanCode(event.target.value)}>{detail.plans.map((plan) => <option key={plan.code} value={plan.code}>{plan.name}{plan.status === "archived" ? " (archivé)" : ""}</option>)}</select></label><label>Statut<select value={status} onChange={(event) => setStatus(event.target.value)}>{Object.entries(statusLabels).filter(([value]) => ["trialing", "active", "past_due", "grace_period", "suspended", "cancelled"].includes(value)).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><button className="admin-primary-button" type="submit" disabled={saving}>Enregistrer</button></form></section>
+      <section><h3>Utilisateurs</h3><div className="admin-compact-list">{clientUsers.map((user) => <div key={user.id}><strong>{user.displayName} · {user.role === "owner" ? "Propriétaire" : "Membre"}</strong><span>{user.email ?? user.loginId} · {user.active ? "Actif" : "Inactif"}</span><button className="admin-text-button" type="button" disabled={saving} onClick={() => void changeUserActive(user)}>{user.active ? "Désactiver" : "Réactiver"}</button></div>)}</div>{!clientUsers.length ? <EmptyState>Aucun utilisateur.</EmptyState> : null}
+        <form className="admin-form admin-form--compact" onSubmit={createUser}><h4>Ajouter un utilisateur</h4><div className="admin-form__row"><label>Prénom<input required maxLength={100} value={newUser.firstName} onChange={(event) => setNewUser({ ...newUser, firstName: event.target.value })} /></label><label>Nom<input maxLength={100} value={newUser.lastName} onChange={(event) => setNewUser({ ...newUser, lastName: event.target.value })} /></label></div><label>E-mail<input required type="email" value={newUser.email} onChange={(event) => setNewUser({ ...newUser, email: event.target.value })} /></label><label>Identifiant de connexion<input required minLength={3} value={newUser.loginId} onChange={(event) => setNewUser({ ...newUser, loginId: event.target.value })} /></label><label>Mot de passe initial<input required type="password" autoComplete="new-password" minLength={12} value={newUser.password} onChange={(event) => setNewUser({ ...newUser, password: event.target.value })} /></label><label>Rôle<select value={newUser.role} onChange={(event) => setNewUser({ ...newUser, role: event.target.value as "owner" | "member" })}><option value="member">Membre en lecture</option><option value="owner">Propriétaire</option></select></label><button className="admin-secondary-button" type="submit" disabled={saving}>Créer le compte</button></form>
+      </section>
       <section><h3>Quotas consommés</h3>{detail.billing.limits.length ? <div className="admin-quota-list">{detail.billing.limits.map((item) => { const ratio = item.limit ? Math.min(100, Math.round(item.usage / item.limit * 100)) : 0; return <div key={item.metricKey}><div><span>{metricLabels[item.metricKey] ?? item.metricKey}</span><strong>{item.metricKey === "storage_bytes" ? `${formatBytes(item.usage)} / ${item.limit ? formatBytes(item.limit) : "∞"}` : `${item.usage} / ${item.limit ?? "∞"}`}</strong></div><span className={`admin-progress${item.exceeded ? " is-exceeded" : ""}`}><i style={{ width: `${ratio}%` }} /></span></div>; })}</div> : <EmptyState>Aucun quota n’est défini pour ce forfait.</EmptyState>}</section>
       <section><h3>Dérogations</h3>{detail.overrides.length ? <div className="admin-compact-list">{detail.overrides.map((item) => <div key={item.id}><strong>{metricLabels[item.feature_key] ?? item.feature_key}</strong><span>{item.limit_value ?? (item.value_boolean ? "Autorisé" : "Refusé")} · {item.reason}{item.expires_at ? ` · jusqu’au ${formatDate(item.expires_at)}` : ""}</span></div>)}</div> : <EmptyState>Aucune dérogation.</EmptyState>}
         <form className="admin-form admin-form--compact" onSubmit={addOverride}><label>Fonctionnalité ou quota<input required value={featureKey} onChange={(event) => setFeatureKey(event.target.value)} placeholder="Ex. sms_sent" /></label><div className="admin-form__row"><label>Nouvelle limite<input type="number" min="0" value={limitValue} onChange={(event) => setLimitValue(event.target.value)} placeholder="Optionnel" /></label><label>Expiration<input type="datetime-local" value={expiresAt} onChange={(event) => setExpiresAt(event.target.value)} /></label></div><label>Motif<input required minLength={3} value={reason} onChange={(event) => setReason(event.target.value)} /></label><button className="admin-secondary-button" type="submit" disabled={saving}>Ajouter une dérogation</button></form>
@@ -275,13 +315,29 @@ function OrganizationDetails({ organizationId, onClose, onChanged }: { organizat
   </aside>;
 }
 
-function Organizations({ rows, reload }: { rows: OrganizationRow[]; reload: (query?: string) => Promise<void> }) {
+function Organizations({ rows, plans, reload }: { rows: OrganizationRow[]; plans: Plan[]; reload: (query?: string) => Promise<void> }) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("all");
   const [selected, setSelected] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [newClient, setNewClient] = useState({ name: "", slug: "", planCode: "", trialDays: 14, owner: emptyPerson() });
+  const [creatingBusy, setCreatingBusy] = useState(false);
+  const [createError, setCreateError] = useState("");
+  const [createNotice, setCreateNotice] = useState("");
   const filtered = rows.filter((row) => filter === "all" || (row.subscription?.status ?? row.status) === filter);
+  const createClient = async (event: FormEvent) => {
+    event.preventDefault(); setCreatingBusy(true); setCreateError(""); setCreateNotice("");
+    try {
+      const created = await apiFetch<{ organizationId: string }>("/platform/billing/organizations", { method: "POST", json: newClient });
+      setNewClient({ name: "", slug: "", planCode: "", trialDays: 14, owner: emptyPerson() });
+      setCreating(false); setSelected(created.organizationId); setCreateNotice("Client créé.");
+      try { await reload(query); } catch { setCreateNotice("Client créé. Actualisez la liste pour l’afficher."); }
+    } catch (error) { setCreateError(error instanceof Error ? error.message : "Création impossible."); } finally { setCreatingBusy(false); }
+  };
   return <>
-    <div className="admin-toolbar"><form className="admin-search" onSubmit={(event) => { event.preventDefault(); void reload(query); }}><Icon name="search" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Rechercher un client…" aria-label="Rechercher un client" /></form><select value={filter} onChange={(event) => setFilter(event.target.value)} aria-label="Filtrer par statut"><option value="all">Tous les statuts</option><option value="trialing">Essais</option><option value="active">Actifs</option><option value="past_due">Paiement en attente</option><option value="suspended">Suspendus</option><option value="cancelled">Résiliés</option></select></div>
+    <div className="admin-toolbar"><form className="admin-search" onSubmit={(event) => { event.preventDefault(); void reload(query); }}><Icon name="search" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Rechercher un client…" aria-label="Rechercher un client" /></form><select value={filter} onChange={(event) => setFilter(event.target.value)} aria-label="Filtrer par statut"><option value="all">Tous les statuts</option><option value="trialing">Essais</option><option value="active">Actifs</option><option value="past_due">Paiement en attente</option><option value="suspended">Suspendus</option><option value="cancelled">Résiliés</option></select><button className="admin-primary-button" type="button" onClick={() => { setCreating(!creating); setCreateError(""); if (creating) setNewClient({ name: "", slug: "", planCode: "", trialDays: 14, owner: emptyPerson() }); }}>{creating ? "Annuler" : "+ Nouveau client"}</button></div>
+    {createNotice ? <p className="admin-feedback" role="status">{createNotice}</p> : null}
+    {creating ? <section className="admin-panel admin-create-client"><form className="admin-form" onSubmit={createClient}><h2>Créer un client et son organisation</h2>{createError ? <p className="admin-feedback" role="alert">{createError}</p> : null}<div className="admin-form__row"><label>Nom de l’organisation<input required minLength={2} maxLength={160} value={newClient.name} onChange={(event) => setNewClient({ ...newClient, name: event.target.value })} /></label><label>Identifiant d’URL<input required pattern="[a-z0-9]+(-[a-z0-9]+)*" maxLength={80} value={newClient.slug} onChange={(event) => setNewClient({ ...newClient, slug: event.target.value })} placeholder="ex. gites-armor" /></label></div><div className="admin-form__row"><label>Forfait<select required value={newClient.planCode} onChange={(event) => setNewClient({ ...newClient, planCode: event.target.value })}><option value="">Choisir un forfait</option>{plans.filter((plan) => plan.status === "active" && plan.code !== "legacy_unlimited").map((plan) => <option value={plan.code} key={plan.id}>{plan.name}</option>)}</select></label><label>Jours d’essai<input required type="number" min="0" max="90" value={newClient.trialDays} onChange={(event) => setNewClient({ ...newClient, trialDays: Number(event.target.value) })} /></label></div><h3>Premier propriétaire</h3><div className="admin-form__row"><label>Prénom<input required maxLength={100} value={newClient.owner.firstName} onChange={(event) => setNewClient({ ...newClient, owner: { ...newClient.owner, firstName: event.target.value } })} /></label><label>Nom<input maxLength={100} value={newClient.owner.lastName} onChange={(event) => setNewClient({ ...newClient, owner: { ...newClient.owner, lastName: event.target.value } })} /></label></div><div className="admin-form__row"><label>E-mail<input required type="email" value={newClient.owner.email} onChange={(event) => setNewClient({ ...newClient, owner: { ...newClient.owner, email: event.target.value } })} /></label><label>Identifiant de connexion<input required minLength={3} value={newClient.owner.loginId} onChange={(event) => setNewClient({ ...newClient, owner: { ...newClient.owner, loginId: event.target.value } })} /></label></div><label>Mot de passe initial<input required type="password" autoComplete="new-password" minLength={12} value={newClient.owner.password} onChange={(event) => setNewClient({ ...newClient, owner: { ...newClient.owner, password: event.target.value } })} /></label><button className="admin-primary-button" type="submit" disabled={creatingBusy}>{creatingBusy ? "Création…" : "Créer le client"}</button></form></section> : null}
     <section className="admin-panel admin-panel--table"><div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Client</th><th>Forfait</th><th>Statut</th><th>Membres</th><th>Hébergements</th><th>Stockage</th><th /></tr></thead><tbody>{filtered.map((row) => <tr key={row.id}><td><strong>{row.name}</strong><small>{row.slug}</small></td><td>{row.subscription?.planName ?? "Sans forfait"}</td><td><Badge value={row.subscription?.status ?? row.status} /></td><td>{row.metrics.members}</td><td>{row.metrics.properties}</td><td>{formatBytes(row.metrics.storageBytes)}</td><td><button className="admin-row-button" type="button" onClick={() => setSelected(row.id)}>Gérer</button></td></tr>)}</tbody></table></div>{!filtered.length ? <EmptyState>Aucun client ne correspond à ces critères.</EmptyState> : null}</section>
     {selected ? <><button className="admin-drawer-backdrop" type="button" aria-label="Fermer le détail" onClick={() => setSelected(null)} /><OrganizationDetails organizationId={selected} onClose={() => setSelected(null)} onChanged={() => reload(query)} /></> : null}
   </>;
@@ -384,7 +440,7 @@ export default function PlatformBillingPage({ currentUser, onLogout }: { current
       <header className="admin-page-header"><div><p>{copy.eyebrow}</p><h1>{copy.title}</h1><span>{copy.description}</span></div><div className="admin-page-header__actions"><Link className="admin-secondary-button" to="/aujourdhui">Retour à l’application</Link><button className="admin-secondary-button" type="button" onClick={() => void refresh()} disabled={loading}><Icon name="refresh" />Actualiser</button></div></header>
       {error ? <section className="admin-access-error" role="alert"><h2>Accès indisponible</h2><p>{error}</p><Link to="/aujourdhui">Retourner à l’application</Link></section> : loading || !dashboard || !plans || !stripe ? <div className="admin-loading">Chargement du pilotage commercial…</div> : <div className="admin-page-content">
         {section === "overview" ? <Overview dashboard={dashboard} onNavigate={setSection} /> : null}
-        {section === "organizations" ? <Organizations rows={organizations} reload={loadOrganizations} /> : null}
+        {section === "organizations" ? <Organizations rows={organizations} plans={plans.plans} reload={loadOrganizations} /> : null}
         {section === "plans" ? <Plans payload={plans} stripe={stripe} reload={loadPlans} /> : null}
         {section === "users" ? <Users users={users} /> : null}
         {section === "activity" ? <section className="admin-panel"><header className="admin-panel__header"><div><h2>Journal de la plateforme</h2><p>Les vingt événements les plus récents.</p></div></header><ActivityList items={dashboard.activity} /></section> : null}

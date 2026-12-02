@@ -100,7 +100,7 @@ const writeSettings = (settings: StoredServerAuthSettings) => {
   }, null, 2), { encoding: "utf8", mode: 0o600 });
 };
 
-const hashPassword = async (password: string, saltHex?: string) => {
+export const hashPassword = async (password: string, saltHex?: string) => {
   const salt = saltHex ? Buffer.from(saltHex, "hex") : crypto.randomBytes(16);
   const derived = await new Promise<Buffer>((resolve, reject) => {
     crypto.scrypt(password, salt, 64, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }, (error, key) => {

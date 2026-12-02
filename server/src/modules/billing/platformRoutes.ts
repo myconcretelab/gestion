@@ -12,6 +12,7 @@ import { encodeJsonField, fromJsonString } from "../../utils/jsonFields.js";
 import { USAGE_METRICS } from "./service.js";
 import { HISTORICAL_ORGANIZATION_ID } from "../organizations/context.js";
 import { getStripeTestConfiguration, syncPlanCatalogToStripe } from "./stripeCatalog.js";
+import { createPlatformClient, createPlatformClientUser, newClientSchema, newClientUserSchema, setPlatformClientUserActive, updatePlatformClient } from "./platformProvisioning.js";
 
 const router = Router();
 
@@ -391,6 +392,19 @@ router.get("/users", async (req, res, next) => {
   }
 });
 
+router.post("/organizations", async (req, res, next) => {
+  try {
+    const result = await createPlatformClient(newClientSchema.parse(req.body), res.locals.platformUserId);
+    res.status(201).json(result);
+  } catch (error) { next(error); }
+});
+
+router.patch("/organizations/:organizationId", async (req, res, next) => {
+  try {
+    res.json(await updatePlatformClient(req.params.organizationId, req.body, res.locals.platformUserId));
+  } catch (error) { next(error); }
+});
+
 router.get("/organizations", async (req, res, next) => {
   try {
     const query = String(req.query.q ?? "").trim();
@@ -441,6 +455,36 @@ router.get("/organizations", async (req, res, next) => {
   } catch (error) {
     next(error);
   }
+});
+
+router.get("/organizations/:organizationId/users", async (req, res, next) => {
+  try {
+    const organization = await systemPrisma.organization.findUnique({ where: { id: req.params.organizationId }, select: { id: true } });
+    if (!organization) return res.status(404).json({ error: "Client introuvable.", code: "NOT_FOUND" });
+    const profiles = await systemPrisma.appUser.findMany({
+      where: { organization_id: organization.id },
+      select: { id: true, display_name: true, email: true, login_id: true, is_owner: true, is_active: true, createdAt: true },
+      orderBy: [{ is_active: "desc" }, { display_name: "asc" }],
+    });
+    res.json(profiles.map((profile) => ({
+      id: profile.id, displayName: profile.display_name, email: profile.email, loginId: profile.login_id,
+      role: profile.is_owner ? "owner" : "member", active: profile.is_active, createdAt: profile.createdAt,
+    })));
+  } catch (error) { next(error); }
+});
+
+router.post("/organizations/:organizationId/users", async (req, res, next) => {
+  try {
+    const result = await createPlatformClientUser(req.params.organizationId, newClientUserSchema.parse(req.body), res.locals.platformUserId);
+    res.status(201).json(result);
+  } catch (error) { next(error); }
+});
+
+router.patch("/organizations/:organizationId/users/:profileId", async (req, res, next) => {
+  try {
+    const { active } = z.object({ active: z.boolean() }).parse(req.body);
+    res.json(await setPlatformClientUserActive(req.params.organizationId, req.params.profileId, active, res.locals.platformUserId));
+  } catch (error) { next(error); }
 });
 
 router.get("/organizations/:organizationId", async (req, res, next) => {
