@@ -1401,9 +1401,20 @@ export function QuoteEditorPage() {
                 )}
                 {saved?.status === "accepted" &&
                   saved.selected_proposal_id === item.id && (
-                    <small className="quote-chosen">
-                      ✓ Proposition acceptée
-                    </small>
+                    <div className="quote-chosen-actions">
+                      <small className="quote-chosen">
+                        ✓ Proposition acceptée
+                      </small>
+                      {item.stays.map((stay) => (
+                        <Link
+                          key={stay.id}
+                          className="button-link"
+                          to={`/contrats/nouveau?fromQuoteId=${encodeURIComponent(saved.id)}&stayId=${encodeURIComponent(stay.id)}`}
+                        >
+                          Préparer le contrat · {stay.gite_name}
+                        </Link>
+                      ))}
+                    </div>
                   )}
               </div>
             ))}

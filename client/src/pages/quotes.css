@@ -366,6 +366,12 @@
   color: #23613e;
   font-weight: 800;
 }
+.quote-chosen-actions {
+  grid-column: 1 / -1;
+  display: grid;
+  justify-items: start;
+  gap: 7px;
+}
 .quote-preview-toggle {
   width: 100%;
   margin-top: 13px;

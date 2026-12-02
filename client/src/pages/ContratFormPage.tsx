@@ -1,4 +1,5 @@
 import { cleaningBillingPatch, getCleaningBillingMode } from "@contrats/shared";
+import { quoteCents, quoteDiscountCents, quoteNights, type QuoteStay } from "@contrats/shared";
 import CleaningBillingControl from "./shared/CleaningBillingControl";
 import { createAutomaticTouristTaxStay as createTouristTaxStay } from "@contrats/shared";
 import TouristTaxStayEditor from "./shared/TouristTaxStayEditor";
@@ -89,6 +90,8 @@ const ContratFormPage = () => {
   const isEdit = Boolean(id);
   const fromBookingRequestId = isEdit ? "" : (searchParams.get("fromBookingRequestId") ?? "").trim();
   const fromReservationId = fromBookingRequestId ? "" : (searchParams.get("fromReservationId") ?? "").trim();
+  const fromQuoteId = isEdit || fromBookingRequestId || fromReservationId ? "" : (searchParams.get("fromQuoteId") ?? "").trim();
+  const fromQuoteStayId = fromQuoteId ? (searchParams.get("stayId") ?? "").trim() : "";
   const [giteId, setGiteId] = useState("");
   const [locataireNom, setLocataireNom] = useState("");
   const [locataireAdresse, setLocataireAdresse] = useState("");
@@ -127,6 +130,9 @@ const ContratFormPage = () => {
   const [loadingContract, setLoadingContract] = useState(false);
   const [loadingFromReservation, setLoadingFromReservation] = useState(false);
   const [sourceReservationLabel, setSourceReservationLabel] = useState<string | null>(null);
+  const [sourceQuoteWarning, setSourceQuoteWarning] = useState<string | null>(null);
+  const [quotedStayTotalCents, setQuotedStayTotalCents] = useState<number | null>(null);
+  const [sourceQuoteNumber, setSourceQuoteNumber] = useState<string | null>(null);
   const [prefilledReservationGiteId, setPrefilledReservationGiteId] = useState<string | null>(null);
   const [loadedBookingOption, setLoadedBookingOption] = useState<string | null>(null);
   const [linkedReservationId, setLinkedReservationId] = useState<string | null>(null);
@@ -310,13 +316,88 @@ const ContratFormPage = () => {
   }, [fromBookingRequestId]);
 
   useEffect(() => {
-    if (isEdit || fromReservationId || fromBookingRequestId) return;
+    if (!fromQuoteId || !fromQuoteStayId) return;
+    const controller = new AbortController();
+    setLoadingFromReservation(true);
+    setError(null);
+    apiFetch<{
+      number: string;
+      customer_name: string;
+      customer_address: string;
+      customer_phone: string;
+      customer_email: string;
+      stay: QuoteStay;
+      stay_total_cents: number;
+      proposal_discount: { mode: "amount" | "percent"; value: number };
+      has_other_lines: boolean;
+    }>(`/quotes/${fromQuoteId}/contract-prefill/${fromQuoteStayId}`, { signal: controller.signal })
+      .then((source) => {
+        if (controller.signal.aborted) return;
+        const stay = source.stay;
+        const nights = quoteNights(stay);
+        const option = (label: string) => stay.options.find((item) => item.label === label);
+        const draps = option("Draps");
+        const linge = option("Linge de toilette");
+        const menage = option("Ménage");
+        const depart = option("Départ tardif");
+        const chiens = option("Animal par nuit");
+        setGiteId(stay.gite_id);
+        setPrefilledReservationGiteId(stay.gite_id);
+        setSourceReservationLabel(source.customer_name);
+        setSourceQuoteNumber(source.number);
+        setLocataireNom(source.customer_name);
+        setLocataireAdresse(source.customer_address);
+        setLocataireTel(source.customer_phone);
+        setLocataireEmail(source.customer_email);
+        setNbAdultes(stay.adults);
+        setNbEnfants(stay.children);
+        setDateDebut(stay.date_start);
+        setDateFin(stay.date_end);
+        setPrixParNuit(stay.nightly_price);
+        setRemiseMode("euro");
+        setRemiseValue(String(quoteDiscountCents(nights * quoteCents(stay.nightly_price), stay.discount) / 100));
+        setOptions(mergeOptions({
+          draps: { enabled: Boolean(draps), nb_lits: draps?.quantity ?? 0, prix_unitaire: draps?.unit_price, offert: draps?.offered ?? false },
+          linge_toilette: { enabled: Boolean(linge), nb_personnes: linge?.quantity ?? 0, offert: linge?.offered ?? false },
+          menage: { enabled: Boolean(menage), offert: menage?.offered ?? false },
+          depart_tardif: { enabled: Boolean(depart), prix_forfait: depart?.unit_price, offert: depart?.offered ?? false },
+          chiens: { enabled: Boolean(chiens), nb: chiens ? Math.max(1, Math.round(chiens.quantity / Math.max(1, nights))) : 0, prix_unitaire: chiens?.unit_price, offert: chiens?.offered ?? false },
+          regle_animaux_acceptes: Boolean(chiens),
+        }));
+        setQuotedStayTotalCents(source.stay_total_cents);
+        setSourceQuoteWarning(source.has_other_lines || source.proposal_discount.value > 0
+          ? "La proposition acceptée contient d’autres lignes ou une remise globale. Ce contrat reprend uniquement ce séjour ; vérifiez le montant avant de l’enregistrer."
+          : null);
+        setArrhesAuto(true);
+        setArrhesMontant("");
+        setStatutArrhes("non_recu");
+        setDatePaiementArrhes("");
+        setModePaiementArrhes("");
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Impossible de charger le devis.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingFromReservation(false);
+      });
+    return () => controller.abort();
+  }, [fromQuoteId, fromQuoteStayId]);
+
+  useEffect(() => {
+    if (fromQuoteId) return;
+    setSourceQuoteWarning(null);
+    setQuotedStayTotalCents(null);
+    setSourceQuoteNumber(null);
+  }, [fromQuoteId]);
+
+  useEffect(() => {
+    if (isEdit || fromReservationId || fromBookingRequestId || fromQuoteId) return;
     setLoadingFromReservation(false);
     setSourceReservationLabel(null);
     setPrefilledReservationGiteId(null);
     setLinkedReservationId(null);
     setLocataireEmail("");
-  }, [isEdit, fromReservationId, fromBookingRequestId]);
+  }, [isEdit, fromReservationId, fromBookingRequestId, fromQuoteId]);
 
   useEffect(() => {
     if (isEdit && editingContract && giteId === editingContract.gite_id) return;
@@ -355,6 +436,16 @@ const ContratFormPage = () => {
 
   const fixedOptionTerms = Boolean(fromBookingRequestId || editingContract?.booking_request_id);
 
+  useEffect(() => {
+    if (!fromQuoteId || !selectedGite || prefilledReservationGiteId !== selectedGite.id) return;
+    setOptions((previous) => ({
+      ...previous,
+      regle_animaux_acceptes: selectedGite.regle_animaux_acceptes,
+      regle_bois_premiere_flambee: selectedGite.regle_bois_premiere_flambee,
+      regle_tiers_personnes_info: selectedGite.regle_tiers_personnes_info,
+    }));
+  }, [fromQuoteId, selectedGite, prefilledReservationGiteId]);
+
   const updateOption = (key: ServiceOptionKey, value: any) => {
     setOptions((prev) => ({ ...prev, [key]: { ...prev[key], ...value } }));
   };
@@ -364,11 +455,11 @@ const ContratFormPage = () => {
   };
 
   useEffect(() => {
-    if (!selectedGite || fixedOptionTerms) return;
+    if (!selectedGite || fixedOptionTerms || fromQuoteId) return;
     if (prixNuitListe.length > 0 && !prixNuitListe.includes(prixParNuit)) {
       setPrixParNuit(prixNuitListe[0]);
     }
-  }, [selectedGite, prixNuitListe, prixParNuit, fixedOptionTerms]);
+  }, [selectedGite, prixNuitListe, prixParNuit, fixedOptionTerms, fromQuoteId]);
 
   useEffect(() => {
     if (!selectedGite) return;
@@ -464,6 +555,7 @@ const ContratFormPage = () => {
       statut_paiement_arrhes: statutArrhes,
       reservation_id: linkedReservationId,
       booking_request_id: loadedBookingOption ?? undefined,
+      notes: sourceQuoteNumber ? `Issu du devis ${sourceQuoteNumber}` : undefined,
     };
 
     if (arrhesMontant.trim()) {
@@ -504,6 +596,7 @@ const ContratFormPage = () => {
     modePaiementArrhes,
     linkedReservationId,
     loadedBookingOption,
+    sourceQuoteNumber,
   ]);
 
   const payloadKey = useMemo(() => JSON.stringify(previewPayload), [previewPayload]);
@@ -585,9 +678,13 @@ const ContratFormPage = () => {
   return (
     <div>
       {error && <div className="note">{error}</div>}
-      {!isEdit && loadingFromReservation && <div className="note">Préremplissage depuis la réservation...</div>}
+      {!isEdit && loadingFromReservation && <div className="note">Préremplissage du contrat...</div>}
       {!isEdit && !loadingFromReservation && sourceReservationLabel && (
-        <div className="note note--success">Contrat prérempli depuis {fromBookingRequestId ? "la demande en option" : "la réservation"} de {sourceReservationLabel}.</div>
+        <div className="note note--success">Contrat prérempli depuis {fromQuoteId ? "le devis accepté" : fromBookingRequestId ? "la demande en option" : "la réservation"} de {sourceReservationLabel}.</div>
+      )}
+      {fromQuoteId && sourceQuoteWarning && <div className="note">{sourceQuoteWarning}</div>}
+      {fromQuoteId && quotedStayTotalCents !== null && Math.round(totals.totalGlobal * 100) !== quotedStayTotalCents && (
+        <div className="note">Le montant de ce contrat ({formatEuro(totals.totalGlobal)}) diffère du séjour dans le devis ({formatEuro(quotedStayTotalCents / 100)}). Vérifiez les options et la taxe de séjour avant de continuer.</div>
       )}
       <div className="card">
         <div className="section-title">Infos locataire</div>
@@ -1002,7 +1099,7 @@ const ContratFormPage = () => {
           onChange={tourist_tax => setOptions(previous => ({ ...previous, tourist_tax }))}
           nights={totals.nbNuits} adults={nbAdultes} children={nbEnfants}
           accommodation={totals.totalSansOptions} start={dateDebut}
-          initialize={!isEdit && !fromReservationId && !fromBookingRequestId} />
+          initialize={!isEdit && !fromReservationId && !fromBookingRequestId && !fromQuoteId} />
         <div className="option-grid">
           <div className="option-card option-card--rules">
             <div className="option-title">Règles du gîte</div>

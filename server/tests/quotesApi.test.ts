@@ -85,9 +85,16 @@ test("un devis à deux propositions garde ses prix et le choix accepté", () => 
       assert.equal(pdf.headers.get("content-type"), "application/pdf");
       const bytes = Buffer.from(await pdf.arrayBuffer());
       assert.equal(bytes.subarray(0, 4).toString(), "%PDF");
-      const accepted = await json("/api/quotes/" + draft.body.id + "/status", "PATCH", { status: "accepted", selected_proposal_id: "b" });
+      const prefillBeforeChoice = await fetch(origin + "/api/quotes/" + draft.body.id + "/contract-prefill/stay");
+      assert.equal(prefillBeforeChoice.status, 409);
+      const accepted = await json("/api/quotes/" + draft.body.id + "/status", "PATCH", { status: "accepted", selected_proposal_id: "a" });
       assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
-      assert.equal(accepted.body.selected_proposal_id, "b");
+      assert.equal(accepted.body.selected_proposal_id, "a");
+      const prefill = await fetch(origin + "/api/quotes/" + draft.body.id + "/contract-prefill/stay");
+      assert.equal(prefill.status, 200);
+      const prefillBody = await prefill.json();
+      assert.equal(prefillBody.stay_total_cents, 20400);
+      assert.equal(prefillBody.customer_name, "Client exemple");
       await prisma.$disconnect();
       await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
       process.exit(0);

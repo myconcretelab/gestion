@@ -177,6 +177,39 @@ export const getQuoteForPdf = async (id: string) => {
       : await getQuoteIssuerSnapshot(),
   };
 };
+
+export const getQuoteContractPrefill = async (id: string, stayId: string) => {
+  const row = await getRow(id);
+  if (row.status !== "accepted" || !row.selected_proposal_id) {
+    throw httpError(409, "Choisissez d’abord une proposition acceptée.");
+  }
+  const content = fromJsonString<QuoteDocument>(
+    row.content_json,
+    {} as QuoteDocument,
+  );
+  const proposal = content.proposals.find(
+    (item) => item.id === row.selected_proposal_id,
+  );
+  const stay = proposal?.stays.find((item) => item.id === stayId);
+  if (!proposal || !stay)
+    throw httpError(404, "Séjour introuvable dans la proposition acceptée.");
+  return {
+    number: row.numero_devis,
+    customer_name: content.customer_name,
+    customer_address: content.customer_address,
+    customer_phone: content.customer_phone,
+    customer_email: content.customer_email,
+    stay,
+    stay_total_cents: calculateQuoteProposal({
+      ...proposal,
+      stays: [stay],
+      items: [],
+      discount: { mode: "amount", value: 0 },
+    }).total_cents,
+    proposal_discount: proposal.discount,
+    has_other_lines: proposal.items.length > 0 || proposal.stays.length > 1,
+  };
+};
 export const listCatalog = () =>
   prisma.catalogItem.findMany({
     orderBy: [{ active: "desc" }, { label: "asc" }],

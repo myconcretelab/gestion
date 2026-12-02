@@ -8,6 +8,7 @@ import {
   createQuote,
   duplicateQuote,
   getQuote,
+  getQuoteContractPrefill,
   getQuoteForPdf,
   listCatalog,
   listQuotes,
@@ -65,6 +66,13 @@ router.post("/", async (req, res, next) => {
 router.get("/:id", async (req, res, next) => {
   try {
     res.json(await getQuote(req.params.id));
+  } catch (error) {
+    next(error);
+  }
+});
+router.get("/:id/contract-prefill/:stayId", async (req, res, next) => {
+  try {
+    res.json(await getQuoteContractPrefill(req.params.id, req.params.stayId));
   } catch (error) {
     next(error);
   }
