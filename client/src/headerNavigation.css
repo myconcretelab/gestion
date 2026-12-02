@@ -68,9 +68,9 @@ html[data-template] .app .topbar.topbar--redesign {
   font-size: .94rem;
   font-weight: 650;
   text-decoration: none;
-  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
+  transition: background 140ms ease, color 140ms ease;
 }
-.topbar--redesign .header-primary__link:hover {
+.topbar--redesign .header-primary__link:not(.header-primary__link--today):hover {
   background: #f5f3f1;
   color: #383431;
 }
@@ -80,14 +80,10 @@ html[data-template] .app .topbar.topbar--redesign {
   width: 42px;
   height: 42px;
   padding: 0;
-  border: 1px solid #e3dfdb;
-  border-radius: 50%;
-  background: #fff;
 }
-.topbar--redesign .header-primary__link--today svg { width: 20px; height: 20px; }
+.topbar--redesign .header-primary__link--today svg { width: 22px; height: 22px; }
+.topbar--redesign .header-primary__link--today:hover,
 .topbar--redesign .header-primary__link--today.header-primary__link--active {
-  border-color: color-mix(in srgb, var(--primary) 35%, #e3dfdb);
-  background: color-mix(in srgb, var(--primary-soft) 35%, white);
   color: var(--primary-ink);
 }
 .topbar--redesign .header-primary__link--active .nav__label {
