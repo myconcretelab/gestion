@@ -9,7 +9,7 @@ export type HeaderNavItem = {
 
 const iconPaths = {
   grid: "M3.5 3.5h7v7h-7zm10 0h7v7h-7zm-10 10h7v7h-7zm10 0h7v7h-7z",
-  pilotage: "M4 20v-6m5 6V9m5 11v-4m5 4V4",
+  documents: "M6 3h8l4 4v14H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm8 0v5h5M8 12h8m-8 4h8",
   chevron: "m6 9 6 6 6-6",
   user: "M20 21a8 8 0 0 0-16 0M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z",
   today: "M12 3v2m0 14v2M3 12h2m14 0h2M6.4 6.4l1.4 1.4m8.4 8.4 1.4 1.4m0-11.2-1.4 1.4m-8.4 8.4-1.4 1.4M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z",
@@ -36,17 +36,18 @@ function HeaderIcon({ name }: { name: HeaderIconName }) {
 
 const primaryPaths = ["/aujourdhui", "/reservations", "/demandes", "/calendrier"];
 const groups = {
+  documents: [
+    { title: "Séjours", links: [{ to: "/contrats", icon: "contracts" }, { to: "/devis", icon: "quotes" }] },
+    { title: "Facturation", links: [{ to: "/factures", icon: "invoices" }] },
+  ],
   gestion: [
-    { title: "Au quotidien", links: [{ to: "/taches", icon: "tasks" }, { to: "/interventions", icon: "interventions" }] },
-    { title: "Documents", links: [{ to: "/contrats", icon: "contracts" }, { to: "/devis", icon: "quotes" }, { to: "/factures", icon: "invoices" }] },
-  ],
-  pilotage: [
+    { title: "Biens et tarifs", links: [{ to: "/gites", icon: "gites" }, { to: "/tarifs", icon: "rates" }] },
     { title: "Dépenses", links: [{ to: "/frais-professionnels", icon: "expenses" }, { to: "/frais-personnels", icon: "expenses" }] },
-    { title: "Analyses", links: [{ to: "/statistiques", icon: "statistics" }, { to: "/rapports", icon: "reports" }] },
+    { title: "Opérations", links: [{ to: "/taches", icon: "tasks" }, { to: "/interventions", icon: "interventions" }] },
   ],
-  espace: [
-    { title: "Votre offre", links: [{ to: "/gites", icon: "gites" }, { to: "/tarifs", icon: "rates" }] },
-    { title: "Administration", links: [{ to: "/abonnement", icon: "subscription" }, { to: "/parametres", icon: "settings" }] },
+  proprietaire: [
+    { title: "Analyses", links: [{ to: "/statistiques", icon: "statistics" }, { to: "/rapports", icon: "reports" }] },
+    { title: "Compte", links: [{ to: "/abonnement", icon: "subscription" }, { to: "/parametres", icon: "settings" }] },
   ],
 } as const;
 
@@ -66,7 +67,7 @@ export function HeaderNavigation({ brand, items, renderLabel, userName, userTitl
 }) {
   const location = useLocation();
   const headerRef = useRef<HTMLElement>(null);
-  const menuButtonRefs = useRef<Record<MenuName, HTMLButtonElement | null>>({ gestion: null, pilotage: null, espace: null });
+  const menuButtonRefs = useRef<Record<MenuName, HTMLButtonElement | null>>({ documents: null, gestion: null, proprietaire: null });
   const [openMenu, setOpenMenu] = useState<MenuName | null>(null);
   const primaryItems = primaryPaths.map((path) => items.find((item) => item.to === path)).filter((item): item is HeaderNavItem => Boolean(item));
 
@@ -96,17 +97,17 @@ export function HeaderNavigation({ brand, items, renderLabel, userName, userTitl
       title: section.title,
       links: section.links.map((link) => ({ ...link, item: items.find((item) => item.to === link.to) })).filter((link) => link.item !== undefined),
     })).filter((section) => section.links.length > 0);
-    if (sections.length === 0 && name !== "espace") return null;
+    if (sections.length === 0 && name !== "proprietaire") return null;
     const expanded = openMenu === name;
     const active = sections.some((section) => section.links.some(({ item }) => item?.isActive));
     return <div className="header-menu" onBlur={(event) => {
       if (!event.currentTarget.contains(event.relatedTarget)) setOpenMenu(null);
     }} key={name}>
-      <button ref={(node) => { menuButtonRefs.current[name] = node; }} type="button" className={`header-menu__trigger${name === "espace" ? " header-menu__trigger--account" : ""}`} aria-label={title} aria-expanded={expanded} aria-controls={`header-menu-${name}`} data-current={active || undefined} onClick={() => setOpenMenu(expanded ? null : name)}>
+      <button ref={(node) => { menuButtonRefs.current[name] = node; }} type="button" className={`header-menu__trigger${name === "proprietaire" ? " header-menu__trigger--account" : ""}`} aria-label={title} aria-expanded={expanded} aria-controls={`header-menu-${name}`} data-current={active || undefined} onClick={() => setOpenMenu(expanded ? null : name)}>
         <HeaderIcon name={icon} /><span>{title}</span><HeaderIcon name="chevron" />
       </button>
       <div id={`header-menu-${name}`} className="header-menu__panel" hidden={!expanded}>
-        {name === "espace" && userName ? <div className="header-menu__profile"><strong>{userName}</strong>{userTitle ? <span>{userTitle}</span> : null}</div> : null}
+        {name === "proprietaire" && userName ? <div className="header-menu__profile"><strong>{userName}</strong>{userTitle ? <span>{userTitle}</span> : null}</div> : null}
         <nav aria-label={`Menu ${title}`}>
           {sections.map((section) => <section className="header-menu__section" key={section.title} aria-label={section.title}>
             <h2>{section.title}</h2>
@@ -115,7 +116,7 @@ export function HeaderNavigation({ brand, items, renderLabel, userName, userTitl
             </NavLink>)}
           </section>)}
         </nav>
-        {name === "espace" && (!canWrite || !canViewAmounts || canLogout) ? <div className="header-menu__footer">
+        {name === "proprietaire" && (!canWrite || !canViewAmounts || canLogout) ? <div className="header-menu__footer">
           {!canWrite ? <span className="header-menu__access">Lecture seule</span> : null}
           {!canViewAmounts ? <span className="header-menu__access">Montants masqués</span> : null}
           {canLogout ? <button type="button" className="header-menu__item" title={sessionExpiresAt ? `Session active jusqu'au ${new Date(sessionExpiresAt).toLocaleString("fr-FR")}` : "Déconnecter la session"} onClick={() => { setOpenMenu(null); logout(); }}><HeaderIcon name="logout" /><span>Déconnexion</span></button> : null}
@@ -129,6 +130,6 @@ export function HeaderNavigation({ brand, items, renderLabel, userName, userTitl
     <nav className="header-primary" aria-label="Navigation principale">
       {primaryItems.map((item) => <NavLink key={item.to} to={item.to} className={`header-primary__link${item.to === "/aujourdhui" ? " header-primary__link--today" : ""}${item.isActive ? " header-primary__link--active" : ""}`} aria-current={item.isActive ? "page" : undefined} aria-label={item.to === "/aujourdhui" ? item.label : undefined} title={item.to === "/aujourdhui" ? item.label : undefined} onClick={() => setOpenMenu(null)}>{item.to === "/aujourdhui" ? <HeaderIcon name="today" /> : renderLabel(item)}</NavLink>)}
     </nav>
-    <div className="header-actions">{renderMenu("gestion", "Gestion", "grid")}{renderMenu("pilotage", "Pilotage", "pilotage")}{renderMenu("espace", "Espace", "user")}</div>
+    <div className="header-actions">{renderMenu("documents", "Documents", "documents")}{renderMenu("gestion", "Gestion", "grid")}{renderMenu("proprietaire", "Propriétaire", "user")}</div>
   </header>;
 }
