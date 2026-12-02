@@ -68,16 +68,31 @@ html[data-template] .app .topbar.topbar--redesign {
   font-size: .94rem;
   font-weight: 650;
   text-decoration: none;
-  transition: background 140ms ease, color 140ms ease;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
 }
-.topbar--redesign .header-primary__link:hover,
-.topbar--redesign .header-primary__link--active {
-  background: var(--primary-soft);
+.topbar--redesign .header-primary__link:hover {
+  background: #f5f3f1;
+  color: #383431;
+}
+.topbar--redesign .header-primary__link--active { color: #383431; }
+.topbar--redesign .header-primary__link--today {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 1px solid #e3dfdb;
+  border-radius: 50%;
+  background: #fff;
+}
+.topbar--redesign .header-primary__link--today svg { width: 20px; height: 20px; }
+.topbar--redesign .header-primary__link--today.header-primary__link--active {
+  border-color: color-mix(in srgb, var(--primary) 35%, #e3dfdb);
+  background: color-mix(in srgb, var(--primary-soft) 35%, white);
   color: var(--primary-ink);
 }
 .topbar--redesign .header-primary__link--active .nav__label {
-  text-decoration: underline 2px var(--primary);
-  text-underline-offset: 7px;
+  text-decoration: underline 2px color-mix(in srgb, var(--primary) 65%, transparent);
+  text-underline-offset: 8px;
 }
 .topbar--redesign .nav-item-label { gap: 3px; }
 
@@ -209,14 +224,9 @@ html[data-template] .app .topbar.topbar--redesign {
   .topbar--redesign .header-menu__trigger { width: 38px; min-height: 38px; padding: 5px; border-radius: 50%; }
   .topbar--redesign .header-menu__trigger span,
   .topbar--redesign .header-menu__trigger svg:last-child { display: none; }
-  .topbar--redesign .header-primary { gap: 0; justify-content: space-around; }
+  .topbar--redesign .header-primary { gap: 2px; justify-content: space-around; }
   .topbar--redesign .header-primary__link { flex: 1; min-width: 0; min-height: 38px; padding: 6px 3px; font-size: .72rem; }
+  .topbar--redesign .header-primary__link--today { flex: 0 0 38px; height: 38px; padding: 0; }
   .topbar--redesign .header-primary__link .nav-item-label { gap: 0; }
   .topbar--redesign .header-menu__panel { right: 8px; }
-}
-
-@media (max-width: 360px) {
-  .topbar--redesign .header-primary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; }
-  .topbar--redesign .header-primary__link { min-height: 32px; }
-  .topbar--redesign .header-menu__panel { max-height: calc(100dvh - 175px); }
 }

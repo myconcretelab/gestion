@@ -12,6 +12,7 @@ const iconPaths = {
   pilotage: "M4 20v-6m5 6V9m5 11v-4m5 4V4",
   chevron: "m6 9 6 6 6-6",
   user: "M20 21a8 8 0 0 0-16 0M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z",
+  today: "M12 3v2m0 14v2M3 12h2m14 0h2M6.4 6.4l1.4 1.4m8.4 8.4 1.4 1.4m0-11.2-1.4 1.4m-8.4 8.4-1.4 1.4M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z",
   tasks: "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01",
   interventions: "M4 20h16M6 17V7l6-3 6 3v10M9 10h6m-6 3h6",
   contracts: "M7 3h7l4 4v14H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm7 0v5h5M9 12h6m-6 4h6",
@@ -126,7 +127,7 @@ export function HeaderNavigation({ brand, items, renderLabel, userName, userTitl
   return <header className="topbar topbar--redesign" ref={headerRef}>
     <div className="header-identity">{brand}</div>
     <nav className="header-primary" aria-label="Navigation principale">
-      {primaryItems.map((item) => <NavLink key={item.to} to={item.to} className={`header-primary__link${item.isActive ? " header-primary__link--active" : ""}`} aria-current={item.isActive ? "page" : undefined} onClick={() => setOpenMenu(null)}>{renderLabel(item)}</NavLink>)}
+      {primaryItems.map((item) => <NavLink key={item.to} to={item.to} className={`header-primary__link${item.to === "/aujourdhui" ? " header-primary__link--today" : ""}${item.isActive ? " header-primary__link--active" : ""}`} aria-current={item.isActive ? "page" : undefined} aria-label={item.to === "/aujourdhui" ? item.label : undefined} title={item.to === "/aujourdhui" ? item.label : undefined} onClick={() => setOpenMenu(null)}>{item.to === "/aujourdhui" ? <HeaderIcon name="today" /> : renderLabel(item)}</NavLink>)}
     </nav>
     <div className="header-actions">{renderMenu("gestion", "Gestion", "grid")}{renderMenu("pilotage", "Pilotage", "pilotage")}{renderMenu("espace", "Espace", "user")}</div>
   </header>;
