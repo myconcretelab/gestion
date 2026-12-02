@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useState, type ReactNode } from "react";
-import { NavLink, Route, Routes, Navigate, useLocation } from "react-router-dom";
+import { Route, Routes, Navigate, useLocation } from "react-router-dom";
+import { HeaderNavigation } from "./HeaderNavigation";
 import { apiFetch, ApiError, isAbortError } from "./utils/api";
 import { AUTH_REQUIRED_EVENT, setCurrentAuthUser, type AppPageId, type AppUser, type ServerAuthSession } from "./utils/auth";
 import { APP_NOTICE_EVENT, type AppNotice } from "./utils/appNotices";
@@ -42,14 +43,6 @@ const ProductSettingsPage = lazy(() => import("./pages/ProductSettingsPage"));
 const BillingPage = lazy(() => import("./features/billing"));
 const PlatformBillingPage = lazy(() => import("./features/platformAdministration"));
 const openNewClientWorkspace = () => window.location.assign("/aujourdhui");
-
-const MenuIcon = () => (
-  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-    <path d="M4 7h16" />
-    <path d="M4 12h16" />
-    <path d="M4 17h16" />
-  </svg>
-);
 
 type RecentImportedReservationsCountPayload = {
   count: number;
@@ -326,7 +319,6 @@ const App = () => {
   const [authLoginId, setAuthLoginId] = useState("");
   const [authError, setAuthError] = useState<string | null>(null);
   const [authSubmitting, setAuthSubmitting] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [recentImportedReservationsCount, setRecentImportedReservationsCount] = useState(0);
   const [pendingBookingRequestsCount, setPendingBookingRequestsCount] = useState(0);
   const [appNotice, setAppNotice] = useState<(AppNotice & { id: number }) | null>(null);
@@ -391,7 +383,6 @@ const App = () => {
       pageId: "today" as const,
       label: "Aujourd'hui",
       isActive: isTodaySection,
-      mobilePrimary: true,
       module: "reservations" as const,
     },
     {
@@ -413,7 +404,6 @@ const App = () => {
       pageId: "calendar" as const,
       label: "Calendrier",
       isActive: isCalendarSection,
-      mobilePrimary: true,
       module: "reservations" as const,
     },
     {
@@ -421,7 +411,6 @@ const App = () => {
       pageId: "planning_relay" as const,
       label: "Tâches & plannings",
       isActive: isTasksSection,
-      desktopOverflow: true,
       module: "worker_planning" as const,
     },
     {
@@ -445,7 +434,6 @@ const App = () => {
       pageId: "invoices" as const,
       label: "Factures",
       isActive: isFacturesSection,
-      desktopOverflow: true,
       requiresAmounts: true,
       module: "invoices" as const,
     },
@@ -454,7 +442,6 @@ const App = () => {
       pageId: "gites" as const,
       label: "Gîtes",
       isActive: location.pathname === "/gites" || location.pathname.startsWith("/gites/"),
-      desktopOverflow: true,
       requiresAmounts: true,
     },
     {
@@ -462,7 +449,6 @@ const App = () => {
       pageId: "professional_expenses" as const,
       label: "Frais professionnels",
       isActive: isProfessionalExpensesSection,
-      desktopOverflow: true,
       requiresAmounts: true,
       module: "finances" as const,
     },
@@ -471,7 +457,6 @@ const App = () => {
       pageId: "personal_expenses" as const,
       label: "Frais personnels",
       isActive: isExpensesSection,
-      desktopOverflow: true,
       requiresAmounts: true,
       module: "personal_expenses" as const,
     },
@@ -480,7 +465,6 @@ const App = () => {
       pageId: "statistics" as const,
       label: "Statistiques",
       isActive: isStatsSection,
-      desktopOverflow: true,
       requiresAmounts: true,
       module: "finances" as const,
     },
@@ -489,7 +473,6 @@ const App = () => {
       pageId: "statistics" as const,
       label: "Rapports",
       isActive: location.pathname === "/rapports" || location.pathname.startsWith("/rapports/"),
-      desktopOverflow: true,
       requiresAmounts: true,
       module: "finances" as const,
     },
@@ -498,7 +481,6 @@ const App = () => {
       pageId: "rates" as const,
       label: "Tarifs",
       isActive: isSeasonRatesSection,
-      desktopOverflow: true,
       requiresAmounts: true,
       module: "reservations" as const,
     },
@@ -507,7 +489,6 @@ const App = () => {
       pageId: "settings" as const,
       label: "Interventions",
       isActive: isInterventionsSection,
-      desktopOverflow: true,
       requiresAmounts: true,
       module: "worker_planning" as const,
     },
@@ -516,21 +497,15 @@ const App = () => {
       pageId: "settings" as const,
       label: "Abonnement",
       isActive: location.pathname.startsWith("/abonnement"),
-      desktopOverflow: true,
     },
     {
       to: "/parametres",
       pageId: "settings" as const,
       label: "Paramètres",
       isActive: isSettingsSection,
-      desktopOverflow: true,
     },
   ];
   const visibleNavItems = navItems.filter((item) => canAccessPage(item.pageId) && !(item.requiresAmounts && !canViewAmounts) && (!("module" in item) || moduleEnabled(item.module as ModuleKey)));
-  const desktopPrimaryItems = visibleNavItems.filter((item) => !item.desktopOverflow);
-  const desktopOverflowItems = visibleNavItems.filter((item) => item.desktopOverflow);
-  const mobilePrimaryItems = visibleNavItems.filter((item) => item.mobilePrimary);
-  const mobileOverflowItems = visibleNavItems.filter((item) => !item.mobilePrimary);
   const reservationBadgeLabel =
     recentImportedReservationsCount > 0
       ? `${recentImportedReservationsCount} nouvelle${recentImportedReservationsCount > 1 ? "s" : ""} réservation${recentImportedReservationsCount > 1 ? "s" : ""} sur les dernières 24 heures`
@@ -602,7 +577,6 @@ const App = () => {
       setCurrentAuthUser(null);
       setAuthPassword("");
       setAuthError(null);
-      setMobileMenuOpen(false);
     }
   };
 
@@ -650,10 +624,6 @@ const App = () => {
       }
     }
   }, []);
-
-  useEffect(() => {
-    setMobileMenuOpen(false);
-  }, [location.pathname]);
 
   useEffect(() => {
     if (!installationConfig || typeof document === "undefined") return;
@@ -966,128 +936,25 @@ const App = () => {
 
   return (
     <div className={`app${canWrite ? "" : " app--read-only"}${canViewAmounts ? "" : " app--amounts-hidden"}`}>
-      <header className="topbar">
-        <div className="brand">
+      <HeaderNavigation
+        brand={<div className="brand">
           {installationConfig.organization.logoUrl ? <img className="brand-logo" src={installationConfig.organization.logoUrl} alt={installationConfig.organization.publicDisplayName || installationConfig.organization.tradeName} /> : <strong>{installationConfig.organization.publicDisplayName || installationConfig.organization.tradeName}</strong>}
-          {moduleEnabled("pump_airbnb") && pumpHealthNotice ? (
-            <span
-              className={`pump-indicator pump-indicator--${pumpHealthNotice.tone}`}
-              title={`Pump: ${pumpHealthNotice.label}. ${pumpHealthNotice.summary}`}
-              aria-label={`Statut Pump: ${pumpHealthNotice.label}`}
-            >
-              <span className={`pump-indicator__dot pump-indicator__dot--${pumpHealthNotice.tone}`} aria-hidden="true" />
-            </span>
-          ) : null}
-        </div>
-        <nav className="nav">
-          {desktopPrimaryItems.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              className={() => (item.isActive ? "active" : undefined)}
-              aria-current={item.isActive ? "page" : undefined}
-              aria-label={item.label}
-              title={item.label}
-            >
-              {renderNavLabel(item)}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="topbar-desktop-menu">
-          {currentUser ? <span className="topbar-user" title={currentUser.status === "owner" ? "Propriétaire" : currentUser.status === "worker" ? "Intervenant" : "Utilisateur personnalisé"}>{currentUser.displayName}</span> : null}
-          {!canWrite ? <span className="access-badge">Lecture seule</span> : null}
-          {!canViewAmounts ? <span className="access-badge">Montants masqués</span> : null}
-          {isAuthRequired ? (
-            <button
-              type="button"
-              className="secondary topbar-auth-action"
-              onClick={() => void logout()}
-              title={
-                authSession?.sessionExpiresAt
-                  ? `Session active jusqu'au ${new Date(authSession.sessionExpiresAt).toLocaleString("fr-FR")}`
-                  : "Déconnecter la session"
-              }
-            >
-              Déconnexion
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className={`topbar-menu-button topbar-menu-button--desktop${mobileMenuOpen ? " topbar-menu-button--active" : ""}`}
-            aria-expanded={mobileMenuOpen}
-            aria-controls="desktop-navigation-overflow"
-            aria-label={mobileMenuOpen ? "Fermer le menu" : "Ouvrir le menu"}
-            onClick={() => setMobileMenuOpen((current) => !current)}
-          >
-            <span className="topbar-menu-button__icon" aria-hidden="true">
-              <MenuIcon />
-            </span>
-          </button>
-        </div>
-        <nav
-          id="desktop-navigation-overflow"
-          className={`overflow-nav overflow-nav--desktop${mobileMenuOpen ? " overflow-nav--open" : ""}`}
-          aria-label="Navigation secondaire"
-        >
-          {desktopOverflowItems.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              className={() => (item.isActive ? "active" : undefined)}
-              aria-current={item.isActive ? "page" : undefined}
-            >
-              {renderNavLabel(item)}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="topbar-mobile-links">
-          {mobilePrimaryItems.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              className={() => `topbar-mobile-links__item${item.isActive ? " topbar-mobile-links__item--active" : ""}`}
-              aria-current={item.isActive ? "page" : undefined}
-            >
-              {renderNavLabel(item)}
-            </NavLink>
-          ))}
-        </div>
-        <div className="topbar-mobile-menu">
-          <button
-            type="button"
-            className={`topbar-menu-button topbar-menu-button--mobile${mobileMenuOpen ? " topbar-menu-button--active" : ""}`}
-            aria-expanded={mobileMenuOpen}
-            aria-controls="mobile-navigation-overflow"
-            aria-label={mobileMenuOpen ? "Fermer le menu" : "Ouvrir le menu"}
-            onClick={() => setMobileMenuOpen((current) => !current)}
-          >
-            <span className="topbar-menu-button__icon" aria-hidden="true">
-              <MenuIcon />
-            </span>
-          </button>
-        </div>
-        <nav
-          id="mobile-navigation-overflow"
-          className={`overflow-nav overflow-nav--mobile${mobileMenuOpen ? " overflow-nav--open" : ""}`}
-          aria-label="Navigation mobile"
-        >
-          {mobileOverflowItems.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              className={() => (item.isActive ? "active" : undefined)}
-              aria-current={item.isActive ? "page" : undefined}
-            >
-              {renderNavLabel(item)}
-            </NavLink>
-          ))}
-          {isAuthRequired ? (
-            <button type="button" className="secondary topbar-auth-action topbar-auth-action--mobile" onClick={() => void logout()}>
-              Déconnexion
-            </button>
-          ) : null}
-        </nav>
-      </header>
+          {moduleEnabled("pump_airbnb") && pumpHealthNotice ? <span
+            className={`pump-indicator pump-indicator--${pumpHealthNotice.tone}`}
+            title={`Pump: ${pumpHealthNotice.label}. ${pumpHealthNotice.summary}`}
+            aria-label={`Statut Pump: ${pumpHealthNotice.label}`}
+          ><span className={`pump-indicator__dot pump-indicator__dot--${pumpHealthNotice.tone}`} aria-hidden="true" /></span> : null}
+        </div>}
+        items={visibleNavItems}
+        renderLabel={renderNavLabel}
+        userName={currentUser?.displayName}
+        userTitle={currentUser?.status === "owner" ? "Propriétaire" : currentUser?.status === "worker" ? "Intervenant" : currentUser ? "Utilisateur personnalisé" : undefined}
+        canWrite={canWrite}
+        canViewAmounts={canViewAmounts}
+        canLogout={isAuthRequired}
+        logout={() => void logout()}
+        sessionExpiresAt={authSession?.sessionExpiresAt}
+      />
       <main className="content">
         <Suspense fallback={<div className="card">Chargement...</div>}>
           <Routes>
