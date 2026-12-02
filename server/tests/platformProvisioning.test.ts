@@ -11,6 +11,7 @@ let db: typeof import("../src/db/prisma.js");
 let provisioning: typeof import("../src/modules/billing/platformProvisioning.js");
 let admin: typeof import("../src/modules/billing/admin.js");
 let auth: typeof import("../src/services/serverAuth.js");
+let onboarding: typeof import("../src/services/clientOnboarding.js");
 let organizationId: string;
 let firstOwnerProfileId: string;
 
@@ -24,6 +25,7 @@ before(async () => {
   provisioning = await import("../src/modules/billing/platformProvisioning.js");
   admin = await import("../src/modules/billing/admin.js");
   auth = await import("../src/services/serverAuth.js");
+  onboarding = await import("../src/services/clientOnboarding.js");
   await db.systemPrisma.plan.create({ data: {
     code: "platform_test", name: "Forfait test", status: "active",
     entitlements: { create: [{ feature_key: "module.reservations", value_boolean: true }, { feature_key: "module.contracts", value_boolean: false }] },
@@ -58,6 +60,76 @@ test("crée un client, son propriétaire et son abonnement avec des droits isol�
   assert.equal(audit.user_id, "operator-test");
   assert.equal(await auth.verifyServerPassword("Mot-de-passe-demo-123", profile.id), true);
   assert.equal(await admin.isPlatformAdministrator(profile.id), false);
+  assert.equal(await onboarding.isClientOnboardingPending(organizationId), true);
+});
+
+test("reprend le parcours client et crée les gîtes une seule fois", async () => {
+  const state = await onboarding.getClientOnboardingState(organizationId);
+  assert.equal(state.complete, false);
+  assert.equal(state.draft.organization.tradeName, "Maison Démo");
+  const { createApp } = await import("../src/app.js");
+  const server = createApp().listen(0);
+  try {
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("Adresse HTTP introuvable.");
+    const origin = `http://127.0.0.1:${address.port}`;
+    const anonymous = await fetch(`${origin}/api/installation/client-onboarding`);
+    assert.equal(anonymous.status, 403);
+    const login = await fetch(`${origin}/api/auth/login`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ loginId: "anne.demo@example.invalid", password: "Mot-de-passe-demo-123" }),
+    });
+    assert.equal(login.status, 200, await login.text());
+    const cookie = login.headers.getSetCookie().find((value) => value.startsWith("contrats_session="))?.split(";")[0];
+    assert.ok(cookie);
+    const config = await fetch(`${origin}/api/installation/public-config`, { headers: { cookie } });
+    assert.equal((await config.json()).clientOnboardingRequired, true);
+    const resumed = await fetch(`${origin}/api/installation/client-onboarding`, { headers: { cookie } });
+    assert.equal(resumed.status, 200);
+    assert.equal((await resumed.json()).draft.organization.tradeName, "Maison Démo");
+  } finally { await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve())); }
+  const draft = {
+    ...state.draft,
+    step: 4,
+    organization: {
+      ...state.draft.organization,
+      tradeName: "Maison des Chênes",
+      legalName: "Maison des Chênes SARL",
+      addressLine1: "1 rue des Arbres",
+      postalCode: "35000",
+      city: "Rennes",
+      email: "contact@example.invalid",
+    },
+    gites: [
+      { name: "Les Chênes", address: "1 rue des Arbres, Rennes", capacity: 4, contractPrefix: "CHN" },
+      { name: "La Clairière", address: "2 rue des Arbres, Rennes", capacity: 2, contractPrefix: "CLR" },
+    ],
+  };
+  await onboarding.saveClientOnboardingDraft(organizationId, draft);
+  assert.equal((await onboarding.getClientOnboardingState(organizationId)).draft.gites.length, 2);
+  await assert.rejects(() => onboarding.completeClientOnboarding(organizationId, {
+    ...draft, gites: [{ ...draft.gites[0], address: "" }],
+  }, firstOwnerProfileId));
+  const plan = await db.systemPrisma.plan.findUniqueOrThrow({ where: { code: "platform_test" } });
+  await db.systemPrisma.planEntitlement.create({ data: { plan_id: plan.id, feature_key: "active_properties", limit_type: "hard", limit_value: 1 } });
+  assert.equal((await onboarding.getClientOnboardingState(organizationId)).maxGites, 1);
+  await assert.rejects(() => onboarding.completeClientOnboarding(organizationId, draft, firstOwnerProfileId), { status: 409 });
+  assert.equal(await db.systemPrisma.gite.count({ where: { organization_id: organizationId } }), 0);
+  await db.systemPrisma.organizationEntitlementOverride.create({ data: {
+    organization_id: organizationId, feature_key: "active_properties", limit_value: 2,
+    reason: "Test de dérogation", author_user_id: "operator-test",
+  } });
+  assert.equal((await onboarding.getClientOnboardingState(organizationId)).maxGites, 2);
+  const completed = await onboarding.completeClientOnboarding(organizationId, draft, firstOwnerProfileId);
+  assert.equal(completed.giteIds.length, 2);
+  assert.equal(await onboarding.isClientOnboardingPending(organizationId), false);
+  assert.equal((await onboarding.getClientOnboardingState(organizationId)).complete, true);
+  assert.equal(await db.systemPrisma.gite.count({ where: { organization_id: organizationId } }), 2);
+  assert.equal((await db.systemPrisma.organization.findUniqueOrThrow({ where: { id: organizationId } })).name, "Maison des Chênes");
+  assert.deepEqual((await onboarding.completeClientOnboarding(organizationId, draft, firstOwnerProfileId)).giteIds, []);
+  assert.equal(await db.systemPrisma.gite.count({ where: { organization_id: organizationId } }), 2);
+  await assert.rejects(() => onboarding.saveClientOnboardingDraft(organizationId, draft), { status: 409 });
 });
 
 test("refuse les doublons sans créer de compte partiel", async () => {

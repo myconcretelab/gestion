@@ -86,6 +86,9 @@ export const createPlatformClient = async (input: z.infer<typeof newClientSchema
         organization_id: organizationId, profile_json: JSON.stringify(profile), modules_json: JSON.stringify(modules),
         branding_json: JSON.stringify(profile), documents_json: JSON.stringify(profile), setup_completed: true,
       } });
+      await tx.organizationRuntimeSetting.create({ data: {
+        organization_id: organizationId, key: "client-onboarding", value_json: JSON.stringify({ status: "pending" }),
+      } });
       await tx.user.create({ data: identity.user });
       await tx.membership.create({ data: identity.membership });
       await tx.appUser.create({ data: identity.profile });

@@ -28,4 +28,10 @@ Un administrateur de plateforme connecté peut créer un client dans **Clients �
 
 La fiche client permet de modifier le nom interne et le slug, de changer le forfait et le statut de l’abonnement, de consulter les quotas, puis de créer, désactiver ou réactiver des utilisateurs. Un membre créé depuis cette fiche est en lecture seule et ne voit pas les montants ; le propriétaire peut ensuite régler ses droits détaillés dans **Paramètres → Utilisateurs**. Le dernier propriétaire actif ne peut pas être désactivé. Les créations et modifications sont journalisées dans `audit_logs`.
 
+## Accueil du nouveau client
+
+À sa première connexion, le propriétaire d’un client créé depuis `/admin` suit un parcours guidé : présentation, identité de l’entreprise, coordonnées, premiers gîtes et récapitulatif. La progression est sauvegardée côté serveur à chaque étape et reprise à la connexion suivante. Les autres membres voient un écran d’attente tant que le propriétaire n’a pas terminé.
+
+La validation crée les gîtes et met à jour le profil de l’organisation dans une transaction. Elle respecte le quota de gîtes du forfait, y compris les dérogations actives, et ne crée pas de doublons si la demande est répétée. Les informations complémentaires (photos, tarifs, données fiscales, droits des collaborateurs) se règlent ensuite dans l’application. Ce parcours ne concerne pas les installations historiques.
+
 Le rôle de plateforme reste distinct du rôle de propriétaire. Les comptes d’administration doivent d’abord exister comme utilisateurs globaux avec un profil connecté ; la commande `grant` accepte leur identifiant technique, jamais une adresse e-mail seule. L’interface `/admin` ne crée pas ni ne promeut de super administrateur.

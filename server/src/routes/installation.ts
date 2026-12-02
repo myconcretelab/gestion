@@ -1,9 +1,9 @@
 import crypto from "node:crypto";
-import { Router } from "express";
+import { Router, type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
 import prisma from "../db/prisma.js";
 import { env } from "../config/env.js";
-import { claimExistingInstallation, createFirstAdministrator } from "../services/serverAuth.js";
+import { claimExistingInstallation, createFirstAdministrator, getAuthenticatedAppUser } from "../services/serverAuth.js";
 import {
   completeInstallation,
   getInstallationConfig,
@@ -12,6 +12,8 @@ import {
 import { generateIcalExportToken } from "../utils/reservationOrigin.js";
 import { provisionGlobalIdentityForProfile } from "../services/globalIdentity.js";
 import { HISTORICAL_ORGANIZATION_ID, getOrganizationId } from "../services/organizationContext.js";
+import { completeClientOnboarding, getClientOnboardingState, isClientOnboardingPending, saveClientOnboardingDraft } from "../services/clientOnboarding.js";
+import { assertSubscriptionWriteAllowed } from "../modules/billing/service.js";
 
 const router = Router();
 
@@ -42,6 +44,7 @@ const safePublicConfig = async () => {
   return {
     setupComplete: config.setupComplete,
     existingInstallation,
+    clientOnboardingRequired: getOrganizationId() === HISTORICAL_ORGANIZATION_ID ? false : await isClientOnboardingPending(getOrganizationId()),
     organization: {
       tradeName: config.organization.tradeName,
       publicDisplayName: config.organization.publicDisplayName || config.organization.tradeName,
@@ -65,6 +68,34 @@ router.get("/public-config", async (_req, res, next) => {
   } catch (error) {
     next(error);
   }
+});
+
+const requireClientOwner = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const user = await getAuthenticatedAppUser(req);
+    if (!user?.permissions.isOwner) return res.status(403).json({ error: "Le propriétaire du compte doit terminer l’accueil.", code: "OWNER_REQUIRED" });
+    res.locals.onboardingUserId = user.id;
+    next();
+  } catch (error) { next(error); }
+};
+
+router.get("/client-onboarding", requireClientOwner, async (_req, res, next) => {
+  try { res.json(await getClientOnboardingState(getOrganizationId())); }
+  catch (error) { next(error); }
+});
+
+router.put("/client-onboarding/draft", requireClientOwner, async (req, res, next) => {
+  try {
+    await assertSubscriptionWriteAllowed(getOrganizationId());
+    res.json(await saveClientOnboardingDraft(getOrganizationId(), req.body));
+  } catch (error) { next(error); }
+});
+
+router.post("/client-onboarding/complete", requireClientOwner, async (req, res, next) => {
+  try {
+    await assertSubscriptionWriteAllowed(getOrganizationId());
+    res.json(await completeClientOnboarding(getOrganizationId(), req.body, res.locals.onboardingUserId));
+  } catch (error) { next(error); }
 });
 
 router.post("/setup", async (req, res, next) => {

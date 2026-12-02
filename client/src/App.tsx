@@ -35,9 +35,11 @@ const OperationsPrintPage = lazy(() => import("./pages/OperationsPrintPage"));
 const TasksPage = lazy(() => import("./pages/TasksPage"));
 const PublicPlanningRelayPage = lazy(() => import("./pages/PublicPlanningRelayPage"));
 const OnboardingPage = lazy(() => import("./pages/OnboardingPage"));
+const ClientOnboardingPage = lazy(() => import("./pages/ClientOnboardingPage"));
 const ProductSettingsPage = lazy(() => import("./pages/ProductSettingsPage"));
 const BillingPage = lazy(() => import("./features/billing"));
 const PlatformBillingPage = lazy(() => import("./features/platformAdministration"));
+const openNewClientWorkspace = () => window.location.assign("/aujourdhui");
 
 const MenuIcon = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -944,6 +946,11 @@ const App = () => {
         <PlatformBillingPage currentUser={currentUser} onLogout={() => void logout()} />
       </Suspense>
     );
+  }
+
+  if (installationConfig.clientOnboardingRequired) {
+    if (!currentUser?.permissions.isOwner) return <main className="auth-shell"><section className="card auth-card"><h1>Votre espace prend forme</h1><p>Le propriétaire du compte termine la configuration. Vous pourrez accéder à l’application juste après.</p><button type="button" onClick={() => void logout()}>Se déconnecter</button></section></main>;
+    return <Suspense fallback={<main className="auth-shell">Préparation de votre espace…</main>}><ClientOnboardingPage onComplete={openNewClientWorkspace} onLogout={() => void logout()} /></Suspense>;
   }
 
   return (
