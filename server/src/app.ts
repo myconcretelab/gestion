@@ -16,6 +16,7 @@ import managersRouter from "./routes/managers.js";
 import fiscalEntitiesRouter from "./modules/fiscal/routes.js";
 import contractsRouter from "./routes/contracts.js";
 import invoicesRouter from "./routes/invoices.js";
+import quotesRouter from "./routes/quotes.js";
 import { createSuperPdpInboxRouter } from "./modules/superpdp/inboxRoutes.js";
 import { createSuperPdpWorkshopRouter } from "./modules/superpdp/workshopRoutes.js";
 import reservationsRouter from "./modules/reservations/routes.js";
@@ -296,6 +297,7 @@ export const createApp = () => {
   app.use("/api/managers", managersRouter);
   app.use("/api/fiscal-entities", fiscalEntitiesRouter);
   app.use("/api/contracts", contractsRouter);
+  app.use("/api/quotes", quotesRouter);
   app.use("/api/invoices", invoicesRouter);
   app.use("/api/purchase-invoices", createSuperPdpInboxRouter());
   app.use("/api/superpdp-workshop", createSuperPdpWorkshopRouter());

@@ -89,6 +89,7 @@ export const getRequiredBusinessPermission = (method: string, requestPath: strin
   if (path.startsWith("/reservations")) return familyPermission(path.includes("calendar") ? "calendar" : "reservations", method);
   if (path.startsWith("/booking-requests")) return familyPermission("booking_requests", method);
   if (path.startsWith("/contracts")) return familyPermission("contracts", method);
+  if (path.startsWith("/quotes")) return familyPermission("contracts", method);
   if (path.startsWith("/invoices")) return familyPermission("invoices", method);
   if (path.startsWith("/statistics")) return isWriteMethod(method) ? "finances:write" : "statistics:read";
   if (/^\/(?:personal-expenses|professional-expenses)/.test(path)) return familyPermission("finances", method);
@@ -174,6 +175,7 @@ export const isAmountsOnlyApiPath = (path: string) =>
   /^\/reservations\/[^/]+\/payment-links(?:\/|$)/.test(path) ||
   [
     "/contracts",
+    "/quotes",
     "/invoices",
     "/statistics",
     "/personal-expenses",
@@ -189,6 +191,7 @@ const PAGE_API_PREFIXES: Array<[string, AppPageId]> = [
   ["/today", "today"],
   ["/booking-requests", "booking_requests"],
   ["/contracts", "contracts"],
+  ["/quotes", "contracts"],
   ["/invoices", "invoices"],
   ["/statistics", "statistics"],
   ["/reports", "statistics"],

@@ -12,6 +12,8 @@ const GitesPage = lazy(() => import("./features/properties"));
 const ContratsListPage = lazy(() => import("./pages/ContratsListPage"));
 const ContratFormPage = lazy(() => import("./pages/ContratFormPage"));
 const ContratDetailPage = lazy(() => import("./pages/ContratDetailPage"));
+const QuotesListPage = lazy(() => import("./pages/QuotesPage").then((module) => ({ default: module.QuotesListPage })));
+const QuoteEditorPage = lazy(() => import("./pages/QuotesPage").then((module) => ({ default: module.QuoteEditorPage })));
 const FacturesListPage = lazy(() => import("./pages/FacturesListPage"));
 const FactureFormPage = lazy(() => import("./pages/FactureFormPage"));
 const FactureDetailPage = lazy(() => import("./pages/FactureDetailPage"));
@@ -345,6 +347,7 @@ const App = () => {
   const isContratsSection =
     location.pathname === "/contrats" ||
     location.pathname.startsWith("/contrats/");
+  const isQuotesSection = location.pathname === "/devis" || location.pathname.startsWith("/devis/");
   const isFacturesSection =
     location.pathname === "/factures" ||
     location.pathname.startsWith("/factures/");
@@ -426,6 +429,14 @@ const App = () => {
       pageId: "contracts" as const,
       label: "Contrats",
       isActive: isContratsSection,
+      requiresAmounts: true,
+      module: "contracts" as const,
+    },
+    {
+      to: "/devis",
+      pageId: "contracts" as const,
+      label: "Devis",
+      isActive: isQuotesSection,
       requiresAmounts: true,
       module: "contracts" as const,
     },
@@ -1089,6 +1100,9 @@ const App = () => {
             <Route path="/contrats/nouveau" element={<PageAccess allowed={canAccessPage("contracts")}><AmountsAccess allowed={canViewAmounts}><ContratFormPage /></AmountsAccess></PageAccess>} />
             <Route path="/contrats/:id/edition" element={<PageAccess allowed={canAccessPage("contracts")}><AmountsAccess allowed={canViewAmounts}><ContratFormPage /></AmountsAccess></PageAccess>} />
             <Route path="/contrats/:id" element={<PageAccess allowed={canAccessPage("contracts")}><AmountsAccess allowed={canViewAmounts}><ContratDetailPage /></AmountsAccess></PageAccess>} />
+            <Route path="/devis" element={<PageAccess allowed={canAccessPage("contracts")}><AmountsAccess allowed={canViewAmounts}><QuotesListPage /></AmountsAccess></PageAccess>} />
+            <Route path="/devis/nouveau" element={<PageAccess allowed={canAccessPage("contracts")}><AmountsAccess allowed={canViewAmounts}><QuoteEditorPage /></AmountsAccess></PageAccess>} />
+            <Route path="/devis/:id" element={<PageAccess allowed={canAccessPage("contracts")}><AmountsAccess allowed={canViewAmounts}><QuoteEditorPage /></AmountsAccess></PageAccess>} />
             <Route path="/factures" element={<PageAccess allowed={canAccessPage("invoices")}><AmountsAccess allowed={canViewAmounts}><FacturesListPage /></AmountsAccess></PageAccess>} />
             <Route path="/factures/test-superpdp" element={<PageAccess allowed={!!currentUser?.permissions.isOwner}><AmountsAccess allowed={canViewAmounts}><SandboxWorkshopPage /></AmountsAccess></PageAccess>} />
             <Route path="/factures/nouvelle" element={<PageAccess allowed={canAccessPage("invoices")}><AmountsAccess allowed={canViewAmounts}><FactureFormPage /></AmountsAccess></PageAccess>} />

@@ -197,6 +197,7 @@ const ROUTE_MODULES: Array<[RegExp, ModuleKey]> = [
   [/^\/reports(?:\/|$)|^\/reservations\/[^/]+\/reporting-allocation(?:\/|$)/i, "finances"],
   [/^\/(?:reservations|booking-requests|today)(?:\/|$)/, "reservations"],
   [/^\/contracts(?:\/|$)/, "contracts"],
+  [/^\/quotes(?:\/|$)/, "contracts"],
   [/^\/invoices(?:\/|$)/, "invoices"],
   [/^\/(?:statistics|professional-expenses|guest-night-declarations|urssaf-declarations|reports)(?:\/|$)/, "finances"],
   [/^\/personal-expenses(?:\/|$)/, "personal_expenses"],

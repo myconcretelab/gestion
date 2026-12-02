@@ -1222,6 +1222,36 @@ model ContratCounter {
   @@map("contrat_counters")
 }
 
+model Devis {
+  id                   String   @id @default(cuid())
+  organization_id      String   @default("org_historical_broceliande")
+  numero_devis         String
+  status               String   @default("draft")
+  selected_proposal_id String?
+  content_json         Json
+  issuer_snapshot_json Json     @default("{}")
+  created_at           DateTime @default(now())
+  updated_at           DateTime @updatedAt
+
+  @@unique([organization_id, numero_devis], map: "devis_org_numero_key")
+  @@index([organization_id, updated_at], map: "devis_org_updated_idx")
+  @@map("devis")
+}
+
+model CatalogItem {
+  id              String   @id @default(cuid())
+  organization_id String   @default("org_historical_broceliande")
+  label           String
+  unit            String   @default("unité")
+  unit_price      Decimal  @default(0) @db.Decimal(10, 2)
+  active          Boolean  @default(true)
+  created_at      DateTime @default(now())
+  updated_at      DateTime @updatedAt
+
+  @@index([organization_id, active, label], map: "catalog_items_org_active_label_idx")
+  @@map("catalog_items")
+}
+
 model InvoiceSequence {
   id              String   @id @default(cuid())
   organization_id String   @default("org_historical_broceliande")

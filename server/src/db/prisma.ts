@@ -40,7 +40,7 @@ const TENANT_MODELS = new Set([
   "InstallationConfig", "ContentTemplateVersion", "Gite", "GitePhoto", "WordPressWebhookJob",
   "Gestionnaire", "FiscalEntity", "FiscalEstablishment", "SuperPdpConnection", "SuperPdpOAuthState", "ElectronicInvoiceTransmission", "ElectronicInvoiceEvent", "SuperPdpInboxSync", "IncomingInvoice", "SuperPdpInboxEvent", "AppUser", "Membership", "OrganizationSettings", "ApiToken", "DocumentShare",
   "ExpenseCategory", "ExpenseRecurringRule", "ExpenseEntry", "UrssafDeclaration", "GuestNightDeclaration",
-  "IcalSource", "Contrat", "ContratCounter", "Facture", "FactureCounter", "InvoiceSequence", "ReservationPlaceholder",
+  "IcalSource", "Contrat", "ContratCounter", "Devis", "CatalogItem", "Facture", "FactureCounter", "InvoiceSequence", "ReservationPlaceholder",
   "PlanningRelayPeriod", "PlanningRelayWorker", "IntervenantHourEntry", "UserIntervention",
   "IntervenantExpense", "PlanningRelayAssignment", "CleaningRule", "CleaningTask", "ActionTemplate", "ActionTask", "Reservation", "GiteSeasonRate", "BookingRequest",
   "ReservationRecordedPayment", "GiteMonthlyEnergyReading", "BookingPayment", "ReservationPaymentLink",
