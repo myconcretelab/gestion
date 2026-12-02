@@ -19,10 +19,12 @@ html[data-template] .app .topbar.topbar--redesign {
 
 .topbar--redesign .header-identity,
 .topbar--redesign .brand { min-width: 0; }
+.topbar--redesign .header-identity { overflow: hidden; }
 .topbar--redesign .brand { gap: 10px; }
 .topbar--redesign .brand strong {
   display: block;
   overflow: hidden;
+  min-width: 0;
   max-width: 100%;
   color: #34302e;
   font: 400 clamp(1.15rem, 2.4vw, 1.65rem)/1.1 Georgia, serif;
@@ -182,7 +184,7 @@ html[data-template] .app .topbar.topbar--redesign {
   outline-offset: 2px;
 }
 
-@media (max-width: 1000px) {
+@media (max-width: 1120px) {
   .app .topbar.topbar--redesign,
   html[data-template] .app .topbar.topbar--redesign {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -204,12 +206,17 @@ html[data-template] .app .topbar.topbar--redesign {
   }
   .topbar--redesign .brand-logo { height: 31px; max-width: min(100%, 145px); }
   .topbar--redesign .brand strong { font-size: 1.08rem; }
-  .topbar--redesign .header-menu__trigger { min-height: 38px; gap: 5px; padding: 5px 7px; font-size: .8rem; }
-  .topbar--redesign .header-menu__trigger--account span,
-  .topbar--redesign .header-menu__trigger--account svg:last-child { display: none; }
-  .topbar--redesign .header-menu__trigger--account { width: 38px; border-radius: 50%; }
+  .topbar--redesign .header-menu__trigger { width: 38px; min-height: 38px; padding: 5px; border-radius: 50%; }
+  .topbar--redesign .header-menu__trigger span,
+  .topbar--redesign .header-menu__trigger svg:last-child { display: none; }
   .topbar--redesign .header-primary { gap: 0; justify-content: space-around; }
-  .topbar--redesign .header-primary__link { flex: 1; min-height: 38px; padding: 6px 4px; font-size: .78rem; }
+  .topbar--redesign .header-primary__link { flex: 1; min-width: 0; min-height: 38px; padding: 6px 3px; font-size: .72rem; }
   .topbar--redesign .header-primary__link .nav-item-label { gap: 0; }
   .topbar--redesign .header-menu__panel { right: 8px; }
+}
+
+@media (max-width: 360px) {
+  .topbar--redesign .header-primary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; }
+  .topbar--redesign .header-primary__link { min-height: 32px; }
+  .topbar--redesign .header-menu__panel { max-height: calc(100dvh - 175px); }
 }

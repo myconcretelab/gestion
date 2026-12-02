@@ -9,9 +9,9 @@ export type HeaderNavItem = {
 
 const iconPaths = {
   grid: "M3.5 3.5h7v7h-7zm10 0h7v7h-7zm-10 10h7v7h-7zm10 0h7v7h-7z",
+  pilotage: "M4 20v-6m5 6V9m5 11v-4m5 4V4",
   chevron: "m6 9 6 6 6-6",
   user: "M20 21a8 8 0 0 0-16 0M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z",
-  today: "M12 3v2m0 14v2M3 12h2m14 0h2M6.4 6.4l1.4 1.4m8.4 8.4 1.4 1.4m0-11.2-1.4 1.4m-8.4 8.4-1.4 1.4M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z",
   tasks: "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01",
   interventions: "M4 20h16M6 17V7l6-3 6 3v10M9 10h6m-6 3h6",
   contracts: "M7 3h7l4 4v14H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm7 0v5h5M9 12h6m-6 4h6",
@@ -33,12 +33,15 @@ function HeaderIcon({ name }: { name: HeaderIconName }) {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d={iconPaths[name]} /></svg>;
 }
 
-const primaryPaths = ["/reservations", "/demandes", "/calendrier"];
+const primaryPaths = ["/aujourdhui", "/reservations", "/demandes", "/calendrier"];
 const groups = {
   gestion: [
-    { title: "Au quotidien", links: [{ to: "/aujourdhui", icon: "today" }, { to: "/taches", icon: "tasks" }, { to: "/interventions", icon: "interventions" }] },
+    { title: "Au quotidien", links: [{ to: "/taches", icon: "tasks" }, { to: "/interventions", icon: "interventions" }] },
     { title: "Documents", links: [{ to: "/contrats", icon: "contracts" }, { to: "/devis", icon: "quotes" }, { to: "/factures", icon: "invoices" }] },
-    { title: "Finances & analyse", links: [{ to: "/frais-professionnels", icon: "expenses" }, { to: "/frais-personnels", icon: "expenses" }, { to: "/statistiques", icon: "statistics" }, { to: "/rapports", icon: "reports" }] },
+  ],
+  pilotage: [
+    { title: "Dépenses", links: [{ to: "/frais-professionnels", icon: "expenses" }, { to: "/frais-personnels", icon: "expenses" }] },
+    { title: "Analyses", links: [{ to: "/statistiques", icon: "statistics" }, { to: "/rapports", icon: "reports" }] },
   ],
   espace: [
     { title: "Votre offre", links: [{ to: "/gites", icon: "gites" }, { to: "/tarifs", icon: "rates" }] },
@@ -62,7 +65,7 @@ export function HeaderNavigation({ brand, items, renderLabel, userName, userTitl
 }) {
   const location = useLocation();
   const headerRef = useRef<HTMLElement>(null);
-  const menuButtonRefs = useRef<Record<MenuName, HTMLButtonElement | null>>({ gestion: null, espace: null });
+  const menuButtonRefs = useRef<Record<MenuName, HTMLButtonElement | null>>({ gestion: null, pilotage: null, espace: null });
   const [openMenu, setOpenMenu] = useState<MenuName | null>(null);
   const primaryItems = primaryPaths.map((path) => items.find((item) => item.to === path)).filter((item): item is HeaderNavItem => Boolean(item));
 
@@ -125,6 +128,6 @@ export function HeaderNavigation({ brand, items, renderLabel, userName, userTitl
     <nav className="header-primary" aria-label="Navigation principale">
       {primaryItems.map((item) => <NavLink key={item.to} to={item.to} className={`header-primary__link${item.isActive ? " header-primary__link--active" : ""}`} aria-current={item.isActive ? "page" : undefined} onClick={() => setOpenMenu(null)}>{renderLabel(item)}</NavLink>)}
     </nav>
-    <div className="header-actions">{renderMenu("gestion", "Gestion", "grid")}{renderMenu("espace", "Espace", "user")}</div>
+    <div className="header-actions">{renderMenu("gestion", "Gestion", "grid")}{renderMenu("pilotage", "Pilotage", "pilotage")}{renderMenu("espace", "Espace", "user")}</div>
   </header>;
 }
