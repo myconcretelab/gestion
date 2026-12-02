@@ -115,13 +115,14 @@ export const updateQuote = async (id: string, raw: unknown) => {
 };
 export const duplicateQuote = async (id: string) => {
   const row = await getRow(id);
+  const content = fromJsonString<unknown>(row.content_json, {});
   const numero_devis = `DEV-${new Date().getFullYear()}-${randomUUID().slice(0, 8).toUpperCase()}`;
   const issuer = await getQuoteIssuerSnapshot();
   return hydrate(
     await prisma.devis.create({
       data: {
         numero_devis,
-        content_json: row.content_json,
+        content_json: encodeJsonField(content ?? {}),
         issuer_snapshot_json: encodeJsonField(issuer),
       },
     }),

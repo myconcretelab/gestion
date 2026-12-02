@@ -95,6 +95,12 @@ test("un devis à deux propositions garde ses prix et le choix accepté", () => 
       const prefillBody = await prefill.json();
       assert.equal(prefillBody.stay_total_cents, 20400);
       assert.equal(prefillBody.customer_name, "Client exemple");
+      const duplicate = await json("/api/quotes/" + draft.body.id + "/duplicate", "POST");
+      assert.equal(duplicate.status, 201, JSON.stringify(duplicate.body));
+      assert.notEqual(duplicate.body.id, draft.body.id);
+      assert.equal(duplicate.body.status, "draft");
+      assert.equal(duplicate.body.selected_proposal_id, null);
+      assert.deepEqual(duplicate.body.content, accepted.body.content);
       await prisma.$disconnect();
       await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
       process.exit(0);
