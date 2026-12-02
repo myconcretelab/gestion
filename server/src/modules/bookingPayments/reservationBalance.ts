@@ -1,6 +1,6 @@
 import { getReservationPaymentTracking } from "../reservationPayments/ledger.js";
 import crypto from "node:crypto";
-import { bookingStripeConfig } from "./provider.js";
+import { bookingStripePlatformConfig } from "./provider.js";
 import prisma, { type TenantTransactionClient } from "../../db/prisma.js";
 import {
   computeTouristTax,
@@ -45,7 +45,7 @@ export const reservationBalance = async (
       },
     }),
   ]);
-  const mode = bookingStripeConfig()?.mode;
+  const mode = bookingStripePlatformConfig()?.mode;
   if (mode && receipts.some((row) => row.stripe_mode !== mode))
     throw paymentError(
       "Cette réservation contient un règlement d’un autre environnement Stripe. Vérifiez-la avant de demander un paiement.",

@@ -1,5 +1,6 @@
 import { reservationPaymentLinksRouter, publicReservationPaymentRouter } from "./modules/bookingPayments/linkRoutes.js";
 import { bookingStripeWebhook, bookingPaymentRouter } from "./modules/bookingPayments/routes.js";
+import { stripeConnectRouter } from "./modules/bookingPayments/connectRoutes.js";
 import express from "express";
 import cors from "cors";
 import path from "path";
@@ -311,6 +312,7 @@ export const createApp = () => {
   app.use("/api/settings", settingsRouter);
   app.use("/api/notifications", notificationsRouter);
   app.use("/api/settings", productSettingsRouter);
+  app.use("/api/settings/stripe-connect", stripeConnectRouter);
   app.use("/api/users", usersRouter);
   app.use("/api/intervenants/hours", intervenantHoursRouter);
   app.use("/api/intervenants", intervenantsRouter);

@@ -23,7 +23,7 @@ import {
   runOrganizationJobBatch,
   type OrganizationJobHandler,
 } from "../system/jobs.js";
-import { bookingStripeConfig } from "./provider.js";
+import { bookingStripePlatformConfig } from "./provider.js";
 import { buildReservationLinkReceipt } from "./reservationLinks.js";
 
 const JOB_TYPE = "booking.telegram.payment";
@@ -145,7 +145,7 @@ const deliver: OrganizationJobHandler = async (job) => {
   const payment = await loadPayment(input.paymentId);
   if (
     !payment ||
-    payment.stripe_mode !== bookingStripeConfig()?.mode ||
+    payment.stripe_mode !== bookingStripePlatformConfig()?.mode ||
     paymentNotificationState(payment) !== input.state
   )
     return { skipped: "superseded" };

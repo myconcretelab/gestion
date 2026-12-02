@@ -80,6 +80,7 @@ export const getRequiredBusinessPermission = (method: string, requestPath: strin
   if (path.startsWith("/document-shares")) return "contracts:share";
   if (path.startsWith("/users") || path.startsWith("/managers")) return isWriteMethod(method) ? "users:manage" : "users:read";
   if (path.startsWith("/settings")) {
+    if (path.startsWith("/settings/stripe-connect")) return "integrations:manage";
     if (/^\/settings\/(?:api-tokens|pump|smartlife|telegram|message-channels|ical)/.test(path)) return "integrations:manage";
     return familyPermission("settings", method);
   }

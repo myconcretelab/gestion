@@ -11,7 +11,7 @@ import {
   runOrganizationJobBatch,
   type OrganizationJobHandler,
 } from "../system/jobs.js";
-import { bookingStripeConfig } from "./provider.js";
+import { bookingStripePlatformConfig } from "./provider.js";
 
 const JOB_TYPE = "booking.sms.confirmation";
 const jobPayload = z.object({ paymentId: z.string().min(1) });
@@ -29,10 +29,10 @@ type PaymentForSms = {
 };
 
 const canSendConfirmation = (payment: PaymentForSms) => {
-  const config = bookingStripeConfig();
+  const config = bookingStripePlatformConfig();
   return (
-    config?.organizationId === getOrganizationId() &&
-    payment.stripe_mode === config.mode &&
+    Boolean(config) &&
+    payment.stripe_mode === config?.mode &&
     payment.status === "paid" &&
     payment.refunded_amount_cents === 0 &&
     !payment.reservation_id &&

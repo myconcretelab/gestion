@@ -9,6 +9,7 @@ import { apiFetch } from "../../utils/api";
 import { canCurrentUserWritePage } from "../../utils/auth";
 import { getContrastTextColor } from "../../utils/paymentColors";
 import OtaChannelSettings from "./OtaChannelSettings";
+import StripeConnectSettings from "./StripeConnectSettings";
 
 export default function ReservationPaymentSettings() {
   const [settings, setSettings] = useState<Settings | null>(null);
@@ -67,6 +68,7 @@ export default function ReservationPaymentSettings() {
           paiements des plateformes.
         </p>
       </div>
+      <StripeConnectSettings />
       <div className="card settings-card">
         {error ? (
           <p className="note" role="alert">

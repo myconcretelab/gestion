@@ -1745,3 +1745,148 @@ test("une ancienne demande reprend le mode du gîte puis conserve son option jus
     await setContractMode(false);
   }
 });
+
+test("Stripe Connect isole les comptes et les webhooks des organisations", async () => {
+  process.env.BOOKING_STRIPE_CONNECT_SECRET_KEY = "sk_test_connect_fake";
+  const accountId = "acct_connect_booking_test";
+  await inOrg(() =>
+    db.default.stripeConnection.create({
+      data: {
+        organization_id: org,
+        account_id: accountId,
+        mode: "test",
+        charges_enabled: true,
+        details_submitted: true,
+      },
+    }),
+  );
+  assert.equal(await inOrg(() => provider.bookingPaymentsEnabled()), true);
+  assert.equal(
+    await inOrg(() => provider.bookingPaymentsEnabled(), otherOrg),
+    false,
+  );
+  const merchant = await inOrg(() => provider.getBookingMerchant());
+  assert.equal(merchant.config.accountId, accountId);
+  assert.equal(merchant.config.secret, "sk_test_connect_fake");
+  assert.equal(merchant.requestOptions.stripeAccount, accountId);
+
+  const f = await fixture("full");
+  await inOrg(() =>
+    db.default.bookingPayment.update({
+      where: { id: f.request.payment!.id },
+      data: { stripe_account_id: accountId },
+    }),
+  );
+  assert.equal(
+    await inOrg(() => service.applyVerifiedSession(f.session)),
+    "ignored",
+  );
+  assert.equal(
+    await inOrg(() => service.applyVerifiedSession(f.session, "acct_other")),
+    "ignored",
+  );
+
+  process.env.BOOKING_STRIPE_CONNECT_WEBHOOK_SECRET = "whsec_connect_test";
+  const { bookingStripeWebhook } =
+    await import("../src/modules/bookingPayments/routes.js");
+  const app = express();
+  app.post(
+    "/hook",
+    express.raw({ type: "application/json" }),
+    bookingStripeWebhook,
+  );
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve) => server.once("listening", resolve));
+  const url = `http://127.0.0.1:${(server.address() as any).port}/hook`;
+  const signer = new Stripe("sk_test_fake");
+  const post = (account: string) => {
+    const body = JSON.stringify({
+      id: crypto.randomUUID(),
+      type: "checkout.session.completed",
+      livemode: false,
+      account,
+      data: { object: f.session },
+    });
+    return fetch(url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "stripe-signature": signer.webhooks.generateTestHeaderString({
+          payload: body,
+          secret: process.env.BOOKING_STRIPE_CONNECT_WEBHOOK_SECRET!,
+        }),
+      },
+      body,
+    });
+  };
+  try {
+    assert.equal((await post("acct_other")).status, 200);
+    assert.equal(
+      await inOrg(() =>
+        db.default.reservation.count({
+          where: { origin_reference: f.request.id },
+        }),
+      ),
+      0,
+    );
+    assert.equal((await post(accountId)).status, 200);
+    assert.equal(
+      await inOrg(() =>
+        db.default.reservation.count({
+          where: { origin_reference: f.request.id },
+        }),
+      ),
+      1,
+    );
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    delete process.env.BOOKING_STRIPE_CONNECT_WEBHOOK_SECRET;
+    delete process.env.BOOKING_STRIPE_CONNECT_SECRET_KEY;
+  }
+});
+
+test("autorisation Stripe Connect : état lié au propriétaire et utilisable une seule fois", async () => {
+  process.env.BOOKING_STRIPE_CONNECT_SECRET_KEY = "sk_test_connect_fake";
+  process.env.BOOKING_STRIPE_CONNECT_WEBHOOK_SECRET = "whsec_connect_test";
+  process.env.BOOKING_STRIPE_CONNECT_CLIENT_ID = "ca_connect_fixture";
+  const { createServerAuthSession } = await import("../src/services/serverAuth.js");
+  const { stripeConnectRouter } = await import("../src/modules/bookingPayments/connectRoutes.js");
+  const owner = await inOrg(() => db.default.appUser.create({ data: {
+    display_name: "Propriétaire Connect", first_name: "Propriétaire", last_name: "Connect",
+    roles: '["owner"]', status: "owner", is_owner: true, is_active: true,
+    page_access: '["settings"]',
+  } }));
+  await inOrg(() => db.default.bookingPayment.updateMany({ where: { status: { in: ["creating", "pending"] } }, data: { status: "expired" } }));
+  const session = await createServerAuthSession(owner.id, undefined, org);
+  const app = express();
+  app.use((_req, _res, next) => context.runWithOrganization({ organizationId: org, source: "test" }, next));
+  app.use("/connect", stripeConnectRouter);
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise<void>((resolve) => server.once("listening", resolve));
+  const base = `http://127.0.0.1:${(server.address() as any).port}/connect`;
+  const cookie = `contrats_session=${session.id}`;
+  try {
+    const response = await fetch(base + "/start", { method: "POST", headers: { cookie } });
+    assert.equal(response.status, 200);
+    const { url } = await response.json();
+    const authorize = new URL(url);
+    assert.equal(authorize.origin, "https://connect.stripe.com");
+    assert.equal(authorize.searchParams.get("client_id"), "ca_connect_fixture");
+    const state = authorize.searchParams.get("state")!;
+    assert.equal(state.length, 43);
+    assert.equal(await inOrg(() => db.default.stripeOAuthState.count({ where: { state_hash: state } })), 0);
+    const wrong = await fetch(`${base}/callback?state=invalid`, { headers: { cookie }, redirect: "manual" });
+    assert.equal(wrong.status, 303);
+    assert.match(wrong.headers.get("location") || "", /stripe=invalid/);
+    const denied = await fetch(`${base}/callback?state=${state}&error=access_denied`, { headers: { cookie }, redirect: "manual" });
+    assert.equal(denied.status, 303);
+    assert.match(denied.headers.get("location") || "", /stripe=cancelled/);
+    const replay = await fetch(`${base}/callback?state=${state}&error=access_denied`, { headers: { cookie }, redirect: "manual" });
+    assert.match(replay.headers.get("location") || "", /stripe=invalid/);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    delete process.env.BOOKING_STRIPE_CONNECT_SECRET_KEY;
+    delete process.env.BOOKING_STRIPE_CONNECT_WEBHOOK_SECRET;
+    delete process.env.BOOKING_STRIPE_CONNECT_CLIENT_ID;
+  }
+});

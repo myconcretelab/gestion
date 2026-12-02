@@ -9,8 +9,9 @@ import prisma from "../../db/prisma.js";
 import { env } from "../../config/env.js";
 import { getOrganizationId } from "../organizations/context.js";
 import {
-  bookingStripeConfig,
+  bookingStripePlatformConfig,
   bookingPaymentsEnabled,
+  getBookingMerchant,
   getBookingStripe,
 } from "./provider.js";
 import { reservationBalance, paymentError } from "./reservationBalance.js";
@@ -79,15 +80,15 @@ export const paymentLinkChoices = async (reservationId: string) => {
   const links = await prisma.reservationPaymentLink.findMany({
     where: {
       reservation_id: reservationId,
-      stripe_mode: bookingStripeConfig()?.mode ?? "disabled",
+      stripe_mode: bookingStripePlatformConfig()?.mode ?? "disabled",
       status: { in: ["active", "revoking"] },
       expires_at: { gt: new Date() },
     },
     orderBy: { createdAt: "desc" },
   });
   return {
-    enabled: bookingPaymentsEnabled(),
-    mode: bookingStripeConfig()?.mode ?? null,
+    enabled: await bookingPaymentsEnabled(),
+    mode: bookingStripePlatformConfig()?.mode ?? null,
     total: state.total / 100,
     received: state.received / 100,
     deposit_due: state.depositDue / 100,
@@ -108,11 +109,13 @@ export const createReservationPaymentLink = async (
   purpose: "deposit" | "balance",
   taxInput?: PaymentTouristTaxInput | null,
 ) => {
-  if (!bookingPaymentsEnabled())
+  if (!(await bookingPaymentsEnabled()))
     throw paymentError(
       "Le paiement Stripe n’est pas configuré pour cet organisme.",
       503,
     );
+  const merchant = await getBookingMerchant();
+  const accountId = merchant.connected ? merchant.config.accountId : null;
   return prisma.$transaction(async (tx) => {
     await tx.reservation.update({
       where: { id: reservationId },
@@ -143,7 +146,8 @@ export const createReservationPaymentLink = async (
     const active = await tx.reservationPaymentLink.findFirst({
       where: {
         reservation_id: reservationId,
-        stripe_mode: bookingStripeConfig()!.mode,
+        stripe_mode: merchant.config.mode,
+        stripe_account_id: accountId,
         status: { in: ["active", "revoking"] },
       },
       include: {
@@ -175,7 +179,8 @@ export const createReservationPaymentLink = async (
     const row = await tx.reservationPaymentLink.create({
       data: {
         reservation_id: reservationId,
-        stripe_mode: bookingStripeConfig()!.mode,
+        stripe_mode: merchant.config.mode,
+        stripe_account_id: accountId,
         code: crypto.randomBytes(16).toString("base64url"),
         purpose,
         amount_cents: amount,
@@ -204,7 +209,7 @@ export const loadPaymentLink = async (code: string) => {
     },
   });
   if (!link) throw paymentError("Lien de paiement introuvable.", 404);
-  if (link.stripe_mode !== bookingStripeConfig()?.mode)
+  if (link.stripe_mode !== bookingStripePlatformConfig()?.mode)
     throw paymentError(
       "Ce lien appartient à un autre environnement de paiement. Contactez le propriétaire pour obtenir un nouveau lien.",
       410,
@@ -212,8 +217,14 @@ export const loadPaymentLink = async (code: string) => {
   return link;
 };
 export const startReservationLinkCheckout = async (code: string) => {
-  const { stripe } = await getBookingStripe();
+  const { stripe, config, connected, requestOptions } =
+    await getBookingStripe();
   const link = await loadPaymentLink(code);
+  if (link.stripe_account_id !== (connected ? config.accountId : null))
+    throw paymentError(
+      "Ce lien utilise un autre compte Stripe. Contactez le propriétaire pour un nouveau lien.",
+      410,
+    );
   if (link.status !== "active" || +link.expires_at <= Date.now() + 32 * 60000)
     throw paymentError(
       "Ce lien est payé, annulé ou expiré. Contactez le propriétaire pour un nouveau lien.",
@@ -256,6 +267,7 @@ export const startReservationLinkCheckout = async (code: string) => {
       data: {
         reservation_id: link.reservation_id,
         stripe_mode: link.stripe_mode,
+        stripe_account_id: link.stripe_account_id,
         payment_link_id: link.id,
         purpose: link.purpose,
         amount_cents: link.amount_cents,
@@ -280,6 +292,8 @@ export const startReservationLinkCheckout = async (code: string) => {
       );
     const session = await stripe.checkout.sessions.retrieve(
       result.payment.stripe_session_id,
+      {},
+      requestOptions,
     );
     if (session.status !== "open" || session.payment_status === "paid")
       throw paymentError(
@@ -313,7 +327,7 @@ export const startReservationLinkCheckout = async (code: string) => {
       success_url: url + "?retour=succes",
       cancel_url: url + "?retour=annulation",
     },
-    { idempotencyKey: `reservation-payment-${payment.id}` },
+    { ...requestOptions, idempotencyKey: `reservation-payment-${payment.id}` },
   );
   await prisma.bookingPayment.updateMany({
     where: { id: payment.id, status: "creating", paid_at: null },
@@ -326,8 +340,9 @@ export const startReservationLinkCheckout = async (code: string) => {
 export const applyReservationLinkSession = async (
   session: Stripe.Checkout.Session,
   paymentId: string,
+  accountId: string | null = null,
 ) => {
-  const config = bookingStripeConfig();
+  const config = bookingStripePlatformConfig();
   if (!config || session.livemode !== config.livemode) return "ignored";
   return prisma.$transaction(async (tx) => {
     const initial = await tx.bookingPayment.findUniqueOrThrow({
@@ -335,6 +350,7 @@ export const applyReservationLinkSession = async (
     });
     if (
       initial.stripe_mode !== config.mode ||
+      initial.stripe_account_id !== accountId ||
       !initial.reservation_id ||
       !initial.payment_link_id
     )
@@ -449,7 +465,7 @@ export const revokeReservationPaymentLink = async (
     const row = await tx.reservationPaymentLink.findUniqueOrThrow({
       where: { id, reservation_id: reservationId },
     });
-    if (row.stripe_mode !== bookingStripeConfig()?.mode)
+    if (row.stripe_mode !== bookingStripePlatformConfig()?.mode)
       throw paymentError(
         "Ce lien appartient à un autre environnement de paiement.",
       );
@@ -470,7 +486,10 @@ export const revokeReservationPaymentLink = async (
     });
   });
   if (link.payments.length) {
-    const { stripe } = await getBookingStripe();
+    const { stripe, config, connected, requestOptions } =
+      await getBookingStripe();
+    if (link.stripe_account_id !== (connected ? config.accountId : null))
+      throw paymentError("Ce lien utilise un autre compte Stripe.");
     for (const payment of link.payments) {
       if (!payment.stripe_session_id)
         throw paymentError(
@@ -478,15 +497,29 @@ export const revokeReservationPaymentLink = async (
         );
       let session = await stripe.checkout.sessions.retrieve(
         payment.stripe_session_id,
+        {},
+        requestOptions,
       );
       if (session.status === "open") {
         try {
-          session = await stripe.checkout.sessions.expire(session.id);
+          session = await stripe.checkout.sessions.expire(
+            session.id,
+            {},
+            requestOptions,
+          );
         } catch {
-          session = await stripe.checkout.sessions.retrieve(session.id);
+          session = await stripe.checkout.sessions.retrieve(
+            session.id,
+            {},
+            requestOptions,
+          );
         }
       }
-      await applyReservationLinkSession(session, payment.id);
+      await applyReservationLinkSession(
+        session,
+        payment.id,
+        requestOptions.stripeAccount ?? null,
+      );
       if (session.payment_status === "paid")
         throw paymentError(
           "Ce paiement a déjà été reçu. Le lien ne peut plus être annulé.",

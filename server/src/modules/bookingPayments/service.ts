@@ -13,12 +13,16 @@ import {
 } from "./reservationLinks.js";
 import crypto from "node:crypto";
 import type Stripe from "stripe";
-import prisma from "../../db/prisma.js";
+import prisma, { systemPrisma } from "../../db/prisma.js";
 import {
   getOrganizationId,
   runWithOrganization,
 } from "../organizations/context.js";
-import { bookingStripeConfig, getBookingStripe } from "./provider.js";
+import {
+  bookingStripeConfig,
+  bookingStripePlatformConfig,
+  getBookingStripe,
+} from "./provider.js";
 import { assertTransactionAvailability, lockBookingGite } from "./locking.js";
 import { bookingReservationData } from "./reservation.js";
 import { getReservationPaymentTracking } from "../reservationPayments/ledger.js";
@@ -51,6 +55,7 @@ const tokenHash = (token: string) =>
 export const prepareBookingPayment = (
   quote: BookingQuote,
   purpose: "deposit" | "full",
+  accountId?: string | null,
 ) => {
   const { amount, total } = paymentAmounts(quote, purpose);
   const token = crypto.randomBytes(32).toString("base64url");
@@ -61,7 +66,8 @@ export const prepareBookingPayment = (
     token,
     data: {
       organization_id: getOrganizationId(),
-      stripe_mode: bookingStripeConfig()?.mode ?? "test",
+      stripe_mode: bookingStripePlatformConfig()?.mode ?? "test",
+      stripe_account_id: accountId ?? null,
       terms_required: true,
       purpose,
       amount_cents: amount,
@@ -76,7 +82,8 @@ export const createBookingCheckout = async (
   requestId: string,
   token: string,
 ) => {
-  const { stripe, config } = await getBookingStripe();
+  const { stripe, config, connected, requestOptions } =
+    await getBookingStripe();
   const request = await prisma.bookingRequest.findUniqueOrThrow({
     where: { id: requestId },
     include: { gite: true, payment: true },
@@ -85,6 +92,7 @@ export const createBookingCheckout = async (
   if (
     !payment ||
     payment.stripe_mode !== config.mode ||
+    payment.stripe_account_id !== (connected ? config.accountId : null) ||
     payment.access_token_hash !== tokenHash(token)
   )
     throw new Error("Paiement introuvable.");
@@ -93,7 +101,8 @@ export const createBookingCheckout = async (
   const amount = payment.amount_cents;
   const expires = Math.floor(payment.expires_at.getTime() / 1000);
   const termsUrl = payment.terms_required
-    ? new URL("/conditions-de-location/2026-11-28.html", env.APP_PUBLIC_URL).href
+    ? new URL("/conditions-de-location/2026-11-28.html", env.APP_PUBLIC_URL)
+        .href
     : null;
   const resultUrl = (result: string) =>
     `${config.returnUrl}#booked_payment=${encodeURIComponent(payment.id)}&token=${token}&result=${result}`;
@@ -132,7 +141,7 @@ export const createBookingCheckout = async (
       success_url: resultUrl("success"),
       cancel_url: resultUrl("cancel"),
     },
-    { idempotencyKey: `booking-checkout-${payment.id}` },
+    { ...requestOptions, idempotencyKey: `booking-checkout-${payment.id}` },
   );
   await prisma.bookingPayment.update({
     where: { id: payment.id },
@@ -149,9 +158,10 @@ export const createBookingCheckout = async (
 
 export const applyVerifiedSession = async (
   session: Stripe.Checkout.Session,
+  accountId: string | null = null,
 ) => {
   // Called only with an SDK-verified webhook or an authenticated Stripe API response.
-  const config = bookingStripeConfig();
+  const config = bookingStripePlatformConfig();
   if (
     !config ||
     session.livemode !== config.livemode ||
@@ -168,12 +178,13 @@ export const applyVerifiedSession = async (
   if (
     !payment ||
     payment.stripe_mode !== config.mode ||
+    payment.stripe_account_id !== accountId ||
     (payment.stripe_session_id && payment.stripe_session_id !== session.id) ||
     session.client_reference_id !== payment.id
   )
     return "ignored";
   if (payment.reservation_id)
-    return applyReservationLinkSession(session, payment.id);
+    return applyReservationLinkSession(session, payment.id, accountId);
   if (!payment.booking_request) return "ignored";
   if (session.payment_status !== "paid") {
     if (session.status === "expired") {
@@ -217,7 +228,8 @@ export const applyVerifiedSession = async (
       review = "La demande a déjà été traitée.";
     const acceptedTerms = session.consent?.terms_of_service === "accepted";
     if (current.terms_required && !acceptedTerms)
-      review ??= "L’acceptation des conditions générales est absente de la session Stripe. Vérifiez le dossier avant de confirmer.";
+      review ??=
+        "L’acceptation des conditions générales est absente de la session Stripe. Vérifiez le dossier avant de confirmer.";
     if (current.refunded_amount_cents > 0)
       review =
         "Ce paiement a déjà fait l’objet d’un remboursement ; ne pas confirmer automatiquement.";
@@ -276,7 +288,7 @@ export const deliverPaymentNotification = async (id: string) => {
   const lease = await prisma.bookingPayment.updateMany({
     where: {
       id,
-      stripe_mode: bookingStripeConfig()?.mode ?? "disabled",
+      stripe_mode: bookingStripePlatformConfig()?.mode ?? "disabled",
       status: {
         in: ["paid", "requires_review", "refunded", "partially_refunded"],
       },
@@ -329,17 +341,20 @@ export const refreshPayment = async (id: string) => {
   let payment = await prisma.bookingPayment.findUniqueOrThrow({
     where: { id },
   });
-  if (payment.stripe_mode !== bookingStripeConfig()?.mode) return;
+  if (payment.stripe_mode !== bookingStripePlatformConfig()?.mode) return;
   if (
     ["pending", "creating"].includes(payment.status) &&
     !payment.stripe_session_id
   ) {
-    const { stripe } = await getBookingStripe();
+    const { stripe, requestOptions } = await getBookingStripe();
     let found = false;
-    for await (const session of stripe.checkout.sessions.list({
-      created: { gte: Math.floor(payment.createdAt.getTime() / 1000) - 5 },
-      limit: 100,
-    })) {
+    for await (const session of stripe.checkout.sessions.list(
+      {
+        created: { gte: Math.floor(payment.createdAt.getTime() / 1000) - 5 },
+        limit: 100,
+      },
+      requestOptions,
+    )) {
       if (
         session.client_reference_id === payment.id &&
         session.metadata?.booking_payment_id === payment.id
@@ -356,7 +371,10 @@ export const refreshPayment = async (id: string) => {
             ...(payment.status === "creating" ? { status: "pending" } : {}),
           },
         });
-        await applyVerifiedSession(session);
+        await applyVerifiedSession(
+          session,
+          requestOptions.stripeAccount ?? null,
+        );
         found = true;
         break;
       }
@@ -381,9 +399,14 @@ export const refreshPayment = async (id: string) => {
     payment = await prisma.bookingPayment.findUniqueOrThrow({ where: { id } });
   }
   if (payment.status === "pending" && payment.stripe_session_id) {
-    const { stripe } = await getBookingStripe();
+    const { stripe, requestOptions } = await getBookingStripe();
     await applyVerifiedSession(
-      await stripe.checkout.sessions.retrieve(payment.stripe_session_id),
+      await stripe.checkout.sessions.retrieve(
+        payment.stripe_session_id,
+        {},
+        requestOptions,
+      ),
+      requestOptions.stripeAccount ?? null,
     );
     await prisma.bookingPayment.updateMany({
       where: { id, status: "pending" },
@@ -409,7 +432,7 @@ export const publicPaymentStatus = async (
     where: {
       id,
       access_token_hash: tokenHash(token),
-      stripe_mode: bookingStripeConfig()?.mode ?? "disabled",
+      stripe_mode: bookingStripePlatformConfig()?.mode ?? "disabled",
     },
   });
   if (!payment)
@@ -417,11 +440,16 @@ export const publicPaymentStatus = async (
       statusCode: 404,
     });
   if (cancel && payment.status === "pending" && payment.stripe_session_id) {
-    const { stripe } = await getBookingStripe();
+    const { stripe, requestOptions } = await getBookingStripe();
     // Expire Stripe first. Returning via cancel_url alone never releases a payable session.
     try {
       await applyVerifiedSession(
-        await stripe.checkout.sessions.expire(payment.stripe_session_id),
+        await stripe.checkout.sessions.expire(
+          payment.stripe_session_id,
+          {},
+          requestOptions,
+        ),
+        requestOptions.stripeAccount ?? null,
       );
     } catch {
       await refreshPayment(id);
@@ -454,11 +482,19 @@ export const publicPaymentStatus = async (
 };
 
 export const reconcileBookingPayments = async () => {
-  const config = bookingStripeConfig();
+  const config = bookingStripePlatformConfig();
   if (!config) return;
-  await runWithOrganization(
-    { organizationId: config.organizationId, source: "job" },
-    async () => {
+  const legacy = bookingStripeConfig();
+  const connections = await systemPrisma.stripeConnection.findMany({
+    where: { mode: config.mode, charges_enabled: true },
+    select: { organization_id: true },
+  });
+  const ids = new Set([
+    ...(legacy ? [legacy.organizationId] : []),
+    ...connections.map((connection) => connection.organization_id),
+  ]);
+  for (const organizationId of ids)
+    await runWithOrganization({ organizationId, source: "job" }, async () => {
       const rows = await prisma.bookingPayment.findMany({
         where: {
           stripe_mode: config.mode,
@@ -487,22 +523,44 @@ export const reconcileBookingPayments = async () => {
           console.error("[booking-payments] Rapprochement à réessayer", row.id);
         }
       }
-    },
-  );
+    });
 };
 let timer: NodeJS.Timeout | undefined;
 export const startBookingPaymentsWorker = () => {
-  if (timer || (!bookingStripeConfig() && !env.ORGANIZATION_JOB_WORKER_ENABLED)) return;
+  if (
+    timer ||
+    (!bookingStripePlatformConfig() && !env.ORGANIZATION_JOB_WORKER_ENABLED)
+  )
+    return;
   let running = false;
   const tick = async () => {
     if (running) return;
     running = true;
     try {
-      if (env.ORGANIZATION_JOB_WORKER_ENABLED) await runContractConfirmationJobBatch();
+      if (env.ORGANIZATION_JOB_WORKER_ENABLED)
+        await runContractConfirmationJobBatch();
       await reconcileBookingPayments();
-      if (env.ORGANIZATION_JOB_WORKER_ENABLED && bookingStripeConfig()) {
-        await runBookingSmsJobBatch();
-        await runBookingTelegramJobBatch();
+      if (
+        env.ORGANIZATION_JOB_WORKER_ENABLED &&
+        bookingStripePlatformConfig()
+      ) {
+        const legacy = bookingStripeConfig();
+        const connections = await systemPrisma.stripeConnection.findMany({
+          where: { mode: bookingStripePlatformConfig()!.mode },
+          select: { organization_id: true },
+        });
+        const ids = new Set([
+          ...(legacy ? [legacy.organizationId] : []),
+          ...connections.map((connection) => connection.organization_id),
+        ]);
+        for (const organizationId of ids)
+          await runWithOrganization(
+            { organizationId, source: "job" },
+            async () => {
+              await runBookingSmsJobBatch();
+              await runBookingTelegramJobBatch();
+            },
+          );
       }
     } finally {
       running = false;

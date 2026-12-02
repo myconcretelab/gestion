@@ -45,6 +45,7 @@ const TENANT_MODELS = new Set([
   "IntervenantExpense", "PlanningRelayAssignment", "CleaningRule", "CleaningTask", "ActionTemplate", "ActionTask", "Reservation", "GiteSeasonRate", "BookingRequest",
   "ReservationRecordedPayment", "GiteMonthlyEnergyReading", "BookingPayment", "ReservationPaymentLink",
   "OrganizationRuntimeSetting", "OrganizationJob", "OrganizationJobAttempt", "OrganizationTaskLease", "AuditLog", "DocumentAsset",
+  "StripeConnection", "StripeOAuthState",
   "Subscription", "OrganizationEntitlementOverride", "UsageCounter", "UsageEvent", "BillingEvent",
 ]);
 

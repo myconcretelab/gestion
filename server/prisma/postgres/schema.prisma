@@ -21,6 +21,8 @@ model Organization {
   updatedAt DateTime @updatedAt
 
   settings              OrganizationSettings?
+  stripe_connection     StripeConnection?
+  stripe_oauth_states    StripeOAuthState[]
   memberships           Membership[]
   runtime_settings      OrganizationRuntimeSetting[]
   ota_transactions OtaTransaction[]
@@ -39,6 +41,30 @@ model Organization {
   task_leases           OrganizationTaskLease[]
 
   @@map("organizations")
+}
+
+model StripeConnection {
+  organization_id String @id
+  account_id      String @unique
+  mode            String
+  charges_enabled Boolean @default(false)
+  details_submitted Boolean @default(false)
+  connected_at    DateTime @default(now())
+  updated_at      DateTime @updatedAt
+  organization    Organization @relation(fields: [organization_id], references: [id], onDelete: Cascade)
+
+  @@map("stripe_connections")
+}
+
+model StripeOAuthState {
+  state_hash      String @id
+  organization_id String
+  user_id         String
+  expires_at      DateTime
+  organization    Organization @relation(fields: [organization_id], references: [id], onDelete: Cascade)
+
+  @@index([organization_id, expires_at])
+  @@map("stripe_oauth_states")
 }
 
 model User {
@@ -1713,6 +1739,7 @@ model ReservationPaymentLink {
   id                     String   @id @default(cuid())
   organization_id        String   @default("org_historical_broceliande")
   stripe_mode           String   @default("test")
+  stripe_account_id     String?
   reservation_id         String
   code                   String   @unique
   purpose                String
@@ -1736,6 +1763,7 @@ model BookingPayment {
   id                    String   @id @default(cuid())
   organization_id       String   @default("org_historical_broceliande")
   stripe_mode           String   @default("test")
+  stripe_account_id     String?
   booking_request_id    String?  @unique
   reservation_id        String?
   payment_link_id       String?

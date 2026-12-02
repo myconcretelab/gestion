@@ -1,4 +1,4 @@
-import { bookingStripeConfig, bookingPaymentsEnabled, getBookingStripe } from "../modules/bookingPayments/provider.js";
+import { bookingStripePlatformConfig, bookingPaymentsEnabled, getBookingStripe } from "../modules/bookingPayments/provider.js";
 import { createBookingCheckout, prepareBookingPayment } from "../modules/bookingPayments/service.js";
 import { lockBookingGite, assertTransactionAvailability } from "../modules/bookingPayments/locking.js";
 import { localizeGite, resolveGiteLanguage } from "../services/giteTranslations.js";
@@ -194,7 +194,7 @@ router.get("/gites/:id/config", async (req, res, next) => {
       taxe_sejour_par_personne_par_nuit: Number(gite.taxe_sejour_par_personne_par_nuit) || 0,
       arrhes_taux_defaut: Number(gite.arrhes_taux_defaut) || 0,
       booking_contract_required: gite.booking_contract_required,
-      payments: { online: bookingPaymentsEnabled(), mode: bookingStripeConfig()?.mode ?? null },
+      payments: { online: await bookingPaymentsEnabled(), mode: bookingStripePlatformConfig()?.mode ?? null },
     });
   } catch (error) {
     next(error);
@@ -455,12 +455,14 @@ router.post("/requests", async (req, res, next) => {
     });
 
     const online = payload.payment_choice !== "manual";
+    let paymentAccountId: string | null = null;
     if (online) {
       if (!payload.email) return res.status(400).json({ error: "Une adresse email est nécessaire pour le paiement." });
-      await getBookingStripe();
+      const merchant = await getBookingStripe();
+      paymentAccountId = merchant.connected ? merchant.config.accountId : null;
 
     }
-    const preparedPayment = online ? prepareBookingPayment(pricingSnapshot, payload.payment_choice as "deposit" | "full") : null;
+    const preparedPayment = online ? prepareBookingPayment(pricingSnapshot, payload.payment_choice as "deposit" | "full", paymentAccountId) : null;
     const created = await prisma.$transaction(async tx => {
       await lockBookingGite(tx, gite.id);
       await assertTransactionAvailability(tx, { gite_id: gite.id, date_entree: dateEntree, date_sortie: dateSortie });

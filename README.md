@@ -319,6 +319,10 @@ La dépendance Stripe est installée uniquement côté serveur. Pendant le pilot
 
 La synchronisation crée un Product Stripe et ses Prices récurrents en mode test. Un changement de montant crée un nouveau Price et désactive l'ancien, conformément au fonctionnement Stripe. Les identifiants Stripe sont conservés en base ; les clés secrètes ne le sont jamais.
 
+## Comptes Stripe des clients SaaS
+
+Les propriétaires peuvent relier leur propre compte dans **Paramètres → Règlements**. Les paiements des voyageurs sont créés directement sur le compte connecté ; la facturation de l’abonnement Gestion utilise des clés et webhooks distincts. Voir le [guide Stripe Connect](docs/stripe-connect.md) pour la configuration OAuth, les webhooks Connect et la recette.
+
 ## Urgence des tâches rapides
 
 Dans **Paramètres → Tâches et rappels** (`/parametres/taches`), régler l’activation de chaque niveau, la fréquence du niveau 2 (une heure par défaut), les destinataires, les libellés des messages et boutons et la validité des liens. Chaque tâche rapide possède sa propre cloche, à côté de son intervenant : un clic enregistre uniquement son urgence et suit le cycle **Sans urgence → Urgence 1 → Urgence 2 → Sans urgence**. Les raccourcis d’ajout créent toujours des tâches sans urgence.
