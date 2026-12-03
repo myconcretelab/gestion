@@ -228,6 +228,9 @@ export const reportCommandSchema = z.discriminatedUnion("type", [
     .object({ type: z.literal("save"), definition: reportDefinitionSchema })
     .strict(),
   z
+    .object({ type: z.literal("delete"), reportId: z.string().min(1).max(100) })
+    .strict(),
+  z
     .object({
       type: z.literal("favorite"),
       reportId: z.string(),

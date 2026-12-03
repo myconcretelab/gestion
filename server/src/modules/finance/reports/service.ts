@@ -278,6 +278,50 @@ export async function mutateReportWorkspace(input: unknown, userId?: string) {
           for (const [key, progress] of Object.entries(config.progress))
             if (key.startsWith(`${definition.id}:`))
               config.progress[key] = { ...progress, ready: false };
+        } else if (command.type === "delete") {
+          const report = config.reports.find(
+            (row) => row.id === command.reportId,
+          );
+          if (!report) throw fail("Rapport introuvable.", 404);
+          const belongsToReport = (key: string) =>
+            key.startsWith(`${report.id}:`);
+          if (
+            Object.entries(config.progress).some(
+              ([key, progress]) =>
+                belongsToReport(key) &&
+                (progress.snapshot || progress.resolutions?.length),
+            )
+          )
+            throw fail(
+              "Ce rapport contient une copie confirmée et ne peut pas être supprimé.",
+              400,
+            );
+          config.reports = config.reports.filter((row) => row.id !== report.id);
+          if (report.kind === "tourist" && report.nightReference) {
+            const replacement = config.reports.find(
+              (row) => row.kind === "tourist",
+            );
+            if (replacement) replacement.nightReference = true;
+          }
+          for (const key of Object.keys(config.progress))
+            if (belongsToReport(key)) delete config.progress[key];
+          for (const key of Object.keys(config.overrides))
+            if (belongsToReport(key)) delete config.overrides[key];
+          for (const records of [
+            config.paymentReviews,
+            config.nightRegisterCompletions,
+            config.nightRegisterCompletionRevisions,
+          ])
+            if (records)
+              for (const key of Object.keys(records))
+                if (belongsToReport(key)) delete records[key];
+          await db.financeReportYearCache.deleteMany({
+            where: { year: { not: year } },
+          });
+          if (report.kind === "tourist")
+            await db.financeReportCache.updateMany({
+              data: { night_summaries_json: null },
+            });
         } else {
           if (!("reportId" in command))
             throw fail("Commande de rapport invalide.", 400);

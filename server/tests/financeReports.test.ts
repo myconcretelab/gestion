@@ -2867,6 +2867,85 @@ test("le rapport de référence est unique et les nuitées sont isolées par org
     });
   }));
 
+test("la suppression d’un rapport de nuitées nettoie ses périodes et réattribue la référence", () =>
+  fixture(async ({ gite }) => {
+    await stay(gite);
+    let state = await reports.getReportWorkspace({ year: 2026 });
+    const original = state.reports.find((row) => row.kind === "tourist")!;
+    await reports.getReportWorkspace({ year: 2027 });
+    state = await mutate(state, {
+      type: "save",
+      definition: {
+        ...createReport("tourist", "temporary-nights"),
+        name: "Nuitées temporaires",
+        recipient: "Gestion interne",
+        propertyIds: [gite],
+        nightReference: true,
+      },
+    });
+    const reportId = "temporary-nights";
+    state = await mutateAfterPaymentReview(state, { type: "ready", reportId });
+    assert.ok(
+      Object.keys(state.progress).some((key) => key.startsWith(`${reportId}:`)),
+    );
+    assert.equal(
+      (await nightSummaries.getNightSummaries(2026)).report?.id,
+      reportId,
+    );
+
+    state = await mutate(state, { type: "delete", reportId });
+    assert.equal(
+      state.reports.some((row) => row.id === reportId),
+      false,
+    );
+    assert.equal(
+      state.reports.find((row) => row.id === original.id)?.nightReference,
+      true,
+    );
+    assert.equal(
+      Object.keys(state.overrides).some((key) =>
+        key.startsWith(`${reportId}:`),
+      ),
+      false,
+    );
+    assert.equal(
+      Object.keys(state.progress).some((key) => key.startsWith(`${reportId}:`)),
+      false,
+    );
+    assert.equal(
+      (await nightSummaries.getNightSummaries(2026)).report?.id,
+      original.id,
+    );
+    assert.equal(
+      (await reports.getReportWorkspace({ year: 2027 })).reports.some(
+        (row) => row.id === reportId,
+      ),
+      false,
+    );
+    assert.ok(
+      await db.default.auditLog.findFirst({
+        where: { action: "report.delete", resource_id: reportId },
+      }),
+    );
+  }));
+
+test("une copie confirmée empêche de supprimer son rapport", () =>
+  fixture(async () => {
+    let state = await reports.getReportWorkspace();
+    const reportId = social(state).id;
+    state = await mutateAfterPaymentReview(state, { type: "ready", reportId });
+    state = await mutate(state, { type: "confirm", reportId });
+    await assert.rejects(
+      mutate(state, { type: "delete", reportId }),
+      /copie confirmée/,
+    );
+    const current = await reports.getReportWorkspace();
+    assert.ok(current.reports.some((row) => row.id === reportId));
+    assert.ok(
+      current.progress[reportPeriodKey(social(current), "2026-10")].snapshot,
+    );
+  }));
+
 test("la mise à niveau des anciens rapports conserve la copie confirmée et choisit les adultes", () =>
   fixture(async ({ gite }) => {
     const definition = {

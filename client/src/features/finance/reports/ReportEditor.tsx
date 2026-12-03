@@ -51,12 +51,22 @@ export default function ReportEditor({
     canEdit,
     notify,
     storageError,
+    error: workspaceError,
   } = workspace;
   const navigate = useNavigate();
   const formId = useId();
   const [choosingTemplate, setChoosingTemplate] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [mobilePane, setMobilePane] = useState("settings");
   const base = state.reports.find((report) => report.id === reportId);
+  const hasConfirmedCopy = Boolean(
+    base &&
+    Object.entries(state.progress).some(
+      ([key, progress]) =>
+        key.startsWith(`${base.id}:`) &&
+        (progress.snapshot || progress.resolutions?.length),
+    ),
+  );
   const draftKey = reportId ?? "new";
   const draft = state.drafts[draftKey] ?? base;
   const [error, setError] = useState("");
@@ -1012,6 +1022,22 @@ export default function ReportEditor({
           <span className="rp-muted">
             {base ? "Brouillon non appliqué." : "Brouillon de création."}
           </span>
+          {base && !hasConfirmedCopy && (
+            <button
+              type="button"
+              className="rp-button rp-button--danger"
+              disabled={saving}
+              onClick={() => setDeleting(true)}
+            >
+              Supprimer le rapport
+            </button>
+          )}
+          {base && hasConfirmedCopy && (
+            <span className="rp-muted">
+              Suppression indisponible : ce rapport contient une copie
+              confirmée.
+            </span>
+          )}
           <Link
             className="rp-button rp-button--secondary"
             to={href(base ? `/${base.id}` : "")}
@@ -1024,6 +1050,46 @@ export default function ReportEditor({
           </button>
         </div>
       </form>
+      {deleting && base && (
+        <ReportDialog
+          title="Supprimer ce rapport ?"
+          onClose={() => setDeleting(false)}
+        >
+          <p>
+            « {base.name} » sera retiré des rapports. Ses corrections et sa
+            préparation seront supprimées pour toutes les périodes.
+          </p>
+          {workspaceError && (
+            <p className="rp-form-error" role="alert">
+              {workspaceError}
+            </p>
+          )}
+          <div className="rp-dialog__actions">
+            <button
+              type="button"
+              className="rp-button rp-button--secondary"
+              onClick={() => setDeleting(false)}
+            >
+              Annuler
+            </button>
+            <button
+              type="button"
+              className="rp-button rp-button--danger"
+              disabled={saving}
+              onClick={async () => {
+                if (!(await mutate({ type: "delete", reportId: base.id })))
+                  return;
+                setDraft(draftKey, null);
+                setDeleting(false);
+                notify("Rapport supprimé.");
+                navigate(href());
+              }}
+            >
+              Supprimer le rapport
+            </button>
+          </div>
+        </ReportDialog>
+      )}
       {choosingTemplate && (
         <ReportDialog
           title="Choisir un autre modèle"

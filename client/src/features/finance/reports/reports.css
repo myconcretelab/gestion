@@ -176,6 +176,10 @@
   background: var(--subtle);
   box-shadow: none;
 }
+.rp-button.rp-button--danger,
+.rp-dialog .rp-button--danger {
+  background: #a52a32;
+}
 .rp-text-button,
 .rp-dialog .rp-text-button {
   display: inline-flex;
