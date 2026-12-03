@@ -92,16 +92,8 @@
 .naho-identity { padding-top: 95px; padding-bottom: 110px; }
 .naho-identity__intro { max-width: 780px; }
 .naho-identity__intro > p { margin-top: 20px; }
-.naho-identity__grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 35px; }
-.naho-identity__grid article { overflow: hidden; padding-bottom: 28px; border: 1px solid var(--naho-line); border-radius: 16px; background: white; }
-.naho-identity__logo { display: flex; align-items: center; justify-content: center; gap: 14px; min-height: 180px; background: #f0f7f1; font-size: 2rem; font-weight: 800; letter-spacing: -.08em; }
-.naho-identity__grid article:nth-child(2) .naho-identity__logo { background: #edf2e8; }
-.naho-identity__grid article:nth-child(3) .naho-identity__logo { background: #fcf1e8; }
-.naho-identity__logo img { width: 65px; height: 65px; }
-.naho-identity__grid article > :is(small, h3, p) { display: block; margin-left: 25px; margin-right: 25px; }
-.naho-identity__grid article > small { margin-top: 23px; color: #a1543c; font-size: .68rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
-.naho-identity__grid h3 { margin-top: 8px; font-size: 1.28rem; }
-.naho-identity__grid p { margin-top: 10px; color: var(--naho-muted); font-size: .9rem; }
+.naho-identity__showcase { display: flex; align-items: center; justify-content: center; gap: 22px; min-height: 260px; margin-top: 35px; border: 1px solid var(--naho-line); border-radius: 16px; background: #f0f7f1; font-size: clamp(2.8rem, 6vw, 5rem); font-weight: 800; letter-spacing: -.08em; }
+.naho-identity__showcase img { width: clamp(72px, 9vw, 112px); height: clamp(72px, 9vw, 112px); }
 .naho-cta { padding: 80px 24px 86px; background: var(--naho-green); color: white; text-align: center; }
 .naho-cta .naho-eyebrow { color: #a5debc; }
 .naho-cta p { max-width: 620px; margin: 18px auto 28px; color: #d9ede2; font-size: 1.05rem; }
@@ -216,7 +208,7 @@
   .naho-preview__stats div { padding: 8px 5px; }
   .naho-preview__card em { display: none; }
   .naho-intro { padding-top: 65px; }
-  .naho-features, .naho-identity__grid { grid-template-columns: 1fr; }
+  .naho-features { grid-template-columns: 1fr; }
   .naho-features { padding-bottom: 65px; }
   .naho-features article { min-height: auto; }
   .naho-story { padding-top: 65px; padding-bottom: 65px; }

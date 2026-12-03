@@ -2,6 +2,10 @@
 
 Application Node.js + React destinée à une installation isolée par organisation. Elle gère les hébergements, réservations, contrats PDF et, selon les modules activés, la facturation et les intégrations.
 
+## Site Naho
+
+La présentation publique de Naho est servie à la racine de `naho-app.fr` et `www.naho-app.fr`, avec une démo fictive à `/demo`. Les deux hôtes sont des adresses supplémentaires du site Node.js Alwaysdata existant. Le même contenu reste accessible sur l'ancien domaine à `/decouvrir` et `/demo`. La connexion et les intégrations de production restent sur `gestion.gites-broceliande.com` ; les liens « Se connecter » du site Naho y mènent. Le rendu de la racine dépend du nom d'hôte dans `client/src/main.tsx`.
+
 ## Prérequis
 
 - Node.js 22.12 ou supérieur ;

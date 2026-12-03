@@ -15,11 +15,9 @@ const tasks = [
   { label: "Envoyer le contrat à Sofia", detail: "Le Petit Jardin · avant le 16 juillet" },
 ];
 
-const logoOptions = [
-  { title: "Le lien", file: "/naho-mark.svg", description: "Un N qui relie les personnes, les lieux et les étapes du séjour.", tag: "Identité proposée" },
-  { title: "L’escale", file: "/naho-mark-escale.svg", description: "Une maison accueillante, facile à reconnaître au premier regard.", tag: "Autre piste" },
-  { title: "Le carnet", file: "/naho-mark-carnet.svg", description: "Le clin d’œil aux documents et aux détails bien rangés.", tag: "Autre piste" },
-];
+const isNahoPresentationHost = ["naho-app.fr", "www.naho-app.fr"].includes(window.location.hostname);
+const presentationPath = isNahoPresentationHost ? "/" : "/decouvrir";
+const loginHref = isNahoPresentationHost ? "https://gestion.gites-broceliande.com/" : "/";
 
 function Wordmark({ compact = false }: { compact?: boolean }) {
   return <span className={`naho-wordmark${compact ? " naho-wordmark--compact" : ""}`}><img src="/naho-mark.svg" alt="" /><span>Naho</span></span>;
@@ -27,18 +25,18 @@ function Wordmark({ compact = false }: { compact?: boolean }) {
 
 function SiteHeader({ demo }: { demo: boolean }) {
   return <header className="naho-site__header">
-    <Link className="naho-site__brand" to="/decouvrir" aria-label="Naho, accueil"><Wordmark /></Link>
+    <Link className="naho-site__brand" to={presentationPath} aria-label="Naho, accueil"><Wordmark /></Link>
     <nav aria-label="Navigation Naho">
-      <Link to="/decouvrir#pourquoi">Le logiciel</Link>
-      <Link to="/decouvrir#identite">Les logos</Link>
-      <Link to={demo ? "/decouvrir" : "/demo"} className="naho-site__nav-demo">{demo ? "Présentation" : "Essayer la démo"}</Link>
-      <Link to="/" className="naho-site__nav-login">Se connecter</Link>
+      <Link to={`${presentationPath}#pourquoi`}>Le logiciel</Link>
+      <Link to={`${presentationPath}#identite`}>L’esprit Naho</Link>
+      <Link to={demo ? presentationPath : "/demo"} className="naho-site__nav-demo">{demo ? "Présentation" : "Essayer la démo"}</Link>
+      <a href={loginHref} className="naho-site__nav-login">Se connecter</a>
     </nav>
   </header>;
 }
 
 function SiteFooter() {
-  return <footer className="naho-site__footer"><Wordmark compact /><span>La gestion locative, à hauteur de personne.</span><Link to="/">Accéder à mon espace</Link></footer>;
+  return <footer className="naho-site__footer"><Wordmark compact /><span>La gestion locative, à hauteur de personne.</span><a href={loginHref}>Accéder à mon espace</a></footer>;
 }
 
 function MiniDashboard() {
@@ -62,7 +60,7 @@ function Landing() {
     <section className="naho-intro" id="pourquoi"><div><span className="naho-eyebrow">Le quotidien, concrètement</span><h2>Moins de petites choses à retenir. Plus de temps pour bien recevoir.</h2></div><p>Une arrivée approche. Un contrat attend une signature. Le ménage est à vérifier. Naho vous montre la suite, avec les informations utiles sous les yeux.</p></section>
     <section className="naho-features" aria-label="Ce que Naho vous aide à faire"><article><span className="naho-feature-icon">▦</span><h3>Voir les séjours</h3><p>Retrouvez les dates, les voyageurs et les hébergements dans un planning lisible.</p></article><article><span className="naho-feature-icon">▤</span><h3>Préparer les documents</h3><p>Créez vos contrats, devis et factures à partir des informations du séjour.</p></article><article><span className="naho-feature-icon">✓</span><h3>Suivre ce qui reste à faire</h3><p>Gardez les arrivées, les départs et les interventions dans votre ligne de mire.</p></article></section>
     <section className="naho-story"><div className="naho-story__text"><span className="naho-eyebrow">Un fil simple</span><h2>De la demande au séjour, sans perdre le fil.</h2><p>Chaque étape trouve sa place. L’équipe voit ce qu’elle doit faire, et vous gardez une vue d’ensemble.</p><Link className="naho-button naho-button--outline" to="/demo">Parcourir un exemple</Link></div><div className="naho-story__steps"><div><span>01</span><strong>Une réservation arrive</strong><p>Vous retrouvez le voyageur, les dates et le logement.</p></div><div><span>02</span><strong>Le contrat se prépare</strong><p>Les informations utiles sont réunies pour avancer.</p></div><div><span>03</span><strong>Le séjour se suit</strong><p>Les tâches du jour restent visibles jusqu’au départ.</p></div></div></section>
-    <section className="naho-identity" id="identite"><div className="naho-identity__intro"><span className="naho-eyebrow">L’identité de Naho</span><h2>Trois idées pour un même esprit.</h2><p>Un nom court, chaleureux et facile à retenir. Voici trois directions de logo. « Le lien » habille cette première version du logiciel ; les deux autres restent proposées à votre choix.</p></div><div className="naho-identity__grid">{logoOptions.map((option) => <article key={option.title}><div className="naho-identity__logo"><img src={option.file} alt={`Logo ${option.title}`} /><span>Naho</span></div><small>{option.tag}</small><h3>{option.title}</h3><p>{option.description}</p></article>)}</div></section>
+    <section className="naho-identity" id="identite"><div className="naho-identity__intro"><span className="naho-eyebrow">L’identité de Naho</span><h2>Un nom simple. Un signe qui relie.</h2><p>Le N de Naho évoque le lien entre les personnes, les lieux et les étapes d’un séjour. Une identité facile à reconnaître, dans le logiciel comme au quotidien.</p></div><div className="naho-identity__showcase"><img src="/naho-mark.svg" alt="Logo Naho" /><span>Naho</span></div></section>
     <section className="naho-cta"><span className="naho-eyebrow">À vous de voir</span><h2>Faites un tour dans Naho.</h2><p>Quelques réservations fictives, des tâches et un exemple de contrat vous attendent. Cliquez, explorez, prenez vos repères.</p><Link className="naho-button naho-button--light" to="/demo">Ouvrir la démo</Link></section>
   </>;
 }
@@ -86,7 +84,7 @@ function Demo() {
         {view === "contrats" && <><div className="naho-demo-app__heading"><div><small>LES DOCUMENTS</small><h2>Contrats</h2><p>Un exemple pour voir les informations regroupées.</p></div><span>Aperçu fictif</span></div><div className="naho-demo-contract"><div className="naho-demo-contract__select"><h3>Choisissez un séjour</h3>{stays.map((stay, index) => <button type="button" key={stay.guest} className={selectedGuest === index ? "is-active" : ""} onClick={() => setSelectedGuest(index)}><strong>{stay.guest}</strong><small>{stay.place} · {stay.dates}</small></button>)}</div><div className="naho-demo-contract__paper"><div className="naho-demo-contract__paper-head"><strong>Les Maisons du Parc</strong><span>EXEMPLE DE CONTRAT</span></div><h3>Contrat de location saisonnière</h3><p><strong>Voyageur</strong><span>{stays[selectedGuest].guest}</span></p><p><strong>Hébergement</strong><span>{stays[selectedGuest].place}</span></p><p><strong>Séjour</strong><span>{stays[selectedGuest].dates}</span></p><p><strong>Montant du séjour</strong><span>{stays[selectedGuest].amount}</span></p><div className="naho-demo-contract__paper-foot">Aperçu illustratif · aucun document réel n’est créé</div></div></div></>}
       </div>
     </section>
-    <div className="naho-demo-outro"><p>Vous avez fait le tour ? Retrouvez le reste de Naho dans la présentation.</p><Link className="naho-button naho-button--outline" to="/decouvrir">Retour à la présentation</Link></div>
+    <div className="naho-demo-outro"><p>Vous avez fait le tour ? Retrouvez le reste de Naho dans la présentation.</p><Link className="naho-button naho-button--outline" to={presentationPath}>Retour à la présentation</Link></div>
   </>;
 }
 

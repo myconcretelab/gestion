@@ -11,6 +11,7 @@ import "./pages/nahoSite.css";
 import { APPEARANCE_KEY, applyAppearance, readAppearance } from "./utils/appearance";
 
 applyAppearance(readAppearance());
+const isNahoPresentationHost = ["naho-app.fr", "www.naho-app.fr"].includes(window.location.hostname);
 window.addEventListener("storage", event => {
   if (event.key === APPEARANCE_KEY || event.key === null) applyAppearance(readAppearance());
 });
@@ -19,6 +20,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <BrowserRouter>
       <Routes>
+        {isNahoPresentationHost ? <Route path="/" element={<NahoSite />} /> : null}
         <Route path="/decouvrir" element={<NahoSite />} />
         <Route path="/demo" element={<NahoSite demo />} />
         <Route path="/*" element={<App />} />
