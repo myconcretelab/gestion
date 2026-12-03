@@ -193,28 +193,27 @@ export default function ReportGroupedList({
                                 <> · {period.label}</>
                               )}
                             </span>
-                            {report.kind === "tourist" &&
-                              report.propertyIds.length > 0 && (
-                                <ul
-                                  className="rp-report-properties"
-                                  aria-label="Gîtes concernés"
-                                >
-                                  {report.propertyIds.map((propertyId) => (
-                                    <li
-                                      className="rp-report-property-badge"
-                                      key={propertyId}
-                                    >
-                                      <ReportIcon name="home" />
-                                      <span>
-                                        {state.properties.find(
-                                          (property) =>
-                                            property.id === propertyId,
-                                        )?.name ?? "Gîte à vérifier"}
-                                      </span>
-                                    </li>
-                                  ))}
-                                </ul>
-                              )}
+                            {report.propertyIds.length > 0 && (
+                              <ul
+                                className="rp-report-properties"
+                                aria-label="Gîtes concernés"
+                              >
+                                {report.propertyIds.map((propertyId) => (
+                                  <li
+                                    className="rp-report-property-badge"
+                                    key={propertyId}
+                                  >
+                                    <ReportIcon name="home" />
+                                    <span>
+                                      {state.properties.find(
+                                        (property) =>
+                                          property.id === propertyId,
+                                      )?.name ?? "Gîte à vérifier"}
+                                    </span>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
                           </div>
                         </div>
                         <div className="rp-report-row__amount">
