@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { touristTaxSettingsSchema } from "@contrats/shared";
 import { systemPrisma } from "../db/prisma.js";
 import { EMPTY_ORGANIZATION, organizationProfileSchema } from "./installationConfig.js";
 import { fromJsonString } from "../utils/jsonFields.js";
@@ -11,10 +12,12 @@ const lodgingSchema = z.object({
   address: z.string().trim().max(240),
   capacity: z.number().int().min(1).max(100),
   contractPrefix: z.string().trim().max(12),
+  touristTaxStatus: z.enum(["pending", "applicable", "not_applicable"]).default("pending"),
+  touristTaxSettings: touristTaxSettingsSchema.nullable().default(null),
 });
 
 export const clientOnboardingDraftSchema = z.object({
-  step: z.number().int().min(0).max(4),
+  step: z.number().int().min(0).max(5),
   organization: organizationProfileSchema,
   gites: z.array(lodgingSchema).min(1).max(10),
 });
@@ -27,6 +30,12 @@ const completeSchema = clientOnboardingDraftSchema.superRefine((value, context) 
     if (!gite.name) context.addIssue({ code: "custom", path: ["gites", index, "name"], message: "Le nom du gîte est requis." });
     if (!gite.address) context.addIssue({ code: "custom", path: ["gites", index, "address"], message: "L’adresse du gîte est requise." });
     if (!/^[A-Za-z0-9_-]{2,12}$/.test(gite.contractPrefix)) context.addIssue({ code: "custom", path: ["gites", index, "contractPrefix"], message: "Utilisez 2 à 12 lettres ou chiffres." });
+    if (gite.touristTaxStatus === "pending") context.addIssue({ code: "custom", path: ["gites", index, "touristTaxStatus"], message: "Précisez si la taxe de séjour s’applique." });
+    if (gite.touristTaxStatus === "applicable") {
+      if (!gite.touristTaxSettings) context.addIssue({ code: "custom", path: ["gites", index, "touristTaxSettings"], message: "Configurez le barème de taxe de séjour." });
+      else if (!gite.touristTaxSettings.authority.trim() || (gite.touristTaxSettings.classified && gite.touristTaxSettings.fixed_rate <= 0))
+        context.addIssue({ code: "custom", path: ["gites", index, "touristTaxSettings"], message: "Indiquez la collectivité et un tarif positif pour un hébergement classé." });
+    }
   });
 });
 
@@ -115,7 +124,9 @@ export const completeClientOnboarding = async (organizationId: string, input: un
         nb_adultes_habituel: lodging.capacity, proprietaires_noms: organization.legalName,
         proprietaires_adresse: ownerAddress, site_web: organization.website || null, email: organization.email,
         telephones: JSON.stringify(organization.phone ? [organization.phone] : []),
-        taxe_sejour_par_personne_par_nuit: 0, iban: organization.iban, bic: organization.bic || null,
+        taxe_sejour_par_personne_par_nuit: lodging.touristTaxStatus === "applicable" ? lodging.touristTaxSettings?.fixed_rate ?? 0 : 0,
+        taxe_sejour_config: lodging.touristTaxStatus === "applicable" ? JSON.stringify(lodging.touristTaxSettings) : null,
+        iban: organization.iban, bic: organization.bic || null,
         titulaire: organization.bankAccountHolder || organization.legalName, ical_export_token: generateIcalExportToken(),
       } }));
     }
