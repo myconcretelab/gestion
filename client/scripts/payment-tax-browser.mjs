@@ -245,6 +245,36 @@ try {
     .waitFor({ state: "hidden" });
   assert.equal(patches[1].tourist_tax, null);
   assert.equal(state.entries.length, 1);
+  const fullyAllocated = initial();
+  fullyAllocated.total = 196;
+  fullyAllocated.received = 196;
+  fullyAllocated.remaining = 0;
+  fullyAllocated.tourist_tax.allocatedCents = 600;
+  fullyAllocated.tourist_tax.remainingCents = 0;
+  fullyAllocated.entries = [
+    {
+      ...recorded.entries[0],
+      tourist_tax: { version: 1, amountCents: 600, sourceRevision },
+    },
+    {
+      id: "untaxed-balance",
+      amount: 90,
+      method: "Chèque",
+      purpose: "balance",
+      paid_on: "2026-10-12T12:00:00.000Z",
+      origin: "manual",
+      voided_at: null,
+      note: null,
+    },
+  ];
+  state = fullyAllocated;
+  await page.goto(origin + "/__payment_tax_test.html");
+  await page.getByText("Dont taxe de séjour :").waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: "Renseigner la part de taxe" }).count(),
+    0,
+    "Un versement sans taxe restante ne propose pas une part invalide à 0 €",
+  );
   await load();
   const beforeShortcut = posts.length;
   await page
