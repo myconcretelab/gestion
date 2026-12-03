@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Naho, proposition Escale">
+  <rect width="64" height="64" rx="18" fill="#E7F2EC"/>
+  <path d="M13 31 32 16l19 15" fill="none" stroke="#164B46" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M19 29v19h26V29M27 48V35h10v13" fill="none" stroke="#164B46" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="45" cy="18" r="5" fill="#E88767"/>
+</svg>

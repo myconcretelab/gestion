@@ -263,7 +263,8 @@ const AuthScreen = ({ session, loginId, password, error, submitting, onLoginIdCh
 
   return <main className="auth-shell">
     <section className="card auth-card">
-      <div className="auth-card__eyebrow">Protection serveur</div>
+      <a className="auth-card__product" href="/decouvrir"><img src="/naho-mark.svg" alt="" /> <span>Naho</span></a>
+      <div className="auth-card__eyebrow">Votre espace de gestion</div>
       <h1 className="auth-card__title">{mode === "request" ? "Mot de passe oublié" : mode === "reset" ? "Nouveau mot de passe" : "Connexion requise"}</h1>
       {mode === "login" ? <>
         <p className="auth-card__text">Saisissez votre identifiant personnel ou votre adresse e-mail, puis votre mot de passe.</p>
@@ -276,6 +277,7 @@ const AuthScreen = ({ session, loginId, password, error, submitting, onLoginIdCh
           <button type="button" onClick={onSubmit} disabled={submitting || !loginId.trim() || !password.trim()}>{submitting ? "Connexion..." : "Se connecter"}</button>
           {recoveryAvailable ? <button type="button" className="secondary" onClick={() => { setRecoveryError(null); setRecoveryNotice(null); setRecoveryIdentifier(loginId); setMode("request"); }}>Mot de passe oublié ?</button> : null}
         </div>
+        <p className="auth-card__discover">Vous découvrez Naho ? <a href="/decouvrir">Voir la présentation</a> · <a href="/demo">Essayer la démo</a></p>
       </> : mode === "request" ? <>
         <p className="auth-card__text">Indiquez votre identifiant ou votre adresse e-mail. Si le compte est actif et possède un e-mail, vous recevrez un lien valable 30 minutes.</p>
         <label className="field">Identifiant ou e-mail<input value={recoveryIdentifier} onChange={(event) => setRecoveryIdentifier(event.target.value)} disabled={recoveryBusy} autoComplete="username" autoFocus /></label>
@@ -628,7 +630,7 @@ const App = () => {
   useEffect(() => {
     if (!installationConfig || typeof document === "undefined") return;
     const organization = installationConfig.organization;
-    document.title = organization.publicDisplayName || organization.tradeName || "Gestion locative";
+    document.title = `${organization.publicDisplayName || organization.tradeName || "Votre espace"} · Naho`;
     const existing = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
     if (organization.faviconUrl) {
       const link = existing ?? document.createElement("link");
@@ -636,7 +638,7 @@ const App = () => {
       link.href = organization.faviconUrl;
       if (!existing) document.head.appendChild(link);
     } else {
-      existing?.remove();
+      if (existing) existing.href = "/naho-mark.svg";
     }
   }, [installationConfig]);
 
@@ -937,7 +939,9 @@ const App = () => {
   return (
     <div className={`app${canWrite ? "" : " app--read-only"}${canViewAmounts ? "" : " app--amounts-hidden"}`}>
       <HeaderNavigation
-        brand={<div className="brand">
+        brand={<div className="brand naho-app-brand">
+          <a className="naho-app-brand__product" href="/decouvrir" aria-label="Naho, présentation du logiciel"><img src="/naho-mark.svg" alt="" /><span>Naho</span></a>
+          <span className="naho-app-brand__separator" aria-hidden="true" />
           {installationConfig.organization.logoUrl ? <img className="brand-logo" src={installationConfig.organization.logoUrl} alt={installationConfig.organization.publicDisplayName || installationConfig.organization.tradeName} /> : <strong>{installationConfig.organization.publicDisplayName || installationConfig.organization.tradeName}</strong>}
           {moduleEnabled("pump_airbnb") && pumpHealthNotice ? <span
             className={`pump-indicator pump-indicator--${pumpHealthNotice.tone}`}

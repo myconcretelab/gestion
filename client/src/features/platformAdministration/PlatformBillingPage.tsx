@@ -432,7 +432,7 @@ export default function PlatformBillingPage({ currentUser, onLogout }: { current
 
   return <div className="admin-shell">
     <aside className="admin-sidebar">
-      <div className="admin-brand"><span>GA</span><div><strong>Gestion App</strong><small>Administration</small></div></div>
+      <div className="admin-brand"><span>N</span><div><strong>Naho</strong><small>Administration</small></div></div>
       <nav className="admin-nav" aria-label="Administration de plateforme">{nav.map((item) => <button type="button" className={section === item.id ? "is-active" : ""} key={item.id} onClick={() => setSection(item.id)}><Icon name={item.icon} /><span>{item.label}</span></button>)}</nav>
       <div className="admin-sidebar__footer"><div className="admin-avatar">{(currentUser?.displayName ?? "A").slice(0, 1).toUpperCase()}</div><div><strong>{currentUser?.displayName ?? "Administrateur"}</strong><small>{error ? "Compte connecté" : dashboard ? "Super-administrateur" : "Vérification…"}</small></div>{onLogout ? <button type="button" title="Déconnexion" aria-label="Déconnexion" onClick={onLogout}><Icon name="logout" /></button> : <Link to="/aujourdhui" title="Retour à l’application" aria-label="Retour à l’application"><Icon name="logout" /></Link>}</div>
     </aside>
