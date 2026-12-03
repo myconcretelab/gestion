@@ -39,6 +39,7 @@ const groups = {
   documents: [
     { title: "Séjours", links: [{ to: "/contrats", icon: "contracts" }, { to: "/devis", icon: "quotes" }] },
     { title: "Facturation", links: [{ to: "/factures", icon: "invoices" }] },
+    { title: "Déclarations", links: [{ to: "/rapports", icon: "reports" }] },
   ],
   gestion: [
     { title: "Biens et tarifs", links: [{ to: "/gites", icon: "gites" }, { to: "/tarifs", icon: "rates" }] },
@@ -46,7 +47,7 @@ const groups = {
     { title: "Opérations", links: [{ to: "/taches", icon: "tasks" }, { to: "/interventions", icon: "interventions" }] },
   ],
   proprietaire: [
-    { title: "Analyses", links: [{ to: "/statistiques", icon: "statistics" }, { to: "/rapports", icon: "reports" }] },
+    { title: "Analyses", links: [{ to: "/statistiques", icon: "statistics" }] },
     { title: "Compte", links: [{ to: "/abonnement", icon: "subscription" }, { to: "/parametres", icon: "settings" }] },
   ],
 } as const;
