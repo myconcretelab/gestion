@@ -4,7 +4,7 @@ Application Node.js + React destinée à une installation isolée par organisati
 
 ## Site Naho
 
-La présentation publique de Naho est servie à la racine de `naho-app.fr` et `www.naho-app.fr`, avec une démo fictive à `/demo`. Les deux hôtes sont des adresses supplémentaires du site Node.js Alwaysdata existant. Le même contenu reste accessible sur l'ancien domaine à `/decouvrir` et `/demo`. La connexion et les intégrations de production restent sur `gestion.gites-broceliande.com` ; les liens « Se connecter » du site Naho y mènent. Le rendu de la racine dépend du nom d'hôte dans `client/src/main.tsx`.
+La présentation publique de Naho est servie à la racine de `naho-app.fr` et `www.naho-app.fr`, avec une démo fictive à `/demo`. L'application est accessible sur `app.naho-app.fr` et utilise la même installation, la même base et les mêmes documents que l'adresse historique `gestion.gites-broceliande.com`. Ces hôtes sont des adresses du même site Node.js Alwaysdata. Le rendu de la racine dépend du nom d'hôte dans `client/src/main.tsx`. Certains retours d'intégrations restent sur l'adresse historique tant que leur configuration externe n'a pas été migrée.
 
 ## Prérequis
 

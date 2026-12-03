@@ -17,7 +17,7 @@ const tasks = [
 
 const isNahoPresentationHost = ["naho-app.fr", "www.naho-app.fr"].includes(window.location.hostname);
 const presentationPath = isNahoPresentationHost ? "/" : "/decouvrir";
-const loginHref = isNahoPresentationHost ? "https://gestion.gites-broceliande.com/" : "/";
+const loginHref = "https://app.naho-app.fr/";
 
 function Wordmark({ compact = false }: { compact?: boolean }) {
   return <span className={`naho-wordmark${compact ? " naho-wordmark--compact" : ""}`}><img src="/naho-mark.svg" alt="" /><span>Naho</span></span>;

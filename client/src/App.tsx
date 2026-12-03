@@ -43,6 +43,8 @@ const ProductSettingsPage = lazy(() => import("./pages/ProductSettingsPage"));
 const BillingPage = lazy(() => import("./features/billing"));
 const PlatformBillingPage = lazy(() => import("./features/platformAdministration"));
 const openNewClientWorkspace = () => window.location.assign("/aujourdhui");
+const nahoPresentationHref = window.location.hostname === "app.naho-app.fr" ? "https://naho-app.fr/" : "/decouvrir";
+const nahoDemoHref = window.location.hostname === "app.naho-app.fr" ? "https://naho-app.fr/demo" : "/demo";
 
 type RecentImportedReservationsCountPayload = {
   count: number;
@@ -263,7 +265,7 @@ const AuthScreen = ({ session, loginId, password, error, submitting, onLoginIdCh
 
   return <main className="auth-shell">
     <section className="card auth-card">
-      <a className="auth-card__product" href="/decouvrir"><img src="/naho-mark.svg" alt="" /> <span>Naho</span></a>
+      <a className="auth-card__product" href={nahoPresentationHref}><img src="/naho-mark.svg" alt="" /> <span>Naho</span></a>
       <div className="auth-card__eyebrow">Votre espace de gestion</div>
       <h1 className="auth-card__title">{mode === "request" ? "Mot de passe oublié" : mode === "reset" ? "Nouveau mot de passe" : "Connexion requise"}</h1>
       {mode === "login" ? <>
@@ -277,7 +279,7 @@ const AuthScreen = ({ session, loginId, password, error, submitting, onLoginIdCh
           <button type="button" onClick={onSubmit} disabled={submitting || !loginId.trim() || !password.trim()}>{submitting ? "Connexion..." : "Se connecter"}</button>
           {recoveryAvailable ? <button type="button" className="secondary" onClick={() => { setRecoveryError(null); setRecoveryNotice(null); setRecoveryIdentifier(loginId); setMode("request"); }}>Mot de passe oublié ?</button> : null}
         </div>
-        <p className="auth-card__discover">Vous découvrez Naho ? <a href="/decouvrir">Voir la présentation</a> · <a href="/demo">Essayer la démo</a></p>
+        <p className="auth-card__discover">Vous découvrez Naho ? <a href={nahoPresentationHref}>Voir la présentation</a> · <a href={nahoDemoHref}>Essayer la démo</a></p>
       </> : mode === "request" ? <>
         <p className="auth-card__text">Indiquez votre identifiant ou votre adresse e-mail. Si le compte est actif et possède un e-mail, vous recevrez un lien valable 30 minutes.</p>
         <label className="field">Identifiant ou e-mail<input value={recoveryIdentifier} onChange={(event) => setRecoveryIdentifier(event.target.value)} disabled={recoveryBusy} autoComplete="username" autoFocus /></label>
@@ -940,7 +942,7 @@ const App = () => {
     <div className={`app${canWrite ? "" : " app--read-only"}${canViewAmounts ? "" : " app--amounts-hidden"}`}>
       <HeaderNavigation
         brand={<div className="brand naho-app-brand">
-          <a className="naho-app-brand__product" href="/decouvrir" aria-label="Naho, présentation du logiciel"><img src="/naho-mark.svg" alt="" /><span>Naho</span></a>
+          <a className="naho-app-brand__product" href={nahoPresentationHref} aria-label="Naho, présentation du logiciel"><img src="/naho-mark.svg" alt="" /><span>Naho</span></a>
           <span className="naho-app-brand__separator" aria-hidden="true" />
           {installationConfig.organization.logoUrl ? <img className="brand-logo" src={installationConfig.organization.logoUrl} alt={installationConfig.organization.publicDisplayName || installationConfig.organization.tradeName} /> : <strong>{installationConfig.organization.publicDisplayName || installationConfig.organization.tradeName}</strong>}
           {moduleEnabled("pump_airbnb") && pumpHealthNotice ? <span
