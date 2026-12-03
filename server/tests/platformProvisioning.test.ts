@@ -102,12 +102,20 @@ test("reprend le parcours client et crée les gîtes une seule fois", async () =
       email: "contact@example.invalid",
     },
     gites: [
-      { name: "Les Chênes", address: "1 rue des Arbres, Rennes", capacity: 4, contractPrefix: "CHN" },
-      { name: "La Clairière", address: "2 rue des Arbres, Rennes", capacity: 2, contractPrefix: "CLR" },
+      { name: "Les Chênes", address: "1 rue des Arbres, Rennes", capacity: 4, contractPrefix: "CHN", touristTaxStatus: "applicable" as const,
+        touristTaxSettings: { version: 1 as const, classified: true, stars: 3, included: false, fixed_rate: 1.5, percentage: 0, cap: 0,
+          additional_percentage: 0, accommodation_vat_rate: 0, authority: "Collectivité test", effective_from: "2026-01-01", portal_reference: "PORTAIL-CHN" } },
+      { name: "La Clairière", address: "2 rue des Arbres, Rennes", capacity: 2, contractPrefix: "CLR", touristTaxStatus: "not_applicable" as const, touristTaxSettings: null },
     ],
   };
   await onboarding.saveClientOnboardingDraft(organizationId, draft);
   assert.equal((await onboarding.getClientOnboardingState(organizationId)).draft.gites.length, 2);
+  await assert.rejects(() => onboarding.completeClientOnboarding(organizationId, {
+    ...draft, gites: [{ ...draft.gites[0], touristTaxStatus: "pending" }],
+  }, firstOwnerProfileId));
+  await assert.rejects(() => onboarding.completeClientOnboarding(organizationId, {
+    ...draft, gites: [{ ...draft.gites[0], touristTaxSettings: null }],
+  }, firstOwnerProfileId));
   await assert.rejects(() => onboarding.completeClientOnboarding(organizationId, {
     ...draft, gites: [{ ...draft.gites[0], address: "" }],
   }, firstOwnerProfileId));
@@ -126,6 +134,10 @@ test("reprend le parcours client et crée les gîtes une seule fois", async () =
   assert.equal(await onboarding.isClientOnboardingPending(organizationId), false);
   assert.equal((await onboarding.getClientOnboardingState(organizationId)).complete, true);
   assert.equal(await db.systemPrisma.gite.count({ where: { organization_id: organizationId } }), 2);
+  const savedGites = await db.systemPrisma.gite.findMany({ where: { organization_id: organizationId }, orderBy: { ordre: "asc" } });
+  assert.equal(savedGites[0].taxe_sejour_par_personne_par_nuit.toString(), "1.5");
+  assert.equal(JSON.parse(savedGites[0].taxe_sejour_config ?? "null").portal_reference, "PORTAIL-CHN");
+  assert.equal(savedGites[1].taxe_sejour_config, null);
   assert.equal((await db.systemPrisma.organization.findUniqueOrThrow({ where: { id: organizationId } })).name, "Maison des Chênes");
   assert.deepEqual((await onboarding.completeClientOnboarding(organizationId, draft, firstOwnerProfileId)).giteIds, []);
   assert.equal(await db.systemPrisma.gite.count({ where: { organization_id: organizationId } }), 2);

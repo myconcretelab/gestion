@@ -83,6 +83,13 @@
 .client-onboarding__lodging-heading > div { flex: 1; min-width: 0; }
 .client-onboarding__lodging-heading small { display: block; color: var(--muted); font-size: .69rem; text-transform: uppercase; letter-spacing: .08em; }
 .client-onboarding__lodging-heading h2 { overflow: hidden; margin: 3px 0 0; font-size: .98rem; text-overflow: ellipsis; white-space: nowrap; }
+.client-onboarding__tax-choice { display: grid; gap: 12px; margin: 0; padding: 0; border: 0; }
+.client-onboarding__tax-choice legend { margin-bottom: 12px; color: var(--ink); font-size: .84rem; font-weight: 750; }
+.client-onboarding__tax-choice legend span { color: var(--primary-ink); }
+.client-onboarding__tax-choice label { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); cursor: pointer; font-size: .82rem; }
+.client-onboarding__tax-choice label:has(input:checked) { border-color: var(--primary); background: var(--primary-soft); }
+.client-onboarding__tax-choice input { accent-color: var(--primary); }
+.client-onboarding__lodging .tourist-tax-settings { margin-bottom: 0; }
 .client-onboarding__add { display: flex; align-items: center; gap: 10px; margin-top: 16px; padding: 10px 0; border: 0; background: transparent; color: var(--primary-ink); font-size: .86rem; font-weight: 800; cursor: pointer; }
 .client-onboarding__add span { width: 29px; height: 29px; display: grid; place-items: center; border: 1px solid var(--primary); border-radius: 50%; font-size: 1.2rem; }
 .client-onboarding__quota { margin: 8px 0 0; color: var(--muted); font-size: .73rem; }
@@ -104,6 +111,7 @@
 .client-onboarding__finish-icon { width: 75px; height: 75px; display: grid; place-items: center; margin: 0 auto 23px; border-radius: 24px; background: var(--primary-soft); color: var(--primary-ink); font-size: 2.6rem; font-weight: 800; }
 .client-onboarding__finish p { margin-inline: auto; }
 .client-onboarding__finish button { margin: 12px auto 0; }
+.client-onboarding__tax-link { display: block; width: fit-content; margin: 14px auto 0; color: var(--primary-ink); font-size: .82rem; font-weight: 750; }
 .client-onboarding__mobile-progress { display: none; }
 .client-onboarding--loading { display: grid; place-items: center; }
 .client-onboarding__loading-card { width: min(440px, 100%); padding: 30px; border: 1px solid var(--border); border-radius: 24px; background: var(--card); box-shadow: var(--shadow); text-align: center; }
