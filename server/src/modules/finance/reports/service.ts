@@ -266,6 +266,11 @@ export async function mutateReportWorkspace(input: unknown, userId?: string) {
               "Les logements d’un rapport social doivent dépendre du même exploitant.",
               400,
             );
+          if (config.archivedReports?.some((row) => row.id === definition.id))
+            throw fail(
+              "Ce rapport a été retiré et ne peut pas être recréé avec le même identifiant.",
+              400,
+            );
           if (config.reports.some((row) => row.id === definition.id))
             config.reports = config.reports.map((row) =>
               row.id === definition.id ? definition : row,
@@ -285,18 +290,17 @@ export async function mutateReportWorkspace(input: unknown, userId?: string) {
           if (!report) throw fail("Rapport introuvable.", 404);
           const belongsToReport = (key: string) =>
             key.startsWith(`${report.id}:`);
-          if (
-            Object.entries(config.progress).some(
-              ([key, progress]) =>
-                belongsToReport(key) &&
-                (progress.snapshot || progress.resolutions?.length),
-            )
-          )
-            throw fail(
-              "Ce rapport contient une copie confirmée et ne peut pas être supprimé.",
-              400,
-            );
+          const hasConfirmedCopy = Object.entries(config.progress).some(
+            ([key, progress]) =>
+              belongsToReport(key) &&
+              (progress.snapshot || progress.resolutions?.length),
+          );
           config.reports = config.reports.filter((row) => row.id !== report.id);
+          if (hasConfirmedCopy)
+            config.archivedReports = [
+              ...(config.archivedReports ?? []),
+              report,
+            ];
           if (report.kind === "tourist" && report.nightReference) {
             const replacement = config.reports.find(
               (row) => row.kind === "tourist",
@@ -304,7 +308,12 @@ export async function mutateReportWorkspace(input: unknown, userId?: string) {
             if (replacement) replacement.nightReference = true;
           }
           for (const key of Object.keys(config.progress))
-            if (belongsToReport(key)) delete config.progress[key];
+            if (belongsToReport(key)) {
+              const { snapshot, resolutions } = config.progress[key];
+              if (snapshot || resolutions?.length)
+                config.progress[key] = { snapshot, resolutions };
+              else delete config.progress[key];
+            }
           for (const key of Object.keys(config.overrides))
             if (belongsToReport(key)) delete config.overrides[key];
           for (const records of [

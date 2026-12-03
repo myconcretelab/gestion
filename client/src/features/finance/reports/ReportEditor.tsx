@@ -1022,7 +1022,7 @@ export default function ReportEditor({
           <span className="rp-muted">
             {base ? "Brouillon non appliqué." : "Brouillon de création."}
           </span>
-          {base && !hasConfirmedCopy && (
+          {base && (
             <button
               type="button"
               className="rp-button rp-button--danger"
@@ -1031,12 +1031,6 @@ export default function ReportEditor({
             >
               Supprimer le rapport
             </button>
-          )}
-          {base && hasConfirmedCopy && (
-            <span className="rp-muted">
-              Suppression indisponible : ce rapport contient une copie
-              confirmée.
-            </span>
           )}
           <Link
             className="rp-button rp-button--secondary"
@@ -1056,9 +1050,15 @@ export default function ReportEditor({
           onClose={() => setDeleting(false)}
         >
           <p>
-            « {base.name} » sera retiré des rapports. Ses corrections et sa
-            préparation seront supprimées pour toutes les périodes.
+            « {base.name} » sera retiré des rapports à traiter. Ses corrections
+            et sa préparation seront supprimées pour toutes les périodes.
           </p>
+          {hasConfirmedCopy && (
+            <p>
+              Les copies confirmées resteront consultables dans « Rapports
+              retirés », avec leurs exports et les reversements associés.
+            </p>
+          )}
           {workspaceError && (
             <p className="rp-form-error" role="alert">
               {workspaceError}

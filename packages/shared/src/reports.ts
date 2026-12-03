@@ -161,6 +161,7 @@ export type ReportState = ReportSources &
   import("./touristTaxRemittance.js").TaxRemittanceState & {
     version: 3;
     reports: ReportDefinition[];
+    archivedReports?: ReportDefinition[];
     drafts: Record<string, ReportDefinition>;
     overrides: Record<string, Record<string, OperationOverride>>;
     progress: Record<string, ReportProgress>;

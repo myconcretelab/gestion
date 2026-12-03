@@ -177,6 +177,36 @@ export default function ReportsOverview({
           </section>
         </>
       )}
+      {Boolean(state.archivedReports?.length) && (
+        <details className="rp-panel rp-legacy-history">
+          <summary>Rapports retirés ({state.archivedReports!.length})</summary>
+          <p className="rp-muted">
+            Leurs copies confirmées et leurs exports restent consultables.
+          </p>
+          <div className="rp-history-list">
+            {state.archivedReports!.map((report) => {
+              const copies = Object.entries(state.progress).filter(
+                ([key, progress]) =>
+                  key.startsWith(`${report.id}:`) && progress.snapshot,
+              ).length;
+              return (
+                <div key={report.id}>
+                  <span>
+                    <strong>{report.name}</strong>
+                    <small>
+                      {copies} copie{copies > 1 ? "s" : ""} confirmée
+                      {copies > 1 ? "s" : ""}
+                    </small>
+                  </span>
+                  <Link className="rp-text-button" to={href(`/${report.id}`)}>
+                    Consulter les copies
+                  </Link>
+                </div>
+              );
+            })}
+          </div>
+        </details>
+      )}
       {view === "period" && state.legacyDeclarations.length > 0 && (
         <details className="rp-panel rp-legacy-history">
           <summary>

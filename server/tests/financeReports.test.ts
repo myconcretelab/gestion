@@ -20,6 +20,7 @@ import {
   reportPaymentAlertSignature,
   reportPaymentReviewRequired,
   applyReportWorkspaceChanges,
+  reportWorkspaceChanges,
   type ReportCommand,
   type ReportWorkspaceData,
 } from "@contrats/shared";
@@ -2929,21 +2930,47 @@ test("la suppression d’un rapport de nuitées nettoie ses périodes et réattr
     );
   }));
 
-test("une copie confirmée empêche de supprimer son rapport", () =>
-  fixture(async () => {
+test("la suppression retire un rapport confirmé tout en gardant sa copie et son registre", () =>
+  fixture(async ({ gite }) => {
+    await stay(gite);
     let state = await reports.getReportWorkspace();
-    const reportId = social(state).id;
+    const report = state.reports.find((row) => row.kind === "tourist")!;
+    const reportId = report.id;
     state = await mutateAfterPaymentReview(state, { type: "ready", reportId });
     state = await mutate(state, { type: "confirm", reportId });
+    const key = reportPeriodKey(report, "2026-10");
+    const copy = structuredClone(state.progress[key].snapshot);
+    const beforeDelete = state;
+    state = await mutate(state, { type: "delete", reportId });
+    assert.equal(
+      state.reports.some((row) => row.id === reportId),
+      false,
+    );
+    assert.equal(
+      state.archivedReports?.some((row) => row.id === reportId),
+      true,
+    );
+    assert.equal(
+      applyReportWorkspaceChanges(
+        beforeDelete,
+        reportWorkspaceChanges(state, beforeDelete.revision),
+      ).archivedReports?.[0]?.id,
+      reportId,
+    );
+    assert.deepEqual(state.progress[key].snapshot, copy);
+    assert.equal(state.progress[key].ready, undefined);
+    assert.equal(
+      (await nightRegister.getNightRegister(reportId, "2026-10", { key }))
+        .revision,
+      copy!.nightRegister!.revision,
+    );
     await assert.rejects(
-      mutate(state, { type: "delete", reportId }),
-      /copie confirmée/,
+      nightRegister.getNightRegister(reportId, "2026-10"),
+      /Rapport introuvable/,
     );
     const current = await reports.getReportWorkspace();
-    assert.ok(current.reports.some((row) => row.id === reportId));
-    assert.ok(
-      current.progress[reportPeriodKey(social(current), "2026-10")].snapshot,
-    );
+    assert.deepEqual(current.progress[key].snapshot, copy);
+    assert.equal(current.archivedReports?.[0]?.id, reportId);
   }));
 
 test("la mise à niveau des anciens rapports conserve la copie confirmée et choisit les adultes", () =>

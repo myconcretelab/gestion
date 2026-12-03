@@ -4,6 +4,7 @@ export const REPORT_CONFIGURATION_KEYS = [
   "taxRemittances",
   "paymentReviews",
   "reports",
+  "archivedReports",
   "overrides",
   "progress",
   "worklistStartMonth",

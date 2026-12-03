@@ -49,7 +49,10 @@ export async function getNightRegister(
     async (db) => {
       const store = await db.financeReportStore.findFirst();
       const config = fromJsonString<ReportState | null>(store?.data_json, null);
-      const raw = config?.reports.find((report) => report.id === reportId);
+      const raw = [
+        ...(config?.reports ?? []),
+        ...(archive ? (config?.archivedReports ?? []) : []),
+      ].find((report) => report.id === reportId);
       if (!raw) throw fail("Rapport introuvable.", 404);
       const report = reportDefinitionSchema.parse(raw);
       if (archive) {

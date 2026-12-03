@@ -80,7 +80,7 @@ export default function ReportDetail({
     propertyName,
     month,
     href,
-    canEdit,
+    canEdit: workspaceCanEdit,
     notify,
   } = workspace;
   const [filter, setFilter] = useState<OperationStatus>("included");
@@ -104,11 +104,31 @@ export default function ReportDetail({
     setSelectedRow(null);
     setHistoryOpen(false);
   }, [reportId, month]);
-  const report = state.reports.find((item) => item.id === reportId);
+  const activeReport = state.reports.find((item) => item.id === reportId);
+  const archivedReport = state.archivedReports?.find(
+    (item) => item.id === reportId,
+  );
+  const archived = !activeReport && Boolean(archivedReport);
+  const report = activeReport ?? archivedReport;
+  const canEdit = workspaceCanEdit && !archived;
+  const snapshots = Object.entries(state.progress)
+    .filter(
+      ([entryKey, value]) =>
+        report && entryKey.startsWith(`${report.id}:`) && value.snapshot,
+    )
+    .sort((a, b) =>
+      b[1].snapshot!.confirmedAt.localeCompare(a[1].snapshot!.confirmedAt),
+    );
+  const effectiveSnapshotKey =
+    snapshotKey && report && snapshotKey.startsWith(`${report.id}:`)
+      ? snapshotKey
+      : archived
+        ? (snapshots[0]?.[0] ?? null)
+        : null;
   const result = report ? evaluateWorkspaceReport(state, report, month) : null;
   const showPayments =
     filter === "review" &&
-    !snapshotKey &&
+    !effectiveSnapshotKey &&
     report?.kind !== "tourist" &&
     canCurrentUserAccessPage("reservations");
   const paymentReservations = useReportPaymentReservations(
@@ -121,8 +141,8 @@ export default function ReportDetail({
       : [],
     `${state.organizationId}:${state.factsRevision}:${state.revision}`,
   );
-  const selectedProgress = snapshotKey
-    ? state.progress[snapshotKey]
+  const selectedProgress = effectiveSnapshotKey
+    ? state.progress[effectiveSnapshotKey]
     : undefined;
   const resolution =
     resolutionIndex !== null
@@ -132,12 +152,12 @@ export default function ReportDetail({
     ? { ...resolution, confirmedAt: resolution.resolvedAt }
     : selectedProgress?.snapshot;
   const displayedMonth =
-    snapshot && snapshotKey && report
-      ? snapshotKey.slice(report.id.length + 1, report.id.length + 8)
+    snapshot && effectiveSnapshotKey && report
+      ? effectiveSnapshotKey.slice(report.id.length + 1, report.id.length + 8)
       : month;
   const archive =
-    snapshot && snapshotKey
-      ? { key: snapshotKey, resolution: resolutionIndex ?? undefined }
+    snapshot && effectiveSnapshotKey
+      ? { key: effectiveSnapshotKey, resolution: resolutionIndex ?? undefined }
       : undefined;
   const registerReportId =
     (snapshot?.definition ?? report)?.kind === "tourist" &&
@@ -159,14 +179,6 @@ export default function ReportDetail({
     );
   const key = reportPeriodKey(report, month);
   const progress = state.progress[key];
-  const snapshots = Object.entries(state.progress)
-    .filter(
-      ([entryKey, value]) =>
-        entryKey.startsWith(`${report.id}:`) && value.snapshot,
-    )
-    .sort((a, b) =>
-      b[1].snapshot!.confirmedAt.localeCompare(a[1].snapshot!.confirmedAt),
-    );
   const displayedReport = snapshot?.definition ?? report;
   const displayedResult = snapshot?.result ?? result;
   const currentStatus = reportStatus(progress, result);
@@ -280,6 +292,7 @@ export default function ReportDetail({
         }
         meta={
           <>
+            {archived && <span>Rapport retiré</span>}
             <span>
               {getReportPeriod(displayedMonth, displayedReport.cadence).label}
             </span>
@@ -292,7 +305,7 @@ export default function ReportDetail({
                     : nightGuestGroupsLabel(displayedReport.nightGuests)}
               </span>
             )}
-            {snapshot ? (
+            {snapshot && !archived ? (
               <button
                 className="rp-text-button"
                 type="button"
@@ -303,7 +316,7 @@ export default function ReportDetail({
               >
                 Revenir au calcul courant
               </button>
-            ) : (
+            ) : !snapshot ? (
               progress?.snapshot && (
                 <button
                   className="rp-text-button"
@@ -317,20 +330,22 @@ export default function ReportDetail({
                   Voir la copie confirmée
                 </button>
               )
-            )}
+            ) : null}
           </>
         }
         actions={
           <>
-            <button
-              type="button"
-              className="rp-icon-button"
-              aria-label="Actualiser les données"
-              disabled={saving || loading}
-              onClick={refresh}
-            >
-              <ReportIcon name="refresh" />
-            </button>
+            {!archived && (
+              <button
+                type="button"
+                className="rp-icon-button"
+                aria-label="Actualiser les données"
+                disabled={saving || loading}
+                onClick={refresh}
+              >
+                <ReportIcon name="refresh" />
+              </button>
+            )}
             <button
               type="button"
               className="rp-button rp-button--secondary"
@@ -600,7 +615,7 @@ export default function ReportDetail({
         </div>
       </section>
       <ReportPaymentAlerts
-        key={`payment-alerts:${report.id}:${displayedMonth}:${snapshotKey}:${resolutionIndex}`}
+        key={`payment-alerts:${report.id}:${displayedMonth}:${effectiveSnapshotKey}:${resolutionIndex}`}
         workspace={workspace}
         reportId={report.id}
         month={displayedMonth}
@@ -609,7 +624,7 @@ export default function ReportDetail({
       />
       {registerReportId && (
         <ReportNightRegister
-          key={`${report.id}:${displayedMonth}:${snapshotKey}:${resolutionIndex}`}
+          key={`${report.id}:${displayedMonth}:${effectiveSnapshotKey}:${resolutionIndex}`}
           reportId={report.id}
           month={displayedMonth}
           workspace={workspace}
