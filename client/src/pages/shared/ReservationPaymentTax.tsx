@@ -109,7 +109,7 @@ export default function ReservationPaymentTax({
   const visible = Boolean(
     entry.tourist_tax ||
     entry.tourist_tax_stale ||
-    (eligible && quote?.available && quote.expectedCents > 0),
+    (eligible && quote?.available && quote.remainingCents > 0),
   );
   if (!visible) return null;
   const save = async (remove = false) => {
@@ -169,15 +169,15 @@ export default function ReservationPaymentTax({
           onClick={() => {
             setExpected(entry.tourist_tax_revision ?? null);
             setError("");
+            const suggestedCents =
+              entry.tourist_tax?.amountCents ??
+              Math.min(
+                Math.round(entry.amount * 100),
+                quote?.remainingCents ?? 0,
+              );
             setDraft({
-              checked: true,
-              amount: (
-                (entry.tourist_tax?.amountCents ??
-                  Math.min(
-                    Math.round(entry.amount * 100),
-                    quote?.remainingCents ?? 0,
-                  )) / 100
-              ).toFixed(2),
+              checked: suggestedCents > 0,
+              amount: (suggestedCents / 100).toFixed(2),
               sourceRevision: quote?.sourceRevision ?? "",
             });
           }}
