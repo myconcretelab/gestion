@@ -43,6 +43,7 @@ test("GET /reservations/:id expose le moyen des arrhes et conserve le total d'un
     reservationFindUnique: prisma.reservation.findUnique,
     reservationFindMany: prisma.reservation.findMany,
     contractFindMany: prisma.contrat.findMany,
+    invoiceFindMany: prisma.facture.findMany,
     bookingPaymentFindMany: prisma.bookingPayment.findMany,
     queryRaw: prisma.$queryRaw,
   };
@@ -62,6 +63,15 @@ test("GET /reservations/:id expose le moyen des arrhes et conserve le total d'un
       assert.equal(select.date_paiement_arrhes, true);
       return [contract];
     };
+    prisma.facture.findMany = async ({ where }: any) => {
+      assert.equal(where.document_kind, "invoice");
+      assert.deepEqual(where.OR[0].reservation_id.in, ["r"]);
+      return [{
+        id: "f", numero_facture: "FACT-TEST",
+        reservation_id: process.env.DATABASE_URL?.startsWith("file:") ? null : "r",
+        reservation_items: process.env.DATABASE_URL?.startsWith("file:") ? '[{"reservation_id":"r"}]' : "[]",
+      }];
+    };
     prisma.bookingPayment.findMany = async () => [];
     prisma.$queryRaw = async (query: any) => {
       assert.match(query.strings.join(""), /"mode_paiement_arrhes"/);
@@ -80,11 +90,13 @@ test("GET /reservations/:id expose le moyen des arrhes et conserve le total d'un
       assert.equal(linked.solde_montant, 0);
       assert.equal(linked.mode_paiement_arrhes, "Chèque");
       assert.equal(linked.date_paiement_arrhes.toISOString(), "2026-10-13T12:00:00.000Z");
+      assert.deepEqual((response.body as any).linked_invoice, { id: "f", numero_facture: "FACT-TEST" });
     }
   } finally {
     prisma.reservation.findUnique = original.reservationFindUnique;
     prisma.reservation.findMany = original.reservationFindMany;
     prisma.contrat.findMany = original.contractFindMany;
+    prisma.facture.findMany = original.invoiceFindMany;
     prisma.bookingPayment.findMany = original.bookingPaymentFindMany;
     prisma.$queryRaw = original.queryRaw;
     if (previousUrl === undefined) delete process.env.DATABASE_URL;

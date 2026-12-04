@@ -5644,8 +5644,8 @@ const ReservationsPage = ({ reportsEnabled = true }: { reportsEnabled?: boolean 
                                     ...(reservation.airbnb_url ? [{ id: "airbnb", label: "Ouvrir sur Airbnb", icon: "external", href: reservation.airbnb_url, external: true } satisfies ActionMenuItem] : []),
                                     ...(telephoneHref ? [{ id: "phone", label: "Appeler", description: reservation.telephone ?? undefined, icon: "phone", href: telephoneHref } satisfies ActionMenuItem] : []),
                                     ...(reservation.gite_id ? [
-                                      { id: "contract", label: "Créer un contrat", icon: "contract", to: `/contrats/nouveau?fromReservationId=${encodeURIComponent(reservation.id)}` } satisfies ActionMenuItem,
-                                      { id: "invoice", label: "Créer une facture", icon: "invoice", to: `/factures/nouvelle?fromReservationId=${encodeURIComponent(reservation.id)}` } satisfies ActionMenuItem,
+                                      { id: "contract", label: reservation.linked_contract ? "Voir le contrat" : "Créer un contrat", icon: "contract", to: reservation.linked_contract ? `/contrats/${encodeURIComponent(reservation.linked_contract.id)}` : `/contrats/nouveau?fromReservationId=${encodeURIComponent(reservation.id)}` } satisfies ActionMenuItem,
+                                      { id: "invoice", label: reservation.linked_invoice ? "Voir la facture" : "Créer une facture", icon: "invoice", to: reservation.linked_invoice ? `/factures/${encodeURIComponent(reservation.linked_invoice.id)}` : `/factures/nouvelle?fromReservationId=${encodeURIComponent(reservation.id)}` } satisfies ActionMenuItem,
                                     ] : []),
                                     ...(reservation.gite_id && canCurrentUserAccessPage("invoices") && canCurrentUserViewAmounts() ? [{
                                       id: "invoice-split", label: "Répartir la facturation", icon: "split",
