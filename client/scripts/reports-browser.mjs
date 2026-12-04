@@ -3739,7 +3739,7 @@ try {
   );
   assert.match(
     await platformAmounts.innerText(),
-    /Commissions prélevées.*15,00.*Net après commissions.*100,00/s,
+    /Commissions prélevées \(Airbnb\).*15,00.*Net après commissions.*100,00/s,
   );
   await capture(otaPage, "reports-basis-gross-desktop.png");
   await open(otaPage, "/social/modifier");

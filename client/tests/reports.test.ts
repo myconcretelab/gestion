@@ -74,6 +74,7 @@ test("le total distingue brut, commissions, net, règlements hors plateforme et 
       detailedCount: 1,
       grossCents: 10000,
       feeCents: 1500,
+      feeChannels: ["Airbnb"],
       netCents: 8500,
       undetailedCount: 1,
       undetailedCents: 7000,
@@ -117,6 +118,46 @@ test("le total distingue brut, commissions, net, règlements hors plateforme et 
         : "Total brut avant commissions des plateformes",
     );
   }
+});
+test("les canaux avec commission sont uniques et limités aux opérations incluses", () => {
+  const platform = (
+    id: string,
+    channel: string,
+    feeCents: number,
+    paymentDate = "2026-10-29",
+  ): ReportOperation => ({
+    ...receipt,
+    id,
+    paymentDate,
+    paymentMethod: "platform",
+    bookingSource: "Direct",
+    ota: {
+      channel,
+      grossCents: 10000,
+      feeCents,
+      netCents: 10000 - feeCents,
+      source: "import",
+      category: "accommodation",
+    },
+  });
+  const result = evaluateReport(
+    report,
+    "2026-10",
+    {},
+    [
+      platform("booking", "Booking.com", 1200),
+      platform("airbnb", "Airbnb", 900),
+      platform("booking-again", "Booking.com", 600),
+      platform("no-fee", "Expedia", 0),
+      platform("next-month", "Abritel", 500, "2026-11-02"),
+      { ...platform("outside", "Vrbo", 500), propertyId: "outside" },
+    ],
+    sources,
+  );
+  assert.deepEqual(platformAmountBreakdown(result).feeChannels, [
+    "Airbnb",
+    "Booking.com",
+  ]);
 });
 test("encaissements, montants au séjour et nuitées utilisent des sources distinctes", () => {
   const operations = [

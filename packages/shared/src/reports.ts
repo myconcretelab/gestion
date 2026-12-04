@@ -629,6 +629,14 @@ export function platformAmountBreakdown(result: ReportResult) {
     detailedCount: detailed.length,
     grossCents: detailed.reduce((sum, row) => sum + row.ota!.grossCents, 0),
     feeCents: detailed.reduce((sum, row) => sum + row.ota!.feeCents, 0),
+    feeChannels: [
+      ...new Set(
+        detailed
+          .filter((row) => row.ota!.feeCents > 0)
+          .map((row) => row.ota!.channel.trim())
+          .filter(Boolean),
+      ),
+    ].sort((a, b) => a.localeCompare(b, "fr")),
     netCents: detailed.reduce((sum, row) => sum + row.ota!.netCents, 0),
     undetailedCount: undetailed.length,
     undetailedCents: undetailed.reduce((sum, row) => sum + row.value, 0),

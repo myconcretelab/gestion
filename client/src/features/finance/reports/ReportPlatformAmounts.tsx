@@ -47,7 +47,11 @@ export default function ReportPlatformAmounts({
             <dd>{formatReportValue(report, amounts.grossCents)}</dd>
           </div>
           <div>
-            <dt>Commissions prélevées</dt>
+            <dt>
+              Commissions prélevées
+              {amounts.feeChannels.length > 0 &&
+                ` (${amounts.feeChannels.join(", ")})`}
+            </dt>
             <dd>{formatReportValue(report, -amounts.feeCents)}</dd>
           </div>
           <div className={net ? "is-selected" : undefined}>
