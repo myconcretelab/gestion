@@ -1065,6 +1065,7 @@ const attachLinkedContractsToReservations = async <T extends { id: string; stay_
     return reservations.map((reservation) => ({
       ...reservation,
       linked_contract: null,
+      linked_invoice: null,
     }));
   }
 
@@ -1072,6 +1073,7 @@ const attachLinkedContractsToReservations = async <T extends { id: string; stay_
     return reservations.map((reservation) => ({
       ...reservation,
       linked_contract: null,
+      linked_invoice: null,
     }));
   }
 
@@ -1101,8 +1103,20 @@ const attachLinkedContractsToReservations = async <T extends { id: string; stay_
     }
   }
 
-  const [contracts, paymentsByReservationId, trackingByReservationId] = await Promise.all([
-    loadLinkedContracts([...new Set([...visibleReservationIds, ...groupedReservationRows.map((row) => row.id)])]),
+  const linkedReservationIds = [...new Set([...visibleReservationIds, ...groupedReservationRows.map((row) => row.id)])];
+  const [contracts, invoices, paymentsByReservationId, trackingByReservationId] = await Promise.all([
+    loadLinkedContracts(linkedReservationIds),
+    prisma.facture.findMany({
+      where: {
+        document_kind: "invoice",
+        OR: [
+          { reservation_id: { in: linkedReservationIds } },
+          { reservation_items: { not: encodeJsonField([]) } },
+        ],
+      },
+      select: { id: true, numero_facture: true, reservation_id: true, reservation_items: true },
+      orderBy: [{ date_creation: "desc" }, { id: "desc" }],
+    }),
     reservationPaymentsForIds(visibleReservationIds),
     loadReservationPaymentTracking(visibleReservationIds),
   ]);
@@ -1127,6 +1141,26 @@ const attachLinkedContractsToReservations = async <T extends { id: string; stay_
     }
   }
 
+  const linkedInvoiceByReservationId = new Map<string, { id: string; numero_facture: string }>();
+  const linkedInvoiceByGroupId = new Map<string, { id: string; numero_facture: string }>();
+  for (const invoice of invoices) {
+    const linkedIds = new Set([
+      ...(invoice.reservation_id ? [invoice.reservation_id] : []),
+      ...fromJsonString<Array<{ reservation_id: string }>>(invoice.reservation_items, [])
+        .map((item) => item.reservation_id),
+    ]);
+    const linkedInvoice = { id: invoice.id, numero_facture: invoice.numero_facture };
+    for (const reservationId of linkedIds) {
+      if (!linkedInvoiceByReservationId.has(reservationId)) {
+        linkedInvoiceByReservationId.set(reservationId, linkedInvoice);
+      }
+      const groupId = reservationGroupById.get(reservationId);
+      if (groupId && !linkedInvoiceByGroupId.has(groupId)) {
+        linkedInvoiceByGroupId.set(groupId, linkedInvoice);
+      }
+    }
+  }
+
   return reservations.map((reservation) => ({
     ...reservation,
     payment_tracking: trackingByReservationId.get(reservation.id) ?? null,
@@ -1134,6 +1168,10 @@ const attachLinkedContractsToReservations = async <T extends { id: string; stay_
     linked_contract:
       linkedContractByReservationId.get(reservation.id) ??
       (reservation.stay_group_id ? linkedContractByGroupId.get(reservation.stay_group_id) : null) ??
+      null,
+    linked_invoice:
+      linkedInvoiceByReservationId.get(reservation.id) ??
+      (reservation.stay_group_id ? linkedInvoiceByGroupId.get(reservation.stay_group_id) : null) ??
       null,
   }));
 };
