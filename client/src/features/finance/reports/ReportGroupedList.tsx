@@ -6,6 +6,7 @@ import { cadenceLabel, formatReportValue } from "./reportModel";
 import { reportMonthLabel, type ReportMonthGroup } from "./reportGrouping";
 import { ReportBadge, ReportIcon, ReportKindIcon } from "./ReportUi";
 import ReportProgressActions from "./ReportProgressActions";
+import ReportDiscrepancy from "./ReportDiscrepancy";
 
 export default function ReportGroupedList({
   groups,
@@ -227,20 +228,30 @@ export default function ReportGroupedList({
                           </span>
                         </div>
                         <div className="rp-grouped-row__status">
-                          <ReportBadge
-                            tone={
-                              status === "Écart à examiner" ||
-                              reportReviewCount(result)
-                                ? "attention"
-                                : confirmed
-                                  ? "complete"
-                                  : status === "Prêt à confirmer"
-                                    ? "primary"
-                                    : "neutral"
-                            }
-                          >
-                            {status}
-                          </ReportBadge>
+                          {status === "Écart à examiner" ? (
+                            <ReportDiscrepancy
+                              workspace={workspace}
+                              report={report}
+                              result={result}
+                              progress={progress}
+                              month={month}
+                              trigger="badge"
+                            />
+                          ) : (
+                            <ReportBadge
+                              tone={
+                                reportReviewCount(result)
+                                  ? "attention"
+                                  : confirmed
+                                    ? "complete"
+                                    : status === "Prêt à confirmer"
+                                      ? "primary"
+                                      : "neutral"
+                              }
+                            >
+                              {status}
+                            </ReportBadge>
+                          )}
                           {!confirmed && (
                             <ReportProgressActions
                               workspace={workspace}

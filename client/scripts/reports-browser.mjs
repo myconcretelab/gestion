@@ -665,7 +665,9 @@ try {
         fixture.extraReservationDetailsReads++;
         body = fixture.extraReservation;
       } else if (pathname === "/api/reservations") {
-        const { from, to } = Object.fromEntries(new URL(request.url()).searchParams);
+        const { from, to } = Object.fromEntries(
+          new URL(request.url()).searchParams,
+        );
         fixture.listingReservationRequests.push(from);
         body =
           fixture.showListingReservation &&
@@ -687,6 +689,8 @@ try {
         body = { gites: [], entriesByGite: {}, availableYears: [2026] };
       else if (pathname === "/api/settings/source-colors")
         body = { colors: {}, available_sources: [] };
+      else if (pathname === "/api/settings/stripe-connect")
+        body = { connected: false };
       else if (/^\/api\/reports\/[^/]+\/night-register$/.test(pathname)) {
         const query = new URL(request.url()).searchParams;
         const format = query.get("format") ?? "json";
@@ -1184,7 +1188,7 @@ try {
     .getByRole("heading", { name: "Reversements de taxe de séjour" })
     .waitFor();
   await taxPage
-    .getByLabel("Propriétaire", { exact: true })
+    .getByRole("combobox", { name: "Propriétaire", exact: true })
     .selectOption("manager-b");
   assert.match(
     await taxPage.locator(".rp-panel").first().innerText(),
@@ -1307,7 +1311,7 @@ try {
   }
   await taxPage.reload();
   await taxPage
-    .getByLabel("Propriétaire", { exact: true })
+    .getByRole("combobox", { name: "Propriétaire", exact: true })
     .selectOption("manager-b");
   await taxCard
     .getByRole("link", { name: "Recu-Payfip.pdf", exact: true })
@@ -1335,7 +1339,7 @@ try {
   assert.match(await taxCard.innerText(), /À reverser/);
   assert.match(await taxCard.innerText(), /Double saisie vérifiée/);
   await taxPage
-    .getByLabel("Propriétaire", { exact: true })
+    .getByRole("combobox", { name: "Propriétaire", exact: true })
     .selectOption("manager-a");
   assert.equal(
     await taxPage
@@ -1352,7 +1356,7 @@ try {
   readerFixture.state = structuredClone(taxFixture.state);
   await open(taxReader, "/reversements");
   await taxReader
-    .getByLabel("Propriétaire", { exact: true })
+    .getByRole("combobox", { name: "Propriétaire", exact: true })
     .selectOption("manager-b");
   await taxReader
     .getByRole("link", { name: "Recu-Payfip.pdf", exact: true })
@@ -1384,6 +1388,42 @@ try {
     state.progress[key] = { snapshot: structuredClone(original) };
     state.operations[0].amountCents += 100;
     state.factsRevision = "resolution-first-change";
+    if (outcome === "corrected") {
+      await open(resolutionPage);
+      const discrepancyBadge = resolutionPage.getByRole("button", {
+        name: "Écart à examiner",
+        exact: true,
+      });
+      await discrepancyBadge.click();
+      let listDialog = resolutionPage.getByRole("dialog", {
+        name: "Examiner l’écart",
+        exact: true,
+      });
+      await listDialog
+        .getByRole("heading", { name: "Opérations modifiées (1)", exact: true })
+        .waitFor();
+      await listDialog
+        .getByRole("button", { name: "Fermer", exact: true })
+        .last()
+        .click();
+      await listDialog.waitFor({ state: "detached" });
+      await resolutionPage
+        .getByRole("button", { name: "Par période", exact: true })
+        .click();
+      await discrepancyBadge.click();
+      listDialog = resolutionPage.getByRole("dialog", {
+        name: "Examiner l’écart",
+        exact: true,
+      });
+      await listDialog
+        .getByRole("heading", { name: "Opérations modifiées (1)", exact: true })
+        .waitFor();
+      await listDialog
+        .getByRole("button", { name: "Fermer", exact: true })
+        .first()
+        .click();
+      await listDialog.waitFor({ state: "detached" });
+    }
     await open(resolutionPage, "/social");
     await resolutionPage
       .getByText("Écart à examiner", { exact: true })
@@ -1401,6 +1441,12 @@ try {
     await dialog
       .getByRole("heading", { name: "Opérations modifiées (1)", exact: true })
       .waitFor();
+    assert.equal(
+      await dialog
+        .getByRole("button", { name: "Résoudre automatiquement", exact: true })
+        .count(),
+      0,
+    );
     assert.match(
       await dialog.locator(".rp-discrepancy-totals").innerText(),
       /500,00[\s\S]*501,00[\s\S]*\+1,00/,
@@ -1615,6 +1661,66 @@ try {
     assert.equal(await reader.getByRole("radio").count(), 0);
     await reader.context().close();
   }
+
+  const { page: automaticPage, fixture: automaticFixture } = await createPage();
+  await automaticPage.clock.setFixedTime(new Date("2026-11-03T12:00:00Z"));
+  const automaticState = automaticFixture.state;
+  const automaticReport = {
+    ...automaticState.reports[0],
+    propertyIds: ["g1"],
+  };
+  automaticState.reports = [automaticReport];
+  automaticState.legacyDeclarations = [];
+  automaticState.operations = [{ ...baseOperation, id: "automatic-payment" }];
+  const automaticKey = reportPeriodKey(automaticReport, "2026-10");
+  automaticState.progress[automaticKey] = {
+    snapshot: {
+      confirmedAt: "2026-10-31T12:00:00Z",
+      definition: structuredClone(automaticReport),
+      result: evaluateReport(
+        automaticReport,
+        "2026-10",
+        {},
+        automaticState.operations,
+        automaticState,
+      ),
+    },
+  };
+  automaticState.operations[0].paymentMethod = "card";
+  automaticState.factsRevision = "automatic-payment-change";
+  await open(automaticPage);
+  await automaticPage
+    .getByRole("button", { name: "Écart à examiner", exact: true })
+    .click();
+  const automaticDialog = automaticPage.getByRole("dialog", {
+    name: "Examiner l’écart",
+    exact: true,
+  });
+  assert.match(
+    await automaticDialog.locator(".rp-automatic-resolution__note").innerText(),
+    /Résolution automatique.*total inchangé.*1 mode de paiement/s,
+  );
+  await automaticPage.setViewportSize({ width: 390, height: 844 });
+  await noOverflow(automaticPage);
+  assert.equal(
+    await automaticDialog.evaluate(
+      (element) => element.scrollWidth > element.clientWidth,
+    ),
+    false,
+  );
+  await automaticDialog
+    .getByRole("button", { name: "Résoudre automatiquement", exact: true })
+    .click();
+  await automaticDialog.waitFor({ state: "detached" });
+  assert.equal(automaticFixture.commands.at(-1)?.type, "resolve");
+  assert.equal(automaticFixture.commands.at(-1)?.outcome, "kept");
+  assert.match(
+    automaticFixture.commands.at(-1)?.note,
+    /Résolution automatique/,
+  );
+  assert.equal(automaticState.progress[automaticKey].resolutions.length, 1);
+  assert.equal(await automaticPage.locator(".rp-report-row").count(), 0);
+  await automaticPage.context().close();
 
   for (const kind of ["social", "tourist", "owner", "custom"]) {
     const { page: filters, fixture: filterFixture } = await createPage();
@@ -2087,6 +2193,9 @@ try {
   await worklist
     .getByLabel("Rapport à traiter", { exact: true })
     .selectOption("owner");
+  await worklist.waitForFunction(
+    () => document.querySelectorAll(".rp-report-row").length === 2,
+  );
   assert.equal(await worklist.locator(".rp-report-row").count(), 2);
   await worklist
     .getByLabel("Rapport à traiter", { exact: true })
@@ -2186,7 +2295,7 @@ try {
             `[data-report-id="social-${manager}"] .rp-report-property-badge`,
           )
           .count(),
-        0,
+        1,
       );
       assert.deepEqual(
         await monthGroup
@@ -2251,6 +2360,9 @@ try {
   await grouped
     .getByLabel("Gestionnaire des rapports")
     .selectOption("manager:manager-b");
+  await grouped.waitForFunction(
+    () => document.querySelectorAll(".rp-report-row").length === 2,
+  );
   assert.equal(await grouped.locator(".rp-report-row").count(), 2);
   assert.match(
     await grouped.locator(".rp-manager-group__identity").innerText(),

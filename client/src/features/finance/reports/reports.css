@@ -553,6 +553,14 @@
   color: var(--rp-attention, #80591c);
   background: var(--rp-attention-bg, #fff6e4);
 }
+.rp-badge--action {
+  border: 0;
+  cursor: pointer;
+}
+.rp-badge--action:hover {
+  text-decoration: underline;
+  box-shadow: 0 0 0 2px var(--primary-soft);
+}
 .rp-draft-hint {
   display: block;
   margin-top: 6px;
@@ -1526,6 +1534,23 @@
 .rp-discrepancy-values > div > span:first-child {
   font-size: 0.72rem;
   color: var(--muted);
+}
+.rp-automatic-resolution {
+  margin: 20px 0;
+  padding: 16px;
+  border: 1px solid var(--primary-strong);
+  border-radius: 10px;
+  background: var(--primary-soft);
+}
+.rp-automatic-resolution h3 {
+  margin: 0 0 8px;
+}
+.rp-automatic-resolution p {
+  margin: 0 0 12px;
+}
+.rp-automatic-resolution__note {
+  overflow-wrap: anywhere;
+  font-weight: 600;
 }
 .rp-resolution-choices {
   border: 0;
