@@ -19,6 +19,7 @@ import { canCurrentUserAccessPage } from "../../../utils/auth";
 import { reservationPaymentsHref } from "../../../utils/reservationNavigation";
 import type { ReportWorkspace } from "./ReportsPage";
 import { ReportDialog, ReportIcon } from "./ReportUi";
+import { automaticResolutionNote } from "./reportAutomaticResolution";
 
 export const resolutionLabel = (outcome: ReportResolution["outcome"]) =>
   outcome === "corrected"
@@ -38,12 +39,14 @@ export default function ReportDiscrepancy({
   result,
   progress,
   month,
+  trigger = "button",
 }: {
   workspace: ReportWorkspace;
   report: ReportDefinition;
   result: ReportResult;
   progress: ReportProgress | undefined;
   month: string;
+  trigger?: "button" | "badge";
 }) {
   const {
     state,
@@ -67,6 +70,7 @@ export default function ReportDiscrepancy({
   const pending = reportHasPendingChanges(progress, result);
   if (!reference || (!pending && !opened)) return null;
   const changes = reportChanges(reference, result);
+  const automaticNote = automaticResolutionNote(report, reference, result);
   const stale = Boolean(
     opened &&
     (opened.revision !== state.revision ||
@@ -86,13 +90,20 @@ export default function ReportDiscrepancy({
     });
     setFailed(false);
   };
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (blocked || !canEdit || !outcome || note.trim().length < 3) return;
+  const resolve = async (
+    choice: ReportResolution["outcome"],
+    reason: string,
+  ) => {
+    if (blocked || !canEdit || reason.trim().length < 3) return;
     setFailed(false);
     if (
       await mutate(
-        { type: "resolve", reportId: report.id, outcome, note: note.trim() },
+        {
+          type: "resolve",
+          reportId: report.id,
+          outcome: choice,
+          note: reason.trim(),
+        },
         month,
       )
     ) {
@@ -101,6 +112,10 @@ export default function ReportDiscrepancy({
     } else {
       setFailed(true);
     }
+  };
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (outcome) await resolve(outcome, note);
   };
   const operationValue = (row: EvaluatedOperation | undefined) =>
     row ? (
@@ -128,16 +143,30 @@ export default function ReportDiscrepancy({
     <>
       <button
         type="button"
-        className="rp-button"
+        className={
+          trigger === "badge"
+            ? "rp-badge rp-badge--attention rp-badge--action"
+            : "rp-button"
+        }
         disabled={saving || loading}
+        title={trigger === "badge" ? "Examiner l’écart" : undefined}
         onClick={() => {
           reviewCurrent();
           setOutcome("");
           setNote("");
         }}
       >
-        <ReportIcon name="check" />
-        {canEdit ? "Examiner et résoudre l’écart" : "Examiner l’écart"}
+        {trigger === "badge" ? (
+          <>
+            <span aria-hidden="true" />
+            Écart à examiner
+          </>
+        ) : (
+          <>
+            <ReportIcon name="check" />
+            {canEdit ? "Examiner et résoudre l’écart" : "Examiner l’écart"}
+          </>
+        )}
       </button>
       {opened && (
         <ReportDialog
@@ -233,6 +262,29 @@ export default function ReportDiscrepancy({
               );
             })}
           </div>
+          {automaticNote && canEdit && (
+            <section className="rp-automatic-resolution">
+              <h3>Résolution automatique possible</h3>
+              <p>
+                Le total, les valeurs retenues et les statuts des opérations
+                sont inchangés. Cette action conserve la déclaration et
+                enregistre la justification suivante :
+              </p>
+              <p className="rp-automatic-resolution__note">
+                <strong>Justification de la résolution automatique</strong>
+                <br />
+                {automaticNote}
+              </p>
+              <button
+                type="button"
+                className="rp-button"
+                disabled={blocked}
+                onClick={() => void resolve("kept", automaticNote)}
+              >
+                Résoudre automatiquement
+              </button>
+            </section>
+          )}
           {stale && (
             <div className="rp-notice">
               <div>
@@ -324,7 +376,7 @@ export default function ReportDiscrepancy({
                   className="rp-button rp-button--secondary"
                   onClick={() => setOpened(null)}
                 >
-                  Revenir au rapport
+                  {trigger === "badge" ? "Fermer" : "Revenir au rapport"}
                 </button>
                 <button
                   type="submit"
