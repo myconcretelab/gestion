@@ -27,3 +27,10 @@ add_action( 'wp_head', static function () {
 		echo '<meta name="description" content="' . esc_attr( $description ) . '">' . "\n";
 	}
 } );
+
+add_action( 'template_redirect', static function () {
+	if ( '/decouvrir' === untrailingslashit( wp_parse_url( $_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH ) ) ) {
+		wp_safe_redirect( home_url( '/' ), 301 );
+		exit;
+	}
+} );

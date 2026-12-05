@@ -15,8 +15,7 @@ const tasks = [
   { label: "Envoyer le contrat à Sofia", detail: "Le Petit Jardin · avant le 16 juillet" },
 ];
 
-const isNahoPresentationHost = ["naho-app.fr", "www.naho-app.fr"].includes(window.location.hostname);
-const presentationPath = isNahoPresentationHost ? "/" : "/decouvrir";
+const presentationHref = "https://naho-app.fr/";
 const loginHref = "https://app.naho-app.fr/";
 
 function Wordmark({ compact = false }: { compact?: boolean }) {
@@ -25,11 +24,11 @@ function Wordmark({ compact = false }: { compact?: boolean }) {
 
 function SiteHeader({ demo }: { demo: boolean }) {
   return <header className="naho-site__header">
-    <Link className="naho-site__brand" to={presentationPath} aria-label="Naho, accueil"><Wordmark /></Link>
+    <a className="naho-site__brand" href={presentationHref} aria-label="Naho, accueil"><Wordmark /></a>
     <nav aria-label="Navigation Naho">
-      <Link to={`${presentationPath}#pourquoi`}>Le logiciel</Link>
-      <Link to={`${presentationPath}#identite`}>L’esprit Naho</Link>
-      <Link to={demo ? presentationPath : "/demo"} className="naho-site__nav-demo">{demo ? "Présentation" : "Essayer la démo"}</Link>
+      <a href={`${presentationHref}le-logiciel/`}>Le logiciel</a>
+      <a href={`${presentationHref}lesprit-naho/`}>L’esprit Naho</a>
+      {demo ? <a href={presentationHref} className="naho-site__nav-demo">Présentation</a> : <Link to="/demo" className="naho-site__nav-demo">Essayer la démo</Link>}
       <a href={loginHref} className="naho-site__nav-login">Se connecter</a>
     </nav>
   </header>;
@@ -84,7 +83,7 @@ function Demo() {
         {view === "contrats" && <><div className="naho-demo-app__heading"><div><small>LES DOCUMENTS</small><h2>Contrats</h2><p>Un exemple pour voir les informations regroupées.</p></div><span>Aperçu fictif</span></div><div className="naho-demo-contract"><div className="naho-demo-contract__select"><h3>Choisissez un séjour</h3>{stays.map((stay, index) => <button type="button" key={stay.guest} className={selectedGuest === index ? "is-active" : ""} onClick={() => setSelectedGuest(index)}><strong>{stay.guest}</strong><small>{stay.place} · {stay.dates}</small></button>)}</div><div className="naho-demo-contract__paper"><div className="naho-demo-contract__paper-head"><strong>Les Maisons du Parc</strong><span>EXEMPLE DE CONTRAT</span></div><h3>Contrat de location saisonnière</h3><p><strong>Voyageur</strong><span>{stays[selectedGuest].guest}</span></p><p><strong>Hébergement</strong><span>{stays[selectedGuest].place}</span></p><p><strong>Séjour</strong><span>{stays[selectedGuest].dates}</span></p><p><strong>Montant du séjour</strong><span>{stays[selectedGuest].amount}</span></p><div className="naho-demo-contract__paper-foot">Aperçu illustratif · aucun document réel n’est créé</div></div></div></>}
       </div>
     </section>
-    <div className="naho-demo-outro"><p>Vous avez fait le tour ? Retrouvez le reste de Naho dans la présentation.</p><Link className="naho-button naho-button--outline" to={presentationPath}>Retour à la présentation</Link></div>
+    <div className="naho-demo-outro"><p>Vous avez fait le tour ? Retrouvez le reste de Naho dans la présentation.</p><a className="naho-button naho-button--outline" href={presentationHref}>Retour à la présentation</a></div>
   </>;
 }
 
