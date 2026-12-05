@@ -5,6 +5,8 @@
  * @package Naho_Blocks
  */
 
+require_once __DIR__ . '/blocks/plans.php';
+
 add_action( 'wp_enqueue_scripts', static function () {
 	wp_enqueue_style( 'naho-blocks', get_stylesheet_uri(), array(), wp_get_theme()->get( 'Version' ) );
 } );
@@ -29,8 +31,9 @@ add_action( 'wp_head', static function () {
 } );
 
 add_action( 'template_redirect', static function () {
-	if ( '/decouvrir' === untrailingslashit( wp_parse_url( $_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH ) ) ) {
-		wp_safe_redirect( home_url( '/' ), 301 );
+	$path = untrailingslashit( wp_parse_url( $_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH ) );
+	if ( '/decouvrir' === $path || '/lesprit-naho' === $path ) {
+		wp_safe_redirect( home_url( '/lesprit-naho' === $path ? '/le-logiciel/' : '/' ), 301 );
 		exit;
 	}
 } );

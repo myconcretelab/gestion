@@ -14,17 +14,17 @@ $content_dir = __DIR__ . '/naho-content';
 $pages       = array(
 	'accueil'      => array(
 		'title'       => 'Accueil',
-		'description' => 'Naho réunit vos réservations, contrats et tâches pour simplifier votre gestion locative.',
+		'description' => 'Importez vos calendriers iCal et gérez les réservations, les options et les tâches de vos gîtes dans Naho.',
 		'order'       => 0,
 	),
 	'le-logiciel'  => array(
 		'title'       => 'Le logiciel',
-		'description' => 'Découvrez comment Naho vous aide à suivre les séjours, préparer les documents et organiser les tâches.',
+		'description' => 'De la synchronisation iCal aux règlements et aux ménages, découvrez comment gérer chaque séjour avec Naho.',
 		'order'       => 1,
 	),
-	'lesprit-naho' => array(
-		'title'       => 'L’esprit Naho',
-		'description' => 'L’identité de Naho : un signe qui relie les personnes, les lieux et les étapes d’un séjour.',
+	'tarifs'       => array(
+		'title'       => 'Tarifs',
+		'description' => 'Comparez les forfaits Naho, les prix mensuels et annuels, les modules inclus et les quotas.',
 		'order'       => 2,
 	),
 	'demo'         => array(
@@ -71,7 +71,16 @@ foreach ( $pages as $slug => $details ) {
 }
 
 update_option( 'blogname', 'Naho' );
-update_option( 'blogdescription', 'La gestion locative, à hauteur de personne.' );
+update_option( 'blogdescription', 'Gestion des réservations de gîtes et locations saisonnières.' );
+
+$retired_page = get_page_by_path( 'lesprit-naho', OBJECT, 'page' );
+if ( $retired_page && get_post_meta( $retired_page->ID, '_naho_import_hash', true ) ) {
+	$result = wp_update_post( array( 'ID' => $retired_page->ID, 'post_status' => 'draft' ), true );
+	if ( is_wp_error( $result ) ) {
+		WP_CLI::error( $result->get_error_message() );
+	}
+	WP_CLI::log( 'L’esprit Naho: page retirée de la publication.' );
+}
 
 if ( ! get_theme_mod( 'custom_logo' ) ) {
 	$logo_file = __DIR__ . '/naho-blocks/assets/naho-mark.png';
