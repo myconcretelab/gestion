@@ -1,4 +1,4 @@
-import { assertActiveContractOption, assertOptionContractTerms, confirmContractOption, loadContractOption, optionConflict } from "../modules/bookingPayments/contractOption.js";
+import { assertActiveContractOption, assertOptionContractTerms, confirmContractOption, loadContractOption, optionConflict, CONTRACT_CONFIRMATION_EMAIL_JOB } from "../modules/bookingPayments/contractOption.js";
 import { notifyContractReceived } from "../services/ownerNotificationEvents.js";
 import { cleaningBillingSuffix } from "@contrats/shared";
 import { BOOKING_SOURCES } from "@contrats/shared";
@@ -1437,6 +1437,31 @@ router.post("/:id/confirm-option", async (req, res, next) => {
       acceptExpired: accept_expired,
     }));
     res.json(hydrateContract(confirmed));
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get("/:id/confirmation-email-status", async (req, res, next) => {
+  try {
+    const contract = await prisma.contrat.findUnique({
+      where: { id: req.params.id },
+      select: { booking_request_id: true, reservation_id: true },
+    });
+    if (!contract) return res.status(404).json({ error: "Contrat introuvable" });
+    if (!contract.booking_request_id || !contract.reservation_id) {
+      throw optionConflict("La réservation n’a pas encore été confirmée.");
+    }
+    const job = await prisma.organizationJob.findFirst({
+      where: {
+        type: CONTRACT_CONFIRMATION_EMAIL_JOB,
+        idempotency_key: `${CONTRACT_CONFIRMATION_EMAIL_JOB}:${contract.booking_request_id}`,
+      },
+      select: { status: true },
+    });
+    res.json({
+      status: !job ? "not_applicable" : job.status === "completed" ? "sent" : job.status === "failed" ? "failed" : "pending",
+    });
   } catch (err) {
     next(err);
   }

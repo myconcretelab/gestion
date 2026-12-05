@@ -1698,7 +1698,9 @@ test("une ancienne demande reprend le mode du gîte puis conserve son option jus
     assert.equal(contract.booking_request_id, request.id);
     assert.equal(contract.reservation_id, null);
     const confirmPath = `/contracts/${contract.id}/confirm-option`;
+    const emailStatusPath = `/contracts/${contract.id}/confirmation-email-status`;
     const returnPath = `/contracts/${contract.id}/return-processing`;
+    assert.equal((await fetch(base + emailStatusPath)).status, 409);
     assert.equal((await post(`/contracts/${contract.id}/create-linked-reservation`)).status, 409);
     assert.equal((await post(confirmPath)).status, 409);
     assert.equal((await post(returnPath, { statut_reception_contrat: "recu" }, "PATCH")).status, 200);
@@ -1730,6 +1732,18 @@ test("une ancienne demande reprend le mode du gîte puis conserve son option jus
     const reservationId = (await confirmed.json()).reservation_id;
     assert.ok(reservationId);
     assert.equal((await (await post(confirmPath)).json()).reservation_id, reservationId);
+    assert.deepEqual(await (await fetch(base + emailStatusPath)).json(), { status: "pending" });
+    const emailJobKey = `booking.contract_confirmation.email:${request.id}`;
+    await inOrg(() => db.default.organizationJob.update({
+      where: { organization_id_idempotency_key: { organization_id: org, idempotency_key: emailJobKey } },
+      data: { status: "completed" },
+    }));
+    assert.deepEqual(await (await fetch(base + emailStatusPath)).json(), { status: "sent" });
+    await inOrg(() => db.default.organizationJob.update({
+      where: { organization_id_idempotency_key: { organization_id: org, idempotency_key: emailJobKey } },
+      data: { status: "failed" },
+    }));
+    assert.deepEqual(await (await fetch(base + emailStatusPath)).json(), { status: "failed" });
     await inOrg(async () => {
       const updated = await db.default.bookingRequest.findUniqueOrThrow({ where: { id: request.id } });
       assert.equal(updated.status, "approved");
