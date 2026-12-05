@@ -34,7 +34,7 @@ function HeaderIcon({ name }: { name: HeaderIconName }) {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d={iconPaths[name]} /></svg>;
 }
 
-const primaryPaths = ["/aujourdhui", "/reservations", "/demandes", "/calendrier"];
+const primaryPaths = ["/aujourdhui", "/calendrier", "/reservations", "/demandes"];
 const groups = {
   documents: [
     { title: "Séjours", links: [{ to: "/contrats", icon: "contracts" }, { to: "/devis", icon: "quotes" }] },
