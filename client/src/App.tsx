@@ -390,6 +390,13 @@ const App = () => {
       module: "reservations" as const,
     },
     {
+      to: "/calendrier",
+      pageId: "calendar" as const,
+      label: "Calendrier",
+      isActive: isCalendarSection,
+      module: "reservations" as const,
+    },
+    {
       to: "/reservations",
       pageId: "reservations" as const,
       label: "Réservations",
@@ -401,13 +408,6 @@ const App = () => {
       pageId: "booking_requests" as const,
       label: "Demandes",
       isActive: isBookingRequestsSection,
-      module: "reservations" as const,
-    },
-    {
-      to: "/calendrier",
-      pageId: "calendar" as const,
-      label: "Calendrier",
-      isActive: isCalendarSection,
       module: "reservations" as const,
     },
     {
