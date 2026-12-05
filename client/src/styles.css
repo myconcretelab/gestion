@@ -21949,6 +21949,7 @@ button.gite-task-card__title:hover { text-decoration: underline; text-underline-
 .admin-plan-item > span:last-child { justify-items: end; }
 .admin-plan-editor { overflow: visible; }
 .admin-plan-editor > form > .admin-panel__header { border-radius: 20px 20px 0 0; }
+.admin-plan-editor__actions { display: flex; justify-content: flex-end; }
 .admin-fieldset { display: grid; gap: 19px; margin: 0; padding: 25px 28px; border: 0; }
 .admin-fieldset:disabled { opacity: .68; }
 .admin-editor-section { padding: 24px 28px; border-top: 1px solid var(--admin-border); }
