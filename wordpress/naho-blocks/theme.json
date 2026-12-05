@@ -1,0 +1,42 @@
+{
+  "$schema": "https://schemas.wp.org/trunk/theme.json",
+  "version": 3,
+  "settings": {
+    "appearanceTools": true,
+    "layout": { "contentSize": "760px", "wideSize": "1136px" },
+    "color": {
+      "palette": [
+        { "slug": "ink", "name": "Encre", "color": "#173a36" },
+        { "slug": "primary", "name": "Vert Naho", "color": "#164b46" },
+        { "slug": "pale", "name": "Vert clair", "color": "#e8f3ed" },
+        { "slug": "clay", "name": "Terre cuite", "color": "#b55a42" },
+        { "slug": "paper", "name": "Fond", "color": "#f9fbf9" },
+        { "slug": "white", "name": "Blanc", "color": "#ffffff" }
+      ]
+    },
+    "typography": {
+      "fluid": true,
+      "fontFamilies": [
+        { "slug": "jakarta", "name": "Plus Jakarta Sans", "fontFamily": "\"Plus Jakarta Sans\", \"Segoe UI\", sans-serif" }
+      ]
+    }
+  },
+  "styles": {
+    "color": { "background": "#f9fbf9", "text": "#173a36" },
+    "typography": { "fontFamily": "var:preset|font-family|jakarta", "fontSize": "16px", "lineHeight": "1.6" },
+    "elements": {
+      "button": {
+        "color": { "background": "#164b46", "text": "#ffffff" },
+        "border": { "radius": "100px" },
+        "typography": { "fontSize": ".95rem", "fontWeight": "800" },
+        "spacing": { "padding": { "top": "12px", "bottom": "12px", "left": "25px", "right": "25px" } }
+      },
+      "heading": { "typography": { "fontWeight": "800", "lineHeight": "1.15" } },
+      "link": { "color": { "text": "#164b46" } }
+    }
+  },
+  "templateParts": [
+    { "name": "header", "title": "En-tête Naho", "area": "header" },
+    { "name": "footer", "title": "Pied de page Naho", "area": "footer" }
+  ]
+}
