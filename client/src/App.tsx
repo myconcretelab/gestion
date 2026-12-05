@@ -44,7 +44,7 @@ const BillingPage = lazy(() => import("./features/billing"));
 const PlatformBillingPage = lazy(() => import("./features/platformAdministration"));
 const openNewClientWorkspace = () => window.location.assign("/aujourdhui");
 const nahoPresentationHref = window.location.hostname === "app.naho-app.fr" ? "https://naho-app.fr/" : "/decouvrir";
-const nahoDemoHref = window.location.hostname === "app.naho-app.fr" ? "https://naho-app.fr/demo" : "/demo";
+const nahoDemoHref = "/demo";
 
 type RecentImportedReservationsCountPayload = {
   count: number;

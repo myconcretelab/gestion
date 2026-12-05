@@ -12,6 +12,10 @@ import { APPEARANCE_KEY, applyAppearance, readAppearance } from "./utils/appeara
 
 applyAppearance(readAppearance());
 const isNahoPresentationHost = ["naho-app.fr", "www.naho-app.fr"].includes(window.location.hostname);
+function PresentationRedirect() {
+  React.useEffect(() => { window.location.replace("https://naho-app.fr/"); }, []);
+  return null;
+}
 window.addEventListener("storage", event => {
   if (event.key === APPEARANCE_KEY || event.key === null) applyAppearance(readAppearance());
 });
@@ -21,7 +25,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
     <BrowserRouter>
       <Routes>
         {isNahoPresentationHost ? <Route path="/" element={<NahoSite />} /> : null}
-        <Route path="/decouvrir" element={<NahoSite />} />
+        <Route path="/decouvrir" element={<PresentationRedirect />} />
         <Route path="/demo" element={<NahoSite demo />} />
         <Route path="/*" element={<App />} />
       </Routes>
