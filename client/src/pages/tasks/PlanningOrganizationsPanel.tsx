@@ -296,6 +296,29 @@ export default function PlanningOrganizationsPanel({
         : fallback.sms_configs,
     });
   };
+  const remove = (period: PlanningRelayPeriod) => {
+    if (
+      !window.confirm(
+        `Supprimer « ${period.label} » et ses prestations automatiques non commencées ? Les interventions corrigées ou terminées restent conservées.`,
+      )
+    )
+      return;
+    void run(async () => {
+      await apiFetch(`/planning-relay-periods/${period.id}`, {
+        method: "DELETE",
+      });
+      if (document?.period.id === period.id) setDocument(null);
+      if (editing?.id === period.id) {
+        setDraft(null);
+        setEditing(null);
+      }
+      await load();
+      onChanged?.();
+      setNotice(
+        "Organisation supprimée. Les interventions terminées restent conservées.",
+      );
+    });
+  };
   const toggleGite = (giteId: string) => {
     if (!draft) return;
     const ids = draft.gite_ids.includes(giteId)
@@ -463,6 +486,14 @@ export default function PlanningOrganizationsPanel({
                 }
               >
                 Copier le lien
+              </button>
+              <button
+                type="button"
+                className="tw-danger"
+                disabled={busy}
+                onClick={() => remove(period)}
+              >
+                Supprimer
               </button>
             </div>
           </article>
@@ -1593,27 +1624,9 @@ export default function PlanningOrganizationsPanel({
               </button>
               <button
                 type="button"
-                className="tw-text-button"
-                onClick={() => {
-                  if (
-                    !window.confirm(
-                      "Supprimer cette organisation et ses prestations automatiques non commencées ? Les interventions corrigées ou terminées restent conservées.",
-                    )
-                  )
-                    return;
-                  void run(async () => {
-                    await apiFetch(
-                      `/planning-relay-periods/${document.period.id}`,
-                      { method: "DELETE" },
-                    );
-                    setDocument(null);
-                    await load();
-                    onChanged?.();
-                    setNotice(
-                      "Organisation supprimée. Les interventions terminées restent conservées.",
-                    );
-                  });
-                }}
+                className="tw-danger"
+                disabled={busy}
+                onClick={() => remove(document.period)}
               >
                 Supprimer l’organisation
               </button>
