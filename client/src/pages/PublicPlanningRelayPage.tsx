@@ -86,21 +86,29 @@ const getOperationTone = (operations: StayOperation[]) => {
   return "arrival";
 };
 
-const PublicPlanningRelayPage = () => {
+const PublicPlanningRelayPage = ({
+  previewData,
+  embedded = false,
+}: {
+  previewData?: PublicPlanningRelayResponse;
+  embedded?: boolean;
+}) => {
   const { token = "" } = useParams();
-  const [data, setData] = useState<PublicPlanningRelayResponse | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<PublicPlanningRelayResponse | null>(previewData ?? null);
+  const [loading, setLoading] = useState(!previewData);
   const [error, setError] = useState<string | null>(null);
   const [hidePastDays, setHidePastDays] = useState(
-    () => !new URLSearchParams(window.location.search).has("print_all"),
+    () => !embedded && !new URLSearchParams(window.location.search).has("print_all"),
   );
   const [showTimeline, setShowTimeline] = useState(
-    () => new URLSearchParams(window.location.search).has("print_all"),
+    () => embedded
+      ? Boolean(previewData?.period.show_timeline)
+      : new URLSearchParams(window.location.search).has("print_all"),
   );
   const [brand, setBrand] = useState<PublicInstallationConfig["organization"] | null>(null);
 
   const load = useCallback(async (silent = false) => {
-    if (!token) return;
+    if (embedded || !token) return;
     if (!silent) setLoading(true);
     try {
       setData(await apiFetch<PublicPlanningRelayResponse>(`/public/planning-relay/${encodeURIComponent(token)}${window.location.search}`));
@@ -112,16 +120,25 @@ const PublicPlanningRelayPage = () => {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [token]);
+  }, [embedded, token]);
+
+  useEffect(() => {
+    if (previewData) {
+      setData(previewData);
+      setLoading(false);
+    }
+  }, [previewData]);
 
   useEffect(() => {
     void apiFetch<PublicInstallationConfig>("/installation/public-config").then((config) => setBrand(config.organization)).catch(() => undefined);
+    if (embedded) return;
     void load();
     const interval = window.setInterval(() => void load(true), 60_000);
     return () => window.clearInterval(interval);
-  }, [load]);
+  }, [embedded, load]);
 
   useEffect(() => {
+    if (embedded) return;
     const existing = document.querySelector<HTMLMetaElement>('meta[name="referrer"]');
     const previousContent = existing?.content;
     const meta = existing ?? document.createElement("meta");
@@ -134,7 +151,7 @@ const PublicPlanningRelayPage = () => {
       if (!existing) meta.remove();
       else meta.content = previousContent ?? "";
     };
-  }, []);
+  }, [embedded]);
 
   const allDays = useMemo(
     () => data ? enumerateIsoDates(data.period.from, data.period.to) : [],
@@ -214,7 +231,7 @@ const PublicPlanningRelayPage = () => {
 
   return (
     <main className="public-relay-page operations-print-page">
-      <header className="public-relay-toolbar no-print">
+      {!embedded && <header className="public-relay-toolbar no-print">
         {brand?.logoUrl ? <img src={brand.logoUrl} alt={brand.publicDisplayName || brand.tradeName} /> : null}
         <div>
           <span>Planning des ménages</span>
@@ -248,7 +265,7 @@ const PublicPlanningRelayPage = () => {
           ) : null}
           <button type="button" onClick={() => window.print()}>Imprimer</button>
         </div>
-      </header>
+      </header>}
 
       <article className="operations-sheet">
         <header className="operations-sheet__header">
