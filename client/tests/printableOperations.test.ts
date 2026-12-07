@@ -4,6 +4,7 @@ import {
   buildPrintableOperationRows,
   enumerateIsoDates,
   filterArrivalOperationRows,
+  filterOperationRowsByEvents,
   getAlreadyHandledArrivalRowKeys,
   getInterventionPriceTotal,
   getDisplayedHandledArrivalRowKeys,
@@ -119,6 +120,30 @@ test("le filtre d'entrées conserve les rotations et masque les sorties seules",
     ["2026-07-13"],
   );
   assert.equal(filterArrivalOperationRows(rows, false).length, 2);
+});
+
+test("le document commun sélectionne les entrées ou sorties sans perdre les options du séjour", () => {
+  const departure = { ...reservation, gite_id: "gite-1" };
+  const arrival = {
+    ...reservation,
+    id: "reservation-2",
+    gite_id: "gite-1",
+    date_entree: "2026-07-13",
+    date_sortie: "2026-07-15",
+  } as Reservation;
+  const rows = buildPrintableOperationRows(["2026-07-13"], [departure, arrival]);
+
+  assert.equal(filterOperationRowsByEvents(rows, { arrivals: true, departures: true }), rows);
+  assert.deepEqual(
+    filterOperationRowsByEvents(rows, { arrivals: true, departures: false })[0].stays
+      .flatMap((stay) => stay.operations.map((operation) => operation.kind)),
+    ["arrival", "linen", "towels"],
+  );
+  assert.deepEqual(
+    filterOperationRowsByEvents(rows, { arrivals: false, departures: true })[0].stays
+      .flatMap((stay) => stay.operations.map((operation) => operation.kind)),
+    ["departure", "cleaning", "late-checkout"],
+  );
 });
 
 test("grise la prochaine entrée après une sortie séparée", () => {

@@ -297,6 +297,7 @@ export type PublicPlanningRelayResponse = {
     PlanningRelayPeriod,
     "label" | "from" | "to" | "show_timeline" | "show_comments" | "show_phones" | "show_options" | "show_intervention_prices" | "gite_prices" | "arrivals_only" | "stay_nights" | "expires_at"
   >;
+  document_events?: PlanningOrganization["document_events"];
   assignments: PlanningRelayAssignment[];
   gites: Gite[];
   reservations: Reservation[];

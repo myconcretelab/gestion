@@ -66,9 +66,20 @@ export const planningOrganizationSchema = z
     version: z.literal(1),
     enabled: z.boolean(),
     audience: z.enum(["individual", "shared"]),
+    document_events: z.object({
+      arrivals: z.boolean(),
+      departures: z.boolean(),
+      gray_handled_arrivals: z.boolean(),
+    }).default({ arrivals: true, departures: true, gray_handled_arrivals: true }),
     missions: z.array(planningMissionSchema).max(20),
   })
   .superRefine((config, ctx) => {
+    if (!config.document_events.arrivals && !config.document_events.departures)
+      ctx.addIssue({
+        code: "custom",
+        message: "Affichez au moins les entrées ou les sorties dans le document.",
+        path: ["document_events"],
+      });
     if (
       new Set(config.missions.map((mission) => mission.id)).size !==
       config.missions.length

@@ -153,6 +153,31 @@
 .po-document-drawer {
   width: min(1050px, 100vw) !important;
 }
+.po-historical-preview iframe {
+  display: block;
+  width: 100%;
+  height: min(75vh, 1050px);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fff;
+}
+.po-document-events {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.po-document-events legend {
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.po-document-prices {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+.po-document-prices .po-help {
+  grid-column: 1 / -1;
+}
 .po-form > fieldset {
   border: 0;
   padding: 0;
