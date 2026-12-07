@@ -1184,6 +1184,9 @@ publicRouter.get("/:token", async (req, res, next) => {
       }),
     ]);
 
+    const configuredPrices = normalizeGitePrices(period.gite_prices);
+    const showOperationPrices = period.show_intervention_prices &&
+      (!organization || Object.keys(configuredPrices).length > 0);
     return res.json({
       period: {
         label: period.label,
@@ -1193,9 +1196,9 @@ publicRouter.get("/:token", async (req, res, next) => {
         show_comments: period.show_comments,
         show_phones: period.show_phones,
         show_options: period.show_options,
-        show_intervention_prices: period.show_intervention_prices,
-        gite_prices: period.show_intervention_prices
-          ? normalizeGitePrices(period.gite_prices)
+        show_intervention_prices: showOperationPrices,
+        gite_prices: showOperationPrices
+          ? configuredPrices
           : {},
         arrivals_only: period.arrivals_only,
         stay_nights: period.stay_nights ?? null,

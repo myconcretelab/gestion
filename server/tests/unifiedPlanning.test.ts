@@ -369,6 +369,7 @@ test("le lien public ne permet pas de retirer ou changer le destinataire ; le PD
         gray_handled_arrivals: true,
       });
       assert.equal(common.gites.length, 2);
+      assert.equal(common.period.show_intervention_prices, false);
       assert.ok(common.reservations.length > 0);
       assert.ok(common.reservations.every((row: any) => row.telephone === null));
       assert.equal(
