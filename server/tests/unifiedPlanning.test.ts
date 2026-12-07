@@ -341,6 +341,7 @@ test("le lien public ne permet pas de retirer ou changer le destinataire ; le PD
       ),
     );
     app.use("/api/public/planning-relay", publicPlanningRelayRouter);
+    app.get("/planning-preview", (_req, res) => res.send('<!doctype html><html><body><article class="operations-sheet">Planning commun</article></body></html>'));
     const server = app.listen(0, "127.0.0.1");
     await new Promise<void>((resolve) => server.on("listening", resolve));
     const address = server.address() as { port: number };
@@ -355,6 +356,21 @@ test("le lien public ne permet pas de retirer ou changer le destinataire ; le PD
       assert.ok(
         json.interventions.every((row: any) => row.worker_id === "w-a"),
       );
+      const commonPath = projection
+        .planningPublicPath(period)
+        .replace("/r/", "/api/public/planning-relay/");
+      const commonResponse = await fetch(origin + commonPath);
+      assert.equal(commonResponse.status, 200);
+      const common = (await commonResponse.json()) as any;
+      assert.equal(common.interventions, undefined);
+      assert.deepEqual(common.document_events, {
+        arrivals: true,
+        departures: true,
+        gray_handled_arrivals: true,
+      });
+      assert.equal(common.gites.length, 2);
+      assert.ok(common.reservations.length > 0);
+      assert.ok(common.reservations.every((row: any) => row.telephone === null));
       assert.equal(
         (await fetch(origin + `/api/public/planning-relay/${code}`)).status,
         404,
@@ -364,7 +380,7 @@ test("le lien public ne permet pas de retirer ou changer le destinataire ; le PD
           .status,
         404,
       );
-      const { generatePlanningPdf, closeBrowser } =
+      const { generatePlanningPdf, generatePlanningPagePdf, closeBrowser } =
         await import("../src/services/pdfService.js");
       try {
         const html = projection.planningDocumentHtml(
@@ -378,6 +394,8 @@ test("le lien public ne permet pas de retirer ou changer le destinataire ; le PD
         const buffer = await generatePlanningPdf(html);
         assert.equal(buffer.subarray(0, 5).toString(), "%PDF-");
         assert.ok(buffer.length > 5000);
+        const commonPdf = await generatePlanningPagePdf(origin + "/planning-preview");
+        assert.equal(commonPdf.subarray(0, 5).toString(), "%PDF-");
       } finally {
         await closeBrowser();
       }

@@ -2,7 +2,7 @@ import { partialInputSchema } from "../utils/validation.js";
 import { planningOrganizationSchema } from "@contrats/shared";
 import { readPlanningOrganization, validatePlanningOrganization, syncPlanningTemplates, applyPlanningCleaningAssignments } from "../services/planningOrganizations.js";
 import { loadPlanningInterventions, planningPublicPath, planningAudienceIsValid, planningDocumentHtml } from "../services/planningInterventions.js";
-import { generatePlanningPdf } from "../services/pdfService.js";
+import { generatePlanningPdf, generatePlanningPagePdf } from "../services/pdfService.js";
 import { Router, type Request } from "express";
 import { addDays, differenceInCalendarDays, endOfDay } from "date-fns";
 import { z } from "zod";
@@ -544,6 +544,14 @@ privateRouter.get("/:id/pdf", async (req, res, next) => {
     const period = await getPeriodWithAssignments(req.params.id);
     if (!period || !readPlanningOrganization(period.organization_config)) return res.status(404).json({ error: "Planning introuvable." });
     const worker = typeof req.query.worker === "string" && req.query.worker ? req.query.worker : undefined;
+    if (!worker && period.is_active && (!period.expires_at || period.expires_at.getTime() >= Date.now())) {
+      const pageUrl = new URL(planningPublicPath(period), env.APP_PUBLIC_URL);
+      pageUrl.searchParams.set("print_all", "1");
+      const buffer = await generatePlanningPagePdf(pageUrl.toString());
+      res.setHeader("Content-Type", "application/pdf");
+      res.setHeader("Content-Disposition", 'attachment; filename="planning.pdf"');
+      return res.send(buffer);
+    }
     const rows = await loadPlanningInterventions(period, worker);
     const url = new URL(planningPublicPath(period, worker), getRequestOrigin(req)).toString();
     const html = planningDocumentHtml(period.label, toIsoDate(period.date_debut), toIsoDate(period.date_fin), rows, url, period.show_intervention_prices, period.show_timeline);
@@ -1116,11 +1124,14 @@ publicRouter.get("/:token", async (req, res, next) => {
       const audience = typeof req.query.audience === "string" ? req.query.audience : "all";
       if (organization.audience === "individual" && !planningAudienceIsValid(period.share_nonce, audience, req.query.key))
         return res.status(404).json({ error: "Ce lien de planning n’est pas valide." });
-      const interventions = await loadPlanningInterventions(period, audience === "all" ? undefined : audience);
-      return res.json({ period: { label: period.label, from: toIsoDate(period.date_debut), to: toIsoDate(period.date_fin),
-        show_timeline: period.show_timeline, show_options: period.show_options, show_comments: period.show_comments,
-        show_phones: period.show_phones, show_intervention_prices: period.show_intervention_prices,
-        expires_at: period.expires_at?.toISOString() ?? null }, interventions, reservations: [], gites: [], assignments: [], generated_at: new Date().toISOString() });
+      if (audience !== "all") {
+        const interventions = await loadPlanningInterventions(period, audience);
+        return res.json({ period: { label: period.label, from: toIsoDate(period.date_debut), to: toIsoDate(period.date_fin),
+          show_timeline: period.show_timeline, show_options: period.show_options, show_comments: period.show_comments,
+          show_phones: period.show_phones, show_intervention_prices: period.show_intervention_prices,
+          expires_at: period.expires_at?.toISOString() ?? null }, interventions, reservations: [], gites: [], assignments: [], generated_at: new Date().toISOString() });
+      }
+      await loadPlanningInterventions(period);
     }
     const giteIds = normalizeGiteIds(period.gite_ids);
     const periodEndExclusive = addDays(period.date_fin, 1);
@@ -1191,6 +1202,7 @@ publicRouter.get("/:token", async (req, res, next) => {
         expires_at: period.expires_at?.toISOString() ?? null,
       },
       assignments: serializeAssignments(period),
+      document_events: organization?.document_events,
       gites,
       reservations: reservations.map((reservation) => ({
         ...reservation,

@@ -116,6 +116,20 @@ export const filterArrivalOperationRows = (rows: PrintableOperationRow[], arriva
       ))
     : rows;
 
+export const filterOperationRowsByEvents = (
+  rows: PrintableOperationRow[],
+  events: { arrivals: boolean; departures: boolean },
+) => {
+  if (events.arrivals && events.departures) return rows;
+  return rows.flatMap((row) => {
+    const stays = row.stays.filter((stay) => stay.operations.some((operation) =>
+      (events.arrivals && operation.kind === "arrival") ||
+      (events.departures && operation.kind === "departure")
+    ));
+    return stays.length ? [{ ...row, stays }] : [];
+  });
+};
+
 export const getAlreadyHandledArrivalRowKeys = (rows: PrintableOperationRow[]) => {
   const pendingDepartureByGite = new Set<string>();
   const handledArrivalRows = new Set<string>();

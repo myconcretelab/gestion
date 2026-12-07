@@ -1563,3 +1563,11 @@ export const generatePlanningPdf = (html: string, options: { landscape?: boolean
   await page.setContent(html, { waitUntil: "domcontentloaded" });
   return page.pdf({ format: "A4", landscape: options.landscape ?? false, printBackground: true, displayHeaderFooter: options.pageNumbers ?? false, headerTemplate: "<div></div>", footerTemplate: '<div style="font-family:Arial,sans-serif;font-size:9px;width:100%;text-align:right;padding:0 12mm;color:#667085">Page <span class="pageNumber"></span> / <span class="totalPages"></span></div>', margin: { top: "15mm", bottom: "15mm", left: "12mm", right: "12mm" } });
 });
+
+export const generatePlanningPagePdf = (url: string) => withPageRetry(async (page) => {
+  await page.goto(url, { waitUntil: "domcontentloaded" });
+  await page.locator(".operations-sheet").waitFor({ timeout: 20_000 });
+  await page.evaluate(() => document.fonts.ready);
+  await page.emulateMedia({ media: "print" });
+  return page.pdf({ format: "A4", printBackground: true, preferCSSPageSize: true });
+});

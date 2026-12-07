@@ -29,6 +29,7 @@ type Draft = Pick<
   | "show_phones"
   | "show_options"
   | "show_intervention_prices"
+  | "gite_prices"
   | "arrivals_only"
   | "stay_nights"
   | "expires_at"
@@ -85,7 +86,8 @@ const newDraft = (
   show_comments: false,
   show_phones: false,
   show_options: true,
-  show_intervention_prices: true,
+  show_intervention_prices: false,
+  gite_prices: {},
   arrivals_only: false,
   stay_nights: null,
   expires_at: null,
@@ -94,6 +96,11 @@ const newDraft = (
     version: 1,
     enabled: true,
     audience: "individual",
+    document_events: {
+      arrivals: true,
+      departures: true,
+      gray_handled_arrivals: true,
+    },
     missions: kind === "share" ? [] : [newMission(kind)],
   },
   sms_configs: [
@@ -1368,13 +1375,9 @@ export default function PlanningOrganizationsPanel({
                     [
                       ["show_timeline", "Tableau graphique"],
                       ["show_options", "Options du séjour"],
-                      [
-                        "show_intervention_prices",
-                        "Tarifs et total prévisionnel",
-                      ],
+                      ["show_intervention_prices", "Tarifs par passage et total prévisionnel"],
                       ["show_comments", "Commentaires"],
                       ["show_phones", "Téléphones"],
-                      ["arrivals_only", "Entrées uniquement"],
                       ["is_active", "Lien consultable"],
                     ] as const
                   ).map(([key, label]) => (
@@ -1390,6 +1393,54 @@ export default function PlanningOrganizationsPanel({
                     </label>
                   ))}
                 </div>
+                <fieldset className="po-document-events">
+                  <legend>Événements dans le planning commun</legend>
+                  <p className="po-help">Le tableau reprend les entrées, sorties, options et séjours du planning historique. Les tâches attribuées restent accessibles dans les plannings individuels.</p>
+                  <div className="po-option-grid">
+                    {([
+                      ["arrivals", "Entrées"],
+                      ["departures", "Sorties"],
+                      ["gray_handled_arrivals", "Griser les entrées déjà prises en charge après une sortie"],
+                    ] as const).map(([key, label]) => (
+                      <label className="po-check" key={key}>
+                        <input
+                          type="checkbox"
+                          checked={draft.organization_config.document_events[key]}
+                          disabled={key === "gray_handled_arrivals" && !draft.organization_config.document_events.arrivals}
+                          onChange={(event) => update({ organization_config: {
+                            ...draft.organization_config,
+                            document_events: {
+                              ...draft.organization_config.document_events,
+                              [key]: event.target.checked,
+                            },
+                          } })}
+                        />
+                        {label}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                {draft.show_intervention_prices && (
+                  <div className="po-document-prices">
+                    <p className="po-help">Un tarif par passage et par gîte, comme dans le planning historique. Les forfaits des tâches restent réglés séparément.</p>
+                    {gites.filter((gite) => draft.gite_ids.includes(gite.id)).map((gite) => (
+                      <label key={gite.id}>
+                        {gite.nom} · tarif par passage (€)
+                        <input
+                          type="number"
+                          min={0}
+                          max={100000}
+                          step="0.01"
+                          value={draft.gite_prices[gite.id] ?? 0}
+                          onChange={(event) => update({ gite_prices: {
+                            ...draft.gite_prices,
+                            [gite.id]: Number(event.target.value) || 0,
+                          } })}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                )}
                 <label>
                   Durée minimale des séjours affichés (nuits)
                   <input
@@ -1426,7 +1477,7 @@ export default function PlanningOrganizationsPanel({
                 <section className="po-review" role="status">
                   <h3>Prêt à appliquer</h3>
                   <p>
-                    <strong>{review.count} intervention(s)</strong> concernée(s)
+                    <strong>{review.count} tâche(s) automatisée(s)</strong> concernée(s)
                     · {review.assignments} attribution(s) à reprendre.
                   </p>
                   {review.conflicts > 0 && (
@@ -1533,14 +1584,24 @@ export default function PlanningOrganizationsPanel({
               {notice}
             </p>
           )}
-          <PlanningDocument
-            label={document.period.label}
-            from={document.period.from}
-            to={document.period.to}
-            rows={document.interventions}
-            prices={document.period.show_intervention_prices}
-            timeline={document.period.show_timeline}
-          />
+          {!documentWorker && document.period.is_active ? (
+            <div className="po-historical-preview">
+              <p className="po-help">Aperçu du document commun, identique au lien partagé et au PDF.</p>
+              <iframe
+                title={`Planning commun ${document.period.label}`}
+                src={new URL(document.period.public_path, window.location.origin).toString()}
+              />
+            </div>
+          ) : (
+            <PlanningDocument
+              label={document.period.label}
+              from={document.period.from}
+              to={document.period.to}
+              rows={document.interventions}
+              prices={document.period.show_intervention_prices}
+              timeline={document.period.show_timeline}
+            />
+          )}
           <details className="po-legacy">
             <summary>Messages et gestion du partage</summary>
             <p>

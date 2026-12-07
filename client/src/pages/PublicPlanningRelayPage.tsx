@@ -8,7 +8,9 @@ import {
   diffUtcDays,
   enumerateIsoDates,
   filterArrivalOperationRows,
+  filterOperationRowsByEvents,
   getBillableOperationRows,
+  getAlreadyHandledArrivalRowKeys,
   getDisplayedHandledArrivalRowKeys,
   getInterventionPrice,
   getInterventionPriceTotal,
@@ -89,8 +91,12 @@ const PublicPlanningRelayPage = () => {
   const [data, setData] = useState<PublicPlanningRelayResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [hidePastDays, setHidePastDays] = useState(true);
-  const [showTimeline, setShowTimeline] = useState(false);
+  const [hidePastDays, setHidePastDays] = useState(
+    () => !new URLSearchParams(window.location.search).has("print_all"),
+  );
+  const [showTimeline, setShowTimeline] = useState(
+    () => new URLSearchParams(window.location.search).has("print_all"),
+  );
   const [brand, setBrand] = useState<PublicInstallationConfig["organization"] | null>(null);
 
   const load = useCallback(async (silent = false) => {
@@ -142,21 +148,30 @@ const PublicPlanningRelayPage = () => {
     () => data ? buildPrintableOperationRows(allDays, data.reservations) : [],
     [allDays, data],
   );
+  const documentEvents = data?.document_events;
   const operationsByDate = useMemo(
     () => data
-      ? filterArrivalOperationRows(buildPrintableOperationRows(days, data.reservations), data.period.arrivals_only)
+      ? documentEvents
+        ? filterOperationRowsByEvents(buildPrintableOperationRows(days, data.reservations), documentEvents)
+        : filterArrivalOperationRows(buildPrintableOperationRows(days, data.reservations), data.period.arrivals_only)
       : [],
-    [data, days],
+    [data, days, documentEvents],
   );
   const allDisplayedOperationsByDate = useMemo(
     () => data
-      ? filterArrivalOperationRows(allOperationsByDate, data.period.arrivals_only)
+      ? documentEvents
+        ? filterOperationRowsByEvents(allOperationsByDate, documentEvents)
+        : filterArrivalOperationRows(allOperationsByDate, data.period.arrivals_only)
       : [],
-    [allOperationsByDate, data],
+    [allOperationsByDate, data, documentEvents],
   );
   const alreadyHandledArrivalRows = useMemo(
-    () => getDisplayedHandledArrivalRowKeys(allOperationsByDate, data?.period.arrivals_only ?? false),
-    [allOperationsByDate, data?.period.arrivals_only],
+    () => documentEvents
+      ? documentEvents.arrivals && documentEvents.gray_handled_arrivals
+        ? getAlreadyHandledArrivalRowKeys(allOperationsByDate)
+        : new Set<string>()
+      : getDisplayedHandledArrivalRowKeys(allOperationsByDate, data?.period.arrivals_only ?? false),
+    [allOperationsByDate, data?.period.arrivals_only, documentEvents],
   );
   const interventionCount = getBillableOperationRows(operationsByDate, alreadyHandledArrivalRows).length;
   const interventionPriceByGiteId = useMemo(
