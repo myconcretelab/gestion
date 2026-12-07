@@ -12,10 +12,12 @@ import type {
   PlanningRelaySmsConfig,
   PlanningRelayMessageChannelStatus,
   PlanningRelaySmsProgrammeTemplate,
+  PublicPlanningRelayResponse,
 } from "../../utils/types";
 import type { ActionResponse } from "./types";
 import ReservationDetailsDrawer from "../shared/ReservationDetailsDrawer";
 import PlanningDocument from "./PlanningDocument";
+import PublicPlanningRelayPage from "../PublicPlanningRelayPage";
 import "./planning.css";
 
 type Draft = Pick<
@@ -153,6 +155,7 @@ export default function PlanningOrganizationsPanel({
   const [document, setDocument] = useState<{
     period: PlanningRelayPeriod;
     interventions: PlanningIntervention[];
+    sharedDocument?: PublicPlanningRelayResponse;
   } | null>(null);
   const [documentWorker, setDocumentWorker] = useState("");
   const [canManage, setCanManage] = useState(false);
@@ -236,7 +239,14 @@ export default function PlanningOrganizationsPanel({
       }>(
         `/planning-relay-periods/${period.id}/interventions${worker ? `?worker=${encodeURIComponent(worker)}` : ""}`,
       );
-      setDocument(result);
+      const publicAvailable = result.period.is_active &&
+        (!result.period.expires_at || new Date(result.period.expires_at).getTime() >= Date.now());
+      const sharedDocument = !worker && publicAvailable
+        ? await apiFetch<PublicPlanningRelayResponse>(
+            result.period.public_path.replace(/^\/r\//, "/public/planning-relay/"),
+          )
+        : undefined;
+      setDocument({ ...result, sharedDocument });
       setDocumentWorker(worker);
     });
   const save = async () => {
@@ -1584,13 +1594,10 @@ export default function PlanningOrganizationsPanel({
               {notice}
             </p>
           )}
-          {!documentWorker && document.period.is_active ? (
+          {!documentWorker && document.sharedDocument ? (
             <div className="po-historical-preview">
               <p className="po-help">Aperçu du document commun, identique au lien partagé et au PDF.</p>
-              <iframe
-                title={`Planning commun ${document.period.label}`}
-                src={new URL(document.period.public_path, window.location.origin).toString()}
-              />
+              <PublicPlanningRelayPage previewData={document.sharedDocument} embedded />
             </div>
           ) : (
             <PlanningDocument

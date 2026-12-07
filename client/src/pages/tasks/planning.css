@@ -153,13 +153,14 @@
 .po-document-drawer {
   width: min(1050px, 100vw) !important;
 }
-.po-historical-preview iframe {
-  display: block;
-  width: 100%;
-  height: min(75vh, 1050px);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: #fff;
+.po-historical-preview .public-relay-page {
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+  gap: 0;
+}
+.po-historical-preview .operations-sheet {
+  box-shadow: none;
 }
 .po-document-events {
   border: 0;
