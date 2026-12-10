@@ -1,3 +1,26 @@
+.desktop-reservation-dialog {
+  --reservation-label: color-mix(in srgb, var(--muted) 76%, var(--card));
+}
+
+.desktop-reservation-dialog :is(label, legend, .field, .reservation-dialog__summary-item small) {
+  color: var(--reservation-label);
+  font-weight: 400;
+}
+
+.desktop-reservation-dialog .tourist-tax-switch strong {
+  font-weight: 400;
+}
+
+.desktop-reservation-dialog :is(input, select, textarea, .field > strong) {
+  color: var(--ink);
+}
+
+@media (prefers-contrast: more) {
+  .desktop-reservation-dialog {
+    --reservation-label: var(--ink);
+  }
+}
+
 .reservation-stay__facts .field :is(input, select) {
   min-height: 34px;
   padding: 4px 2px;
@@ -26,6 +49,10 @@
 
 .reservation-price__table th {
   font-weight: 600;
+}
+.reservation-price__table tbody th {
+  color: var(--reservation-label);
+  font-weight: 400;
 }
 .reservation-price__table .reservation-price__amount,
 .reservation-options-table .reservation-options-table__amount {
@@ -86,8 +113,9 @@
 }
 .reservation-options-table thead th {
   background: var(--subtle);
-  color: var(--muted);
+  color: var(--reservation-label);
   font-size: 0.76rem;
+  font-weight: 400;
 }
 .reservation-options-table tbody th {
   font-weight: 600;
@@ -137,5 +165,31 @@
 @media (max-width: 740px) {
   .reservation-options-table-wrap {
     overflow-x: auto;
+  }
+}
+
+@media (min-width: 850px) {
+  .reservation-stay--priced {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .reservation-stay--priced > fieldset:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .reservation-stay--priced .reservation-stay__contacts > h3 {
+    display: flex;
+    min-height: 26px;
+    align-items: center;
+  }
+
+  .desktop-reservation-dialog .reservation-stay--priced .reservation-stay__facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 10px;
+  }
+
+  .desktop-reservation-dialog .reservation-stay--priced .reservation-dialog__date-picker {
+    inset-inline: 0 auto;
   }
 }

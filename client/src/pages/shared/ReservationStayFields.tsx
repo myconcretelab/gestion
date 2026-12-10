@@ -53,9 +53,11 @@ export default function ReservationStayFields({
   const nights = reservationEditNights(draft);
 
   return (
-    <div className="reservation-dialog__fieldset">
+    <div
+      className={`reservation-dialog__fieldset reservation-stay${showAmounts ? " reservation-stay--priced" : ""}`}
+    >
       <fieldset className="reservation-dialog__fieldset" disabled={disabled}>
-        <section className="reservation-dialog__section">
+        <section className="reservation-dialog__section reservation-stay__contacts">
           <h3>Séjour et coordonnées</h3>
           <div className="reservation-dialog__fields reservation-stay__facts">
             <label className="field">
