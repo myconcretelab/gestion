@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import type { HeaderNavItem } from "./HeaderNavigation";
+import type { SettingsMenuItem } from "./pages/settings/settingsNavigation";
 
 const paths = {
   home: "M3 10 12 3l9 7v11H3V10Zm6 11v-7h6v7",
@@ -11,6 +12,8 @@ const paths = {
   user: "M20 21a8 8 0 0 0-16 0M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z",
   settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm8-3 1-1.5-2-3.5-2 .2-1.5-1-1-2.2h-4L9.5 6l-1.5 1-2-.2-2 3.5L5 12l-1 1.5 2 3.5 2-.2 1.5 1 1 2.2h4l1-2.2 1.5-1 2 .2 2-3.5L20 12Z",
   close: "M5 5l14 14M19 5 5 19",
+  back: "m14 6-6 6 6 6",
+  next: "m10 6 6 6-6 6",
   logout: "M10 17l5-5-5-5m5 5H3m9-9h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7",
 } as const;
 type IconName = keyof typeof paths;
@@ -24,14 +27,15 @@ const groups = [
   { id: "documents", label: "Documents", icon: "documents", links: ["/devis", "/contrats", "/factures"] },
   { id: "operations", label: "Exploitation", icon: "grid", links: ["/taches", "/interventions", "/gites", "/tarifs"] },
   { id: "finances", label: "Finances", icon: "wallet", links: ["/frais-professionnels", "/frais-personnels", "/statistiques", "/rapports"] },
-  { id: "settings", label: "Paramètres", icon: "settings", to: "/parametres" },
+  { id: "settings", label: "Paramètres", icon: "settings", links: ["/parametres"] },
   { id: "account", label: "Compte", icon: "user", links: ["/compte/apparence"] },
 ] as const;
 type GroupId = (typeof groups)[number]["id"];
 
-export function DockNavigation({ brand, items, renderLabel, userName, userTitle, canWrite, canViewAmounts, canLogout, logout, sessionExpiresAt, reservationCount, requestsCount }: {
+export function DockNavigation({ brand, items, settingsMenu, renderLabel, userName, userTitle, canWrite, canViewAmounts, canLogout, logout, sessionExpiresAt, reservationCount, requestsCount }: {
   brand: ReactNode;
   items: HeaderNavItem[];
+  settingsMenu: SettingsMenuItem[];
   renderLabel: (item: HeaderNavItem) => ReactNode;
   userName?: string;
   userTitle?: string;
@@ -47,16 +51,25 @@ export function DockNavigation({ brand, items, renderLabel, userName, userTitle,
   const dockRef = useRef<HTMLElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const controls = useRef<Partial<Record<GroupId, HTMLElement | null>>>({});
-  const focusPanelOnOpen = useRef(false);
+  const focusPanel = useRef<true | string | null>(null);
   const [open, setOpen] = useState<GroupId | null>(null);
+  const [settingsTrail, setSettingsTrail] = useState<string[]>([]);
   const [position, setPosition] = useState({ left: 80, top: 90, maxHeight: 500 });
   const visible = groups.map((group) => ({
     ...group,
     destinations: ("to" in group ? [group.to] : group.links)
       .map((path) => items.find((item) => item.to === path))
       .filter((item): item is HeaderNavItem => item !== undefined),
-  })).filter((group) => group.destinations.length > 0 || group.id === "account");
+  })).filter((group) => group.id === "settings"
+    ? settingsMenu.length > 0
+    : group.destinations.length > 0 || group.id === "account");
   const selected = visible.find((group) => group.id === open && "links" in group);
+  const settingsLevel = settingsTrail.reduce(({ label, children }, name) => {
+    const branch = children.find((item) => item.label === name);
+    return branch && "children" in branch ? branch : { label, children };
+  }, { label: "Paramètres", children: settingsMenu });
+  const inSettings = selected?.id === "settings";
+  const panelTitle = inSettings ? settingsLevel.label : selected?.label;
 
   const placePanel = useCallback(() => {
     const control = open ? controls.current[open] : null;
@@ -74,17 +87,20 @@ export function DockNavigation({ brand, items, renderLabel, userName, userTitle,
     });
   }, [open]);
 
-  const linkCount = selected?.destinations.length;
+  const linkCount = inSettings ? settingsLevel.children.length : selected?.destinations.length;
   useLayoutEffect(() => {
     placePanel();
-    if (focusPanelOnOpen.current && panelRef.current) {
-      focusPanelOnOpen.current = false;
-      const target = panelRef.current.querySelector<HTMLElement>(".nav-dock__link")
-        ?? panelRef.current.querySelector<HTMLButtonElement>(".nav-dock__close");
-      target?.focus({ preventScroll: true });
-    }
-  }, [placePanel, linkCount]);
-  useEffect(() => { setOpen(null); }, [location.pathname]);
+    const panel = panelRef.current;
+    if (!focusPanel.current || !panel) return;
+    const destination = focusPanel.current;
+    focusPanel.current = null;
+    const links = Array.from(panel.querySelectorAll<HTMLElement>(".nav-dock__link"));
+    const target = links.find((link) => link.dataset.submenu === destination)
+      ?? links[0] ?? panel.querySelector<HTMLButtonElement>(".nav-dock__close");
+    panel.scrollTop = 0;
+    target?.focus();
+  }, [placePanel, linkCount, panelTitle]);
+  useEffect(() => { setOpen(null); }, [location.key]);
 
   const closePanel = useCallback((id: GroupId) => {
     setOpen(null);
@@ -122,7 +138,8 @@ export function DockNavigation({ brand, items, renderLabel, userName, userTitle,
     <header className="topbar topbar--redesign topbar--dock"><div className="header-identity">{brand}</div></header>
     <nav ref={dockRef} className="nav-dock" aria-label="Navigation principale">
       <div className="nav-dock__rail">{visible.map((group, index) => {
-        const active = group.destinations.some((item) => item.isActive);
+        const active = group.destinations.some((item) => item.isActive)
+          || (group.id === "settings" && settingsMenu.some((item) => item.isActive));
         const className = `nav-dock__button${active ? " nav-dock__button--active" : ""}`;
         const badge = group.id === "stays" ? reservationCount + requestsCount : 0;
         if ("to" in group) {
@@ -136,9 +153,11 @@ export function DockNavigation({ brand, items, renderLabel, userName, userTitle,
           {group.id === "account" && index > 0 ? <span className="nav-dock__separator" aria-hidden="true" /> : null}
           <button ref={(node) => { controls.current[group.id] = node; }} type="button"
             className={className} aria-label={group.label} title={group.label} aria-expanded={open === group.id}
+            aria-current={group.id === "settings" && active ? "location" : undefined}
             aria-controls={open === group.id ? "nav-dock-flyout" : undefined} onKeyDown={(event) => moveFocus(event, index)}
             onClick={(event) => {
-              focusPanelOnOpen.current = event.detail === 0 && open !== group.id;
+              focusPanel.current = event.detail === 0 && open !== group.id ? true : null;
+              if (group.id === "settings") setSettingsTrail([]);
               setOpen(open === group.id ? null : group.id);
             }}>
             <Icon name={group.icon} />
@@ -148,12 +167,33 @@ export function DockNavigation({ brand, items, renderLabel, userName, userTitle,
       })}</div>
       {selected ? <div id="nav-dock-flyout" ref={panelRef} className="nav-dock__flyout" style={position} role="group" aria-labelledby="nav-dock-flyout-title">
         <div className="nav-dock__heading">
-          <strong id="nav-dock-flyout-title">{selected.label}</strong>
+          {inSettings && settingsTrail.length > 0 ? <button type="button" className="nav-dock__back"
+            aria-label={`Retour à ${settingsTrail[settingsTrail.length - 2] ?? "Paramètres"}`}
+            onClick={() => {
+              focusPanel.current = settingsLevel.label;
+              setSettingsTrail(settingsTrail.slice(0, -1));
+            }}><Icon name="back" /></button> : null}
+          <strong id="nav-dock-flyout-title">{panelTitle}</strong>
           <button type="button" className="nav-dock__close" aria-label="Fermer le menu" onClick={() => closePanel(selected.id)}><Icon name="close" /></button>
         </div>
         {selected.id === "account" && userName ? <div className="nav-dock__profile"><strong>{userName}</strong>{userTitle ? <span>{userTitle}</span> : null}</div> : null}
         <div className="nav-dock__links">
-          {selected.destinations.map((item) => <Link key={item.to} to={item.to}
+          {inSettings ? settingsLevel.children.map((item) => "children" in item
+            ? <button key={item.label} type="button" data-submenu={item.label}
+              className={`nav-dock__link nav-dock__submenu${item.isActive ? " nav-dock__link--active" : ""}`}
+              aria-current={item.isActive ? "location" : undefined}
+              onClick={() => {
+                focusPanel.current = true;
+                setSettingsTrail([...settingsTrail, item.label]);
+              }}>
+              <span>{item.label}</span><Icon name="next" />
+            </button>
+            : <Link key={item.to} to={item.to} className={`nav-dock__link${item.isActive ? " nav-dock__link--active" : ""}`}
+              aria-current={item.isActive ? "page" : undefined} onClick={(event) => {
+                if (event.detail === 0) closePanel("settings");
+                else setOpen(null);
+              }}>{item.label}</Link>
+          ) : selected.destinations.map((item) => <Link key={item.to} to={item.to}
             className={`nav-dock__link${item.isActive ? " nav-dock__link--active" : ""}`}
             aria-current={item.isActive ? "page" : undefined} onClick={() => setOpen(null)}>
             {renderLabel(item)}

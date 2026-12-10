@@ -54,14 +54,14 @@ export default function ReservationPaymentSettings() {
   return (
     <section
       className="settings-cluster reservation-payment-settings"
-      aria-labelledby="nav-settings-payments"
+      aria-labelledby="settings-title-payments"
     >
       <div className="settings-cluster__header">
         <div>
           <div className="settings-cluster__eyebrow">Réservations</div>
-          <h2 className="settings-cluster__title">
+          <h1 id="settings-title-payments" className="settings-cluster__title">
             Règlements des réservations
-          </h2>
+          </h1>
         </div>
         <p className="settings-cluster__text">
           Choisissez le montant proposé au premier règlement et le suivi des

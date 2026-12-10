@@ -4899,12 +4899,12 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
             <section
               id="settings-security"
               className="settings-cluster"
-              aria-labelledby="nav-settings-security"
+              aria-labelledby="settings-title-security"
             >
             <div className="settings-cluster__header">
               <div>
                 <div className="settings-cluster__eyebrow">Sécurité</div>
-                <h2 className="settings-cluster__title">Accès serveur</h2>
+                <h1 id="settings-title-security" className="settings-cluster__title">Accès serveur</h1>
               </div>
               <p className="settings-cluster__text">
                 Le mot de passe administrateur est hashé côté serveur et la
@@ -5064,12 +5064,12 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
             <section
               id="settings-import-log"
               className="settings-cluster"
-              aria-labelledby="nav-settings-import-log"
+              aria-labelledby="settings-title-import-log"
             >
             <div className="settings-cluster__header">
               <div>
                 <div className="settings-cluster__eyebrow">Traçabilité</div>
-                <h2 className="settings-cluster__title">Journal des imports</h2>
+                <h1 id="settings-title-import-log" className="settings-cluster__title">Journal des imports</h1>
               </div>
               <p className="settings-cluster__text">
                 Gardez une trace claire des imports réellement appliqués et de
@@ -5285,12 +5285,12 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
             <section
               id="settings-sms"
               className="settings-cluster"
-              aria-labelledby="nav-settings-sms"
+              aria-labelledby="settings-title-sms"
             >
             <div className="settings-cluster__header">
               <div>
                 <div className="settings-cluster__eyebrow">Communication</div>
-                <h2 className="settings-cluster__title">SMS</h2>
+                <h1 id="settings-title-sms" className="settings-cluster__title">SMS</h1>
               </div>
               <p className="settings-cluster__text">
                 Gérez les textes optionnels utilisés dans la prise de
@@ -5438,13 +5438,13 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
             <section
               id="settings-email-texts"
               className="settings-cluster"
-              aria-labelledby="nav-settings-email-texts"
+              aria-labelledby="settings-title-email-texts"
             >
             <EmailTextPreviewProvider>
             <div className="settings-cluster__header">
               <div>
                 <div className="settings-cluster__eyebrow">Communication</div>
-                <h2 className="settings-cluster__title">Emails</h2>
+                <h1 id="settings-title-email-texts" className="settings-cluster__title">Emails</h1>
               </div>
               <p className="settings-cluster__text">
                 Définissez les sujets et textes par défaut utilisés pour les
@@ -6273,12 +6273,12 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
             <section
               id="settings-smartlife"
               className="settings-cluster"
-              aria-labelledby="nav-settings-smartlife"
+              aria-labelledby="settings-title-smartlife"
             >
             <div className="settings-cluster__header">
               <div>
                 <div className="settings-cluster__eyebrow">Domotique</div>
-                <h2 className="settings-cluster__title">Smart Life</h2>
+                <h1 id="settings-title-smartlife" className="settings-cluster__title">Smart Life</h1>
               </div>
               <p className="settings-cluster__text">
                 Activez ou coupez certains interrupteurs avant l'arrivée ou le
@@ -7818,14 +7818,14 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
             <section
               id="settings-source-colors"
               className="settings-cluster"
-              aria-labelledby="nav-settings-source-colors"
+              aria-labelledby="settings-title-source-colors"
             >
             <div className="settings-cluster__header">
               <div>
                 <div className="settings-cluster__eyebrow">Palette</div>
-                <h2 className="settings-cluster__title">
+                <h1 id="settings-title-source-colors" className="settings-cluster__title">
                   Couleurs des sources
-                </h2>
+                </h1>
               </div>
               <p className="settings-cluster__text">
                 Personnalisez les couleurs utilisées dans le calendrier et dans
@@ -8007,14 +8007,14 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
             <section
               id="settings-team"
               className="settings-cluster"
-              aria-labelledby="nav-settings-team"
+              aria-labelledby="settings-title-team"
             >
             <div className="settings-cluster__header">
               <div>
                 <div className="settings-cluster__eyebrow">Équipe</div>
-                <h2 className="settings-cluster__title">
+                <h1 id="settings-title-team" className="settings-cluster__title">
                   Gestionnaires et répartition
-                </h2>
+                </h1>
               </div>
               <p className="settings-cluster__text">
                 Ajoutez rapidement des gestionnaires et gardez une lecture
@@ -8125,12 +8125,12 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
             <section
               id="settings-ical-sources"
               className="settings-cluster"
-              aria-labelledby="nav-settings-ical-sources"
+              aria-labelledby="settings-title-ical-sources"
             >
             <div className="settings-cluster__header">
               <div>
                 <div className="settings-cluster__eyebrow">Distribution</div>
-                <h2 className="settings-cluster__title">Sources iCal</h2>
+                <h1 id="settings-title-ical-sources" className="settings-cluster__title">Sources iCal</h1>
               </div>
               <p className="settings-cluster__text">
                 Centralisez les sources entrantes et leur configuration.
@@ -8697,12 +8697,12 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
             <section
               id="settings-ical-exports"
               className="settings-cluster"
-              aria-labelledby="nav-settings-ical-exports"
+              aria-labelledby="settings-title-ical-exports"
             >
             <div className="settings-cluster__header">
               <div>
                 <div className="settings-cluster__eyebrow">Publication OTA</div>
-                <h2 className="settings-cluster__title">Exports iCal OTA</h2>
+                <h1 id="settings-title-ical-exports" className="settings-cluster__title">Exports iCal OTA</h1>
               </div>
               <p className="settings-cluster__text">
                 Gérez les flux iCal publics publiés pour les OTA.
@@ -8867,14 +8867,14 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
             <section
               id="settings-ical-sync"
               className="settings-cluster"
-              aria-labelledby="nav-settings-ical-sync"
+              aria-labelledby="settings-title-ical-sync"
             >
             <div className="settings-cluster__header">
               <div>
                 <div className="settings-cluster__eyebrow">Automatisation</div>
-                <h2 className="settings-cluster__title">
+                <h1 id="settings-title-ical-sync" className="settings-cluster__title">
                   Synchronisation iCal
-                </h2>
+                </h1>
               </div>
               <p className="settings-cluster__text">
                 Pilotez le cron iCal, les imports automatiques et la
@@ -9107,14 +9107,14 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
             <section
               id="settings-imports"
               className="settings-cluster"
-              aria-labelledby="nav-settings-imports"
+              aria-labelledby="settings-title-imports"
             >
             <div className="settings-cluster__header">
               <div>
                 <div className="settings-cluster__eyebrow">
                   Imports externes
                 </div>
-                <h2 className="settings-cluster__title">Pump</h2>
+                <h1 id="settings-title-imports" className="settings-cluster__title">Pump</h1>
               </div>
               <p className="settings-cluster__text">
                 Déclenchement, contrôle de session et import des réservations

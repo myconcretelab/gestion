@@ -98,6 +98,8 @@ html[data-template] .app .topbar.topbar--dock {
   border-bottom: 1px solid var(--border);
   font-size: 1rem;
 }
+.nav-dock__heading strong { flex: 1; }
+.nav-dock__back,
 .nav-dock__close {
   display: grid;
   place-items: center;
@@ -112,8 +114,9 @@ html[data-template] .app .topbar.topbar--dock {
   color: var(--muted);
   cursor: pointer;
 }
-.nav-dock__close svg { width: 17px; height: 17px; }
-.nav-dock__close:hover { background: var(--primary-soft); color: var(--primary-ink); }
+.nav-dock__back { margin-inline: -5px 5px; }
+.nav-dock__heading :is(.nav-dock__back, .nav-dock__close) svg { width: 17px; height: 17px; }
+.nav-dock__heading :is(.nav-dock__back, .nav-dock__close):hover { background: var(--primary-soft); color: var(--primary-ink); }
 .nav-dock__links { display: grid; gap: 2px; }
 .nav-dock__heading + .nav-dock__links { margin-top: 5px; }
 .nav-dock__link {
@@ -136,6 +139,7 @@ html[data-template] .app .topbar.topbar--dock {
   cursor: pointer;
 }
 .nav-dock__link > svg { flex: none; width: 17px; height: 17px; }
+.nav-dock__submenu { justify-content: space-between; }
 .nav-dock__link:hover,
 .nav-dock__link--active { background: var(--primary-soft); color: var(--primary-ink); }
 .nav-dock__link .nav-item-label { width: 100%; justify-content: space-between; }
@@ -150,6 +154,12 @@ html[data-template] .app .topbar.topbar--dock {
 @media (prefers-reduced-motion: reduce) {
   .nav-dock__flyout { animation: none; }
   .nav-dock__button { transition: none; }
+}
+@media (min-width: 601px) {
+  .app > .content:has(.settings-page--dock) {
+    width: calc(100% - 76px);
+    margin-inline-start: max(76px, calc((100% - 1280px) / 2));
+  }
 }
 @media (max-width: 600px) {
   .app .topbar.topbar--dock,
@@ -167,5 +177,6 @@ html[data-template] .app .topbar.topbar--dock {
   .nav-dock__separator { width: 1px; height: 24px; }
   .nav-dock__button { width: clamp(38px, calc((100vw - 50px) / 7), 42px); }
   .nav-dock__button:hover { transform: none; }
-  .app > .content { padding-bottom: calc(90px + var(--safe-area-bottom)); }
+  .app > .content,
+  .app > .content:has(.settings-page--dock) { padding-bottom: calc(90px + var(--safe-area-bottom)); }
 }

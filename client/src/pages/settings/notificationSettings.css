@@ -15,25 +15,7 @@
   margin: 0.4rem 0 0;
 }
 
-.owner-notifications__tabs {
-  display: flex;
-  gap: 1rem;
-  margin: 1.25rem 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.owner-notifications__tabs a {
-  padding: 0.6rem 0.3rem 0.75rem;
-  border-bottom: 3px solid transparent;
-  color: var(--muted);
-  font-weight: 650;
-  text-decoration: none;
-}
-
-.owner-notifications__tabs a[aria-current="page"] {
-  border-bottom-color: var(--primary);
-  color: var(--ink);
-}
+.owner-notifications__header { margin-bottom: 1.25rem; }
 
 .owner-notifications__hint {
   margin-bottom: 1rem;

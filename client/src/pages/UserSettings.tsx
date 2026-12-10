@@ -238,8 +238,8 @@ const UserSettings = ({ currentUserId, onAuthSessionUpdated }: {
     catch (reason) { setError(reason instanceof Error ? reason.message : "Impossible de supprimer l’utilisateur."); } finally { setBusyId(null); }
   };
   const selected = users.find((user) => user.id === selectedId) ?? null;
-  return <section id="settings-users" className="settings-cluster" aria-labelledby="nav-settings-users">
-    <div className="settings-cluster__header"><div><div className="settings-cluster__eyebrow">Accès</div><h2 className="settings-cluster__title">Utilisateurs et privilèges</h2></div><p className="settings-cluster__text">Toutes les informations des personnes, leurs statuts et leurs droits sont gérés ici. Les utilisateurs propriétaires sont ensuite proposés dans les fiches des gîtes.</p></div>
+  return <section id="settings-users" className="settings-cluster" aria-labelledby="settings-title-users">
+    <div className="settings-cluster__header"><div><div className="settings-cluster__eyebrow">Accès</div><h1 id="settings-title-users" className="settings-cluster__title">Utilisateurs et privilèges</h1></div><p className="settings-cluster__text">Toutes les informations des personnes, leurs statuts et leurs droits sont gérés ici. Les utilisateurs propriétaires sont ensuite proposés dans les fiches des gîtes.</p></div>
     {notice ? <div className="note note--success">{notice}</div> : null}{error ? <div className="note">{error}</div> : null}
     <div className="card user-list-card"><div className="user-list-toolbar"><div><div className="section-title">Droits par statut</div><span className="field-hint">Les propriétaires / administrateurs ont tous les droits et peuvent gérer les accès des autres utilisateurs.</span></div></div>
       <div className="table-wrap"><table className="table user-list-table status-preset-table"><thead><tr><th>Statut</th><th>Droits</th><th>Pages</th><th className="table-actions-cell">Actions</th></tr></thead><tbody>
