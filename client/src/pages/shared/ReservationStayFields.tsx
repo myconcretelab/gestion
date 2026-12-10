@@ -193,11 +193,8 @@ export default function ReservationStayFields({
                 value={draft.booking_source}
                 onChange={(event) => update({ booking_source: event.target.value })}
               >
-                {!bookingSources.includes(draft.booking_source) ? (
-                  <option>{draft.booking_source}</option>
-                ) : null}
-                {bookingSources.map((source) => (
-                  <option key={source}>{source}</option>
+                {bookingSources.options(draft.booking_source).map(({ key, label }) => (
+                  <option key={key} value={key}>{label}</option>
                 ))}
               </select>
             </label>

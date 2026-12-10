@@ -33,6 +33,7 @@ const PurchaseInvoicesPage = lazy(() => import("./pages/PurchaseInvoicesPage"));
 const SandboxWorkshopPage = lazy(() => import("./pages/SandboxWorkshopPage"));
 const SeasonRatesPage = lazy(() => import("./pages/SeasonRatesPage"));
 const SettingsPage = lazy(() => import("./features/settings"));
+const BookingChannelSettings = lazy(() => import("./pages/settings/BookingChannelSettings"));
 const AppearanceSettings = lazy(() => import("./pages/AppearanceSettings"));
 const NotificationSettings = lazy(() => import("./pages/settings/NotificationSettings"));
 const IntervenantsPage = lazy(() => import("./pages/IntervenantsPage"));
@@ -1012,6 +1013,7 @@ const App = () => {
             <Route path="/parametres/apparence" element={<Navigate to="/compte/apparence" replace />} />
             <Route path="/compte/apparence" element={<div className="settings-page"><div className="settings-content"><AppearanceSettings /></div></div>} />
             <Route path="/parametres/widgets" element={<PageAccess allowed={canAccessPage("today")}><SettingsPage currentUser={currentUser} onAuthSessionUpdated={(session) => { setCurrentAuthUser(session.user); setAuthSession(session); }} /></PageAccess>} />
+            <Route path="/parametres/canaux-reservation" element={<PageAccess allowed={canAccessPage("settings")}><SettingsShell><BookingChannelSettings icalEnabled={moduleEnabled("ical") && (!isAuthRequired || currentUser?.permissions.isOwner === true)} /></SettingsShell></PageAccess>} />
             {(["organisation", "entreprises", "hebergements", "documents", "canaux", "connexions", "equipe-acces", "donnees", "systeme"] as const).map((section) => (
               <Route key={section} path={`/parametres/${section}`} element={<PageAccess allowed={canAccessPage("settings")}><ProductSettingsPage /></PageAccess>} />
             ))}

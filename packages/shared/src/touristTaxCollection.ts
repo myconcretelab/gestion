@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AUTOMATIC_PAYMENT_PLATFORMS } from "./reservationPayments.js";
+import { AUTOMATIC_PAYMENT_PLATFORMS, bookingChannelMatchKey } from "./reservationPayments.js";
 import {
   createTouristTaxStay,
   type TouristTaxSettings,
@@ -34,6 +34,7 @@ export type TouristTaxCollectionSettings = z.infer<
 >;
 export type TouristTaxCollectionResponse = TouristTaxCollectionSettings & {
   sources: string[];
+  channels?: import("./bookingChannels.js").BookingChannelOption[];
 };
 const date = z
   .string()
@@ -99,7 +100,8 @@ export const touristTaxCollectionRule = (
   settings.rules.find(
     (rule) =>
       rule.source.toLocaleLowerCase() === source.trim().toLocaleLowerCase(),
-  ) ?? { source, collector: "unknown", price: "gite" };
+  ) ?? settings.rules.find((rule) => bookingChannelMatchKey(rule.source) === bookingChannelMatchKey(source))
+    ?? { source, collector: "unknown", price: "gite" };
 
 /** Saved manual exceptions and frozen rates survive changes to an origin's defaults. */
 export function applyTouristTaxCollection(

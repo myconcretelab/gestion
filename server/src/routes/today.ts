@@ -8,7 +8,7 @@ import {
   updateIcalConflictRecord,
   type IcalConflictResolutionAction,
 } from "../services/icalConflicts.js";
-import { readSourceColorSettings } from "../services/sourceColorSettings.js";
+import { readBookingSourceColors } from "../services/bookingChannels.js";
 import { loadLiveReservationEnergySummaries } from "../services/smartlifeEnergyTracking.js";
 import { buildStatisticsReservationSegments } from "../services/statistics.js";
 import {
@@ -591,7 +591,7 @@ router.get("/overview/primary", async (req, res, next) => {
       notification_days: notificationDays,
       gites,
       reservations,
-      source_colors: readSourceColorSettings().colors,
+      source_colors: await readBookingSourceColors(),
       revenue_averages: revenueAverages,
       cleaning_assignees: cleaningAssignees.map((item) => ({ id: item.id, name: item.display_name })),
       task_summaries_by_gite: taskSummariesByGite,
@@ -771,7 +771,7 @@ router.get(
       return Object.fromEntries((await loadLiveReservationEnergySummaries(smartlifeConfig, reservations)).entries());
     },
     readTraceabilityLog,
-    readSourceColors: () => readSourceColorSettings().colors,
+    readSourceColors: readBookingSourceColors,
   })
 );
 
@@ -901,10 +901,11 @@ router.post("/ical-conflicts/:id/resolve", async (req, res, next) => {
                 ? reservation.prix_total
                 : enrichedDuplicate?.prix_total ?? reservation.prix_total,
             source_paiement:
-              incomingSnapshot.final_source ??
+              (incomingSnapshot.booking_source ? incomingSnapshot.source_paiement : incomingSnapshot.final_source) ??
               incomingSnapshot.source_paiement ??
               reservation.source_paiement ??
               enrichedDuplicate?.source_paiement,
+            booking_source: reservation.booking_source ?? incomingSnapshot.booking_source,
             commentaire: reservation.commentaire || enrichedDuplicate?.commentaire || undefined,
             airbnb_url: incomingSnapshot.airbnb_url ?? reservation.airbnb_url ?? enrichedDuplicate?.airbnb_url,
           },

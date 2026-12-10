@@ -1,7 +1,8 @@
+import { useBookingSourceOptions } from "../../utils/bookingSourceOptions";
 import HelpPopover from "./HelpPopover";
 import helpDocumentation from "./helpDocumentation";
 import { dispatchBookingRequestsChanged } from "../../utils/bookingRequestsBadge";
-import { BOOKING_SOURCES, getBookingSource } from "@contrats/shared";
+import { getBookingSource } from "@contrats/shared";
 import { createPortal } from "react-dom";
 import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { apiFetch, buildApiUrl, isApiError } from "../../utils/api";
@@ -91,6 +92,7 @@ const CloseIcon = () => (
 );
 
 const ContractReturnDrawer = ({ open, contract, mode = "return", onClose, onUpdated }: ContractReturnDrawerProps) => {
+  const bookingSources = useBookingSourceOptions();
   const documentOnly = mode === "signed-document";
   const titleId = useId();
   const firstFieldRef = useRef<HTMLInputElement | null>(null);
@@ -610,9 +612,9 @@ const ContractReturnDrawer = ({ open, contract, mode = "return", onClose, onUpda
                       onChange={(event) => setReservationPaymentSource(event.target.value)}
                     >
                       <option value="">À renseigner</option>
-                      {BOOKING_SOURCES.map((item) => (
-                        <option key={item} value={item}>
-                          {item}
+                      {bookingSources.options(reservationPaymentSource).map(({ key, label }) => (
+                        <option key={key} value={key}>
+                          {label}
                         </option>
                       ))}
                     </select>

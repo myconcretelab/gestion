@@ -1,6 +1,7 @@
+import { useBookingSourceOptions } from "../utils/bookingSourceOptions";
 import HelpPopover from "./shared/HelpPopover";
 import helpDocumentation from "./shared/helpDocumentation";
-import { BOOKING_SOURCES, getBookingSource, type ReservationPaymentTracking } from "@contrats/shared";
+import { getBookingSource, type ReservationPaymentTracking } from "@contrats/shared";
 import { reservationPaymentChanged } from "./shared/ReservationPaymentsEditor";
 import TodayReservationClickSetting from "./shared/TodayReservationClickSetting";
 import DesktopReservationDialog, { type DesktopReservationSelection } from "./shared/DesktopReservationDialog";
@@ -665,6 +666,7 @@ const WidgetSettingsIcon = () => (
 );
 
 const TodayPage = ({ currentUser }: { currentUser?: AppUser | null }) => {
+  const bookingSources = useBookingSourceOptions();
   const navigate = useNavigate();
   const [widgetPreferences, setWidgetPreferences] = useState<TodayWidgetPreferences>(() =>
     readTodayWidgetPreferences(currentUser?.id)
@@ -2526,7 +2528,7 @@ const TodayPage = ({ currentUser }: { currentUser?: AppUser | null }) => {
 
                     <div className="today-event-card__aside" {...(usesViewportScroll ? getReservationCardActionProps(event) : {})}>
                       <div className="today-event-card__meta">
-                        <span>{event.source || "A définir"}</span>
+                        <span>{event.source ? bookingSources.label(event.source) : "À préciser"}</span>
                         <span>{event.primaryReservation.nb_adultes} adulte(s)</span>
                       </div>
 
@@ -2660,7 +2662,8 @@ const TodayPage = ({ currentUser }: { currentUser?: AppUser | null }) => {
               ? {
                   label: "Origine de la réservation",
                   value: getBookingSource(mobileActionReservation),
-                  options: BOOKING_SOURCES,
+                  options: bookingSources.options(getBookingSource(mobileActionReservation)).map(({ key }) => key),
+                  optionLabel: bookingSources.label,
                   busy: sourceUpdating,
                   error: sourceUpdateError,
                   onChange: (source) => {

@@ -10,7 +10,7 @@ import {
 import { apiFetch } from "../../utils/api";
 import { canCurrentUserWritePage } from "../../utils/auth";
 import { getContrastTextColor } from "../../utils/paymentColors";
-import OtaChannelSettings from "./OtaChannelSettings";
+import { Link } from "react-router-dom";
 import StripeConnectSettings from "./StripeConnectSettings";
 
 export default function ReservationPaymentSettings() {
@@ -94,10 +94,11 @@ export default function ReservationPaymentSettings() {
               setError("");
               setNotice("");
               try {
+                const { platforms: _platforms, ...general } = settings;
                 setSettings(
                   await apiFetch<Settings>("/settings/reservation-payments", {
-                    method: "PUT",
-                    json: settings,
+                    method: "PATCH",
+                    json: general,
                   }),
                 );
                 setNotice(
@@ -184,7 +185,7 @@ export default function ReservationPaymentSettings() {
                 </span>
               </HelpPopover>
             </div>
-            <OtaChannelSettings value={settings.platforms} automatic={settings.platform_payments_received_automatically} disabled={busy || !canCurrentUserWritePage("settings")} onChange={platforms => { setSettings({ ...settings, platforms }); setNotice(""); }} />
+            <Link to="/parametres/canaux-reservation">Commissions et règlements par canal</Link>
             <fieldset
               className="reservation-shortcut-settings"
               disabled={busy || !canCurrentUserWritePage("settings")}

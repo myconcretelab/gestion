@@ -121,6 +121,7 @@ export * from "./bookingRequestOptionDetails.js";
 
 export * from "./bookingEmailTemplates.js";
 export * from "./reservationPayments.js";
+export * from "./bookingChannels.js";
 
 export * from "./reports.js";
 export * from "./nightOperations.js";

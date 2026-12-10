@@ -41,7 +41,7 @@ type OverviewHandlerDependencies = {
     reservations: OverviewReservation[]
   ) => Promise<Map<string, Record<string, unknown>> | Record<string, Record<string, unknown>>>;
   readTraceabilityLog: () => RecentImportLogEntry[];
-  readSourceColors: () => Record<string, string>;
+  readSourceColors: () => Record<string, string> | Promise<Record<string, string>>;
 };
 
 const getRecentActivitySince = () => {
@@ -177,7 +177,7 @@ export const createOverviewHandler = (deps: OverviewHandlerDependencies): Reques
     );
 
     const openIcalConflicts = deps.listOpenIcalConflicts();
-    const [gites, reservations, unassignedCount, recentAppActivity, conflictReservations, newReservations] = await Promise.all([
+    const [gites, reservations, unassignedCount, recentAppActivity, conflictReservations, newReservations, sourceColors] = await Promise.all([
       deps.loadGites(),
       deps.loadReservations(today, endExclusive),
       deps.countUnassignedReservations(today, endExclusive),
@@ -186,6 +186,7 @@ export const createOverviewHandler = (deps: OverviewHandlerDependencies): Reques
         ? deps.loadConflictReservations(openIcalConflicts.map((item) => item.reservation_id))
         : Promise.resolve([]),
       deps.buildNewReservations(notificationSince, new Date()),
+      deps.readSourceColors(),
     ]);
 
     const liveEnergyByReservationId = toLiveEnergyMap(await deps.loadLiveEnergyByReservationId(reservations));
@@ -207,7 +208,7 @@ export const createOverviewHandler = (deps: OverviewHandlerDependencies): Reques
         ...reservation,
         ...(liveEnergyByReservationId.get(reservation.id) ?? {}),
       })),
-      source_colors: deps.readSourceColors(),
+      source_colors: sourceColors,
       unassigned_count: unassignedCount,
       new_reservations: newReservations,
       recent_import_log: recentImportLog,

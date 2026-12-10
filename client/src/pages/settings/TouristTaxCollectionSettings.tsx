@@ -2,12 +2,7 @@ import HelpPopover from "../shared/HelpPopover";
 import helpDocumentation from "../shared/helpDocumentation";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  touristTaxCollectionRule,
-  type TouristTaxCollectionResponse,
-  type TouristTaxCollectionRule,
-  type TouristTaxReapplyPreview,
-} from "@contrats/shared";
+import { type TouristTaxReapplyPreview } from "@contrats/shared";
 import { apiFetch } from "../../utils/api";
 import { canCurrentUserWritePage } from "../../utils/auth";
 import { formatEuro } from "../../utils/format";
@@ -22,11 +17,7 @@ const collectorLabel = (collector: string, platform: string) =>
         ? "Non applicable"
         : "À préciser";
 export default function TouristTaxCollectionSettings() {
-  const [settings, setSettings] = useState<TouristTaxCollectionResponse | null>(
-    null,
-  );
   const [busy, setBusy] = useState(false);
-  const [dirty, setDirty] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [from, setFrom] = useState(() => `${new Date().getFullYear()}-01-01`);
@@ -35,17 +26,11 @@ export default function TouristTaxCollectionSettings() {
   const [gites, setGites] = useState<Array<{ id: string; nom: string }>>([]);
   const [overrideManual, setOverrideManual] = useState(false);
   const [preview, setPreview] = useState<TouristTaxReapplyPreview | null>(null);
-  const writable = canCurrentUserWritePage("settings");
-  const canReapply = writable && canCurrentUserWritePage("reservations");
+  const canReapply =
+    canCurrentUserWritePage("settings") &&
+    canCurrentUserWritePage("reservations");
   useEffect(() => {
     const controller = new AbortController();
-    apiFetch<TouristTaxCollectionResponse>("/settings/tourist-tax-collection", {
-      signal: controller.signal,
-    })
-      .then(setSettings)
-      .catch((reason) => {
-        if (!controller.signal.aborted) setError(reason.message);
-      });
     apiFetch<Array<{ id: string; nom: string }>>("/gites", {
       signal: controller.signal,
     })
@@ -53,26 +38,6 @@ export default function TouristTaxCollectionSettings() {
       .catch(() => {});
     return () => controller.abort();
   }, []);
-  const updateRule = (
-    source: string,
-    change: Partial<TouristTaxCollectionRule>,
-  ) => {
-    if (!settings) return;
-    const rule = { ...touristTaxCollectionRule(source, settings), ...change };
-    setSettings({
-      ...settings,
-      rules: [
-        ...settings.rules.filter(
-          (item) =>
-            item.source.toLocaleLowerCase() !== source.toLocaleLowerCase(),
-        ),
-        rule,
-      ],
-    });
-    setDirty(true);
-    setPreview(null);
-    setNotice("");
-  };
   const run = async (action: () => Promise<void>) => {
     setBusy(true);
     setError("");
@@ -101,7 +66,10 @@ export default function TouristTaxCollectionSettings() {
       <div className="settings-cluster__header">
         <div>
           <div className="settings-cluster__eyebrow">Hébergements</div>
-          <h1 id="settings-title-tourist-tax" className="settings-cluster__title">
+          <h1
+            id="settings-title-tourist-tax"
+            className="settings-cluster__title"
+          >
             Taxe de séjour
             <HelpPopover
               label="Taxe de séjour"
@@ -134,123 +102,19 @@ export default function TouristTaxCollectionSettings() {
           {notice}
         </p>
       )}
-      <form
-        className="card settings-card"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!settings) return;
-          void run(async () => {
-            const saved = await apiFetch<{ rules: TouristTaxCollectionRule[] }>(
-              "/settings/tourist-tax-collection",
-              { method: "PUT", json: { rules: settings.rules } },
-            );
-            setSettings({ ...settings, ...saved });
-            setDirty(false);
-            setPreview(null);
-            setNotice(
-              "Règles enregistrées. Elles préremplissent les nouvelles réservations et les imports. Les séjours existants conservent leurs choix.",
-            );
-          });
-        }}
-      >
-        <h3>
-          Collecte selon l’origine
-          <HelpPopover
-            label="Collecte selon l’origine"
-            documentationHref={helpDocumentation(
-              "docs/tourist-tax.md",
-              "séjours-et-documents",
-            )}
-          >
-            « Taxe comprise » isole la taxe du prix saisi. « Taxe non comprise » l’ajoute si
-            le gestionnaire la collecte. Les nouveaux canaux de la page{" "}
-            <Link to="/parametres/reglements">Règlements</Link> apparaissent avec le
-            collecteur « À préciser ».
-          </HelpPopover>
-        </h3>
-        <p>
-          Le collecteur encaisse la taxe auprès du voyageur. La collectivité
-          bénéficiaire est définie dans le gîte.
-        </p>
-        {!settings ? (
-          <p>Chargement…</p>
-        ) : (
-          <>
-            <div className="tax-collection-table-wrap">
-              <table className="tax-collection-table tax-collection-rules">
-                <thead>
-                  <tr>
-                    <th>Origine</th>
-                    <th>Qui collecte ?</th>
-                    <th>Taxe dans le prix saisi ou importé</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {settings.sources.map((source) => {
-                    const rule = touristTaxCollectionRule(source, settings);
-                    return (
-                      <tr key={source}>
-                        <th scope="row">{source}</th>
-                        <td>
-                          <select
-                            aria-label={`Collecteur pour ${source}`}
-                            disabled={busy || !writable}
-                            value={rule.collector}
-                            onChange={(event) =>
-                              updateRule(source, {
-                                collector: event.target
-                                  .value as TouristTaxCollectionRule["collector"],
-                              })
-                            }
-                          >
-                            <option value="host">Gestionnaire</option>
-                            <option value="platform">Plateforme</option>
-                            <option value="unknown">
-                              À préciser sur le séjour
-                            </option>
-                          </select>
-                        </td>
-                        <td>
-                          <select
-                            aria-label={`Prix pour ${source}`}
-                            disabled={busy || !writable}
-                            value={rule.price}
-                            onChange={(event) =>
-                              updateRule(source, {
-                                price: event.target
-                                  .value as TouristTaxCollectionRule["price"],
-                              })
-                            }
-                          >
-                            <option value="gite">
-                              Selon le réglage du gîte
-                            </option>
-                            <option value="included">Taxe comprise</option>
-                            <option value="excluded">Taxe non comprise</option>
-                          </select>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            <button
-              className="primary"
-              disabled={busy || !writable || !dirty}
-              type="submit"
-            >
-              {busy ? "Enregistrement…" : "Enregistrer les règles"}
-            </button>
-          </>
-        )}
-      </form>
+      <section className="card settings-card">
+        <h3>Collecte selon l’origine</h3>
+        <Link to="/parametres/canaux-reservation">
+          Ouvrir les canaux de réservation
+        </Link>
+      </section>
       <section className="card settings-card">
         <h3>Appliquer aux réservations existantes</h3>
         <p>
           Choisissez les dates d’arrivée. L’aperçu reprend le barème actuel de
-          chaque gîte et les règles enregistrées ci-dessus. Les réservations
-          liées à un contrat, une facture ou un paiement en cours sont exclues.
+          chaque gîte et les règles enregistrées pour chaque canal. Les
+          réservations liées à un contrat, une facture ou un paiement en cours
+          sont exclues.
         </p>
         <div className="tax-collection-scope">
           <label className="field">
@@ -306,16 +170,11 @@ export default function TouristTaxCollectionSettings() {
           Remplacer aussi les choix de collecte et de prix personnalisés sur les
           séjours
         </label>
-        {dirty && (
-          <p className="field-hint">
-            Enregistrez les règles avant de préparer l’aperçu.
-          </p>
-        )}
         <div className="actions">
           <button
             type="button"
             className="secondary"
-            disabled={busy || !canReapply || dirty || !from || !to}
+            disabled={busy || !canReapply || !from || !to}
             onClick={() =>
               void run(async () =>
                 setPreview(
@@ -395,7 +254,7 @@ export default function TouristTaxCollectionSettings() {
             <button
               type="button"
               className="primary"
-              disabled={busy || !canReapply || !preview.eligible || dirty}
+              disabled={busy || !canReapply || !preview.eligible}
               onClick={() =>
                 void run(async () => {
                   const result = await apiFetch<{ updated: number }>(

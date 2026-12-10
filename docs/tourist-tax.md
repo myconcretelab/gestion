@@ -16,7 +16,7 @@ Le numéro d’enregistrement officiel et la référence facultative du récépi
 
 Les réglages sont copiés dans `options.tourist_tax` et conservés avec le séjour. Les changements de barème n’altèrent pas les documents déjà enregistrés. Une reprise historique ou une actualisation de barème demande une action explicite dans le formulaire.
 
-Dans **Paramètres → Hébergements → Taxe de séjour**, chaque origine définit le collecteur prérempli (gestionnaire, plateforme ou à préciser) et la présentation du prix (taxe comprise, non comprise ou selon le gîte). Les barèmes, classements, tarifs, pourcentages, collectivités bénéficiaires et dates d’application restent dans chaque fiche de gîte, rubrique **Fiscalité & banque**.
+Dans **Paramètres → Hébergements → Canaux de réservation**, la fiche de chaque origine définit le collecteur prérempli (gestionnaire, plateforme ou à préciser) et la présentation du prix (taxe comprise, non comprise ou selon le gîte). Les barèmes, classements, tarifs, pourcentages, collectivités bénéficiaires et dates d’application se règlent dans chaque fiche de gîte, rubrique **Fiscalité & banque**.
 
 Par défaut, le direct est collecté par le gestionnaire et reprend l’inclusion du gîte. Airbnb, Abritel, Booking.com et Gîtes de France sont préremplis avec collecte par la plateforme et prix hors taxe de séjour, pour éviter une seconde déduction sur les montants importés. Ces valeurs sont des conventions de saisie configurables, pas une preuve de collecte. Le catalogue des plateformes est commun avec les réglages de règlements ; une nouvelle plateforme apparaît avec un collecteur à préciser. Les règles sont propres à chaque organisation.
 

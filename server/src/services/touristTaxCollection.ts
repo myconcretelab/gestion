@@ -12,12 +12,13 @@ import { getOrganizationId } from "./organizationContext.js";
 import { writeRuntimeSetting } from "../modules/organizations/runtimeSettings.js";
 import { readReservationPaymentSettings } from "./reservationPaymentSettings.js";
 
-const definition = {
+export const touristTaxCollectionDefinition = {
   key: "tourist-tax-collection",
   version: 1,
   schema: touristTaxCollectionSettingsSchema,
   defaultValue: DEFAULT_TOURIST_TAX_COLLECTION,
 };
+const definition = touristTaxCollectionDefinition;
 export async function readTouristTaxCollectionSettings(
   db: TenantTransactionClient = prisma,
 ): Promise<TouristTaxCollectionSettings> {

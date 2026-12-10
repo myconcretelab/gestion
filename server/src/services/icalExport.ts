@@ -3,6 +3,63 @@ import { shouldExportReservationToIcal } from "../utils/reservationOrigin.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+export const getIcalExportWindowStart = () => {
+  const todayUtc = new Date();
+  todayUtc.setUTCHours(0, 0, 0, 0);
+  return new Date(todayUtc.getTime() - DAY_MS);
+};
+
+export const listIcalExportFeeds = async () => {
+  const gites = await prisma.gite.findMany({
+    orderBy: [{ ordre: "asc" }, { nom: "asc" }],
+    select: {
+      id: true,
+      nom: true,
+      prefixe_contrat: true,
+      ordre: true,
+      ical_export_token: true,
+      _count: { select: { reservations: true } },
+    },
+  });
+
+  const from = getIcalExportWindowStart();
+  const reservationRows = await prisma.reservation.findMany({
+    where: {
+      gite_id: { in: gites.map((gite) => gite.id) },
+      date_sortie: { gte: from },
+    },
+    select: {
+      gite_id: true,
+      origin_system: true,
+      export_to_ical: true,
+      commentaire: true,
+      source_paiement: true,
+      prix_total: true,
+      prix_par_nuit: true,
+    },
+  });
+
+  const exportableCountsByGite = new Map<string, number>();
+  for (const reservation of reservationRows) {
+    if (!reservation.gite_id || !shouldExportReservationToIcal(reservation))
+      continue;
+    exportableCountsByGite.set(
+      reservation.gite_id,
+      (exportableCountsByGite.get(reservation.gite_id) ?? 0) + 1,
+    );
+  }
+
+  return gites.map((gite) => ({
+    id: gite.id,
+    nom: gite.nom,
+    prefixe_contrat: gite.prefixe_contrat,
+    ordre: gite.ordre,
+    ical_export_token: gite.ical_export_token ?? null,
+    reservations_count: gite._count.reservations,
+    exported_reservations_count: exportableCountsByGite.get(gite.id) ?? 0,
+  }));
+};
+
 const escapeIcalText = (value: string) =>
   value.replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/,/g, "\\,").replace(/;/g, "\\;");
 
@@ -116,9 +173,7 @@ export const getGiteIcalExport = async (params: { giteId: string; token: string 
     return null;
   }
 
-  const todayUtc = new Date();
-  todayUtc.setUTCHours(0, 0, 0, 0);
-  const from = new Date(todayUtc.getTime() - DAY_MS);
+  const from = getIcalExportWindowStart();
 
   const [rows, options] = await Promise.all([prisma.reservation.findMany({
     where: {

@@ -513,3 +513,88 @@ test("changer l’origine actualise la collecte automatique mais ne remplace pas
     assert.equal(JSON.parse(updated.options).tourist_tax.collector, "platform");
     assert.equal(reservationAmountToCollect(updated), 100);
   }));
+
+test("les canaux reprennent les réglages existants et gardent leurs références après renommage", async () => {
+  const catalog = await import("../src/services/bookingChannels.js");
+  const payments = await import("../src/services/reservationPaymentSettings.js");
+  const colors = await import("../src/services/sourceColorSettings.js");
+  const { listIcalExportFeeds } = await import("../src/services/icalExport.js");
+  await fixture(async (gite) => {
+    const commission = { effectiveFrom: "2026-01-01", percent: 10 };
+    await payments.saveReservationPaymentSettings({
+      platform_payments_received_automatically: true,
+      platforms: [{ name: "Gites de France", automatic: false, rates: [commission] }],
+    });
+    colors.writeSourceColorSettings({ colors: { "Gîtes de France": "#ABCDEF" } });
+    const calendar = await db.default.icalSource.create({
+      data: { gite_id: gite, type: "Gite de France", url: "https://calendar.example/gite.ics", exclude_summary: "Blocked" },
+    });
+    const reservation = await stay(gite, { booking_source: "Gites de France", source_paiement: "Gites de France" });
+    const original = await catalog.listBookingChannels();
+    assert.ok(original.channels.some(({ key }) => key === "Airbnb"));
+    const gdf = original.channels.find(({ key }) => key === "Gites de France")!;
+    assert.equal(gdf.color, "#ABCDEF");
+    assert.deepEqual(gdf.payment?.rates, [commission]);
+    assert.equal(gdf.tax.collector, "platform");
+    const input = {
+      label: "Réseau des gîtes",
+      color: "#112233",
+      archived: true,
+      tax: { collector: "host" as const, price: "included" as const },
+      revision: original.revision,
+    };
+    const saved = await catalog.updateBookingChannel(gdf.key, input);
+    const sameChannel = saved.channels.find(({ key }) => key === gdf.key)!;
+    assert.equal(sameChannel.label, input.label);
+    assert.equal(sameChannel.archived, true);
+    assert.equal(sameChannel.color, input.color);
+    assert.equal((await catalog.readBookingSourceColors())["Gîtes de France"], input.color);
+    assert.deepEqual(sameChannel.payment?.rates, [commission]);
+    assert.equal((await settings.newReservationTouristTax(gite, gdf.key))?.collector, "host");
+    assert.equal((await db.default.reservation.findUniqueOrThrow({ where: { id: reservation.id } })).booking_source, gdf.key);
+    assert.equal((await db.default.icalSource.findUniqueOrThrow({ where: { id: calendar.id } })).exclude_summary, "Blocked");
+    assert.deepEqual((await listIcalExportFeeds()).map(({ id }) => id), [gite]);
+    await assert.rejects(() => catalog.updateBookingChannel(gdf.key, input), { status: 409 });
+    await assert.rejects(() => catalog.createBookingChannel("Réseau des gîtes"), { status: 409 });
+    const newChannel = await catalog.createBookingChannel("Office de tourisme");
+    assert.equal(newChannel.key, "Office de tourisme");
+    const defaults = await catalog.listBookingChannelDefaults();
+    assert.deepEqual(defaults.channels.find(({ key }) => key === gdf.key), { key: gdf.key, label: input.label, archived: true });
+
+    await payments.saveGeneralReservationPaymentSettings({ platform_payments_received_automatically: false });
+    assert.deepEqual((await payments.readReservationPaymentSettings()).platforms?.[0].rates, [commission]);
+  });
+  await fixture(async () => {
+    const otherOrganization = await catalog.listBookingChannels();
+    assert.ok(!otherOrganization.channels.some(({ key }) => key === "Office de tourisme"));
+    assert.equal(otherOrganization.channels.find(({ key }) => key === "Gites de France")?.label, "Gîtes de France");
+  });
+});
+
+test("un import iCal conserve la clé du canal personnalisé après renommage", (t) =>
+  fixture(async (gite) => {
+    const catalog = await import("../src/services/bookingChannels.js");
+    const { previewIcalReservations } = await import("../src/services/icalSync.js");
+    const created = await catalog.createBookingChannel("Office de tourisme");
+    await catalog.updateBookingChannel(created.key, {
+      label: "Office de tourisme local",
+      color: "#337788",
+      archived: false,
+      tax: { collector: "host", price: "gite" },
+      revision: created.revision,
+    });
+    const url = "https://calendar.example/office.ics";
+    await db.default.icalSource.create({ data: { gite_id: gite, type: created.key, url } });
+    t.mock.method(globalThis, "fetch", async (input: string) => {
+      assert.equal(input, url);
+      return new Response([
+        "BEGIN:VCALENDAR", "VERSION:2.0", "BEGIN:VEVENT", "UID:canal-fixture",
+        "DTSTART;VALUE=DATE:20270103", "DTEND;VALUE=DATE:20270105", "SUMMARY:Séjour test",
+        "END:VEVENT", "END:VCALENDAR",
+      ].join("\r\n"));
+    });
+    const preview = await previewIcalReservations();
+    assert.deepEqual(preview.errors, []);
+    assert.equal(preview.reservations[0].final_source, created.key);
+    assert.equal(preview.reservations[0].booking_source, created.key);
+  }));

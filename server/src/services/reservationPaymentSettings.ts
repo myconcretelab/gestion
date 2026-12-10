@@ -39,7 +39,7 @@ export const reservationPaymentSettingsSchema = z
       ),
   })
   .strict();
-const definition = {
+export const reservationPaymentSettingsDefinition = {
   key: "reservation-payments",
   version: 1,
   schema: reservationPaymentSettingsSchema,
@@ -47,6 +47,7 @@ const definition = {
     platform_payments_received_automatically: true,
   }),
 };
+const definition = reservationPaymentSettingsDefinition;
 
 const decodeSettings = (row: { value_json: unknown } | null) => row
   ? definition.schema.parse(typeof row.value_json === "string" ? JSON.parse(row.value_json) : row.value_json)
@@ -62,6 +63,17 @@ export const readReservationPaymentSettings = async (
 };
 export const saveReservationPaymentSettings = (value: unknown) =>
   writeRuntimeSetting(getOrganizationId(), definition, value);
+
+const generalPaymentSettingsSchema = reservationPaymentSettingsSchema
+  .omit({ platforms: true });
+
+export async function saveGeneralReservationPaymentSettings(value: unknown) {
+  const general = generalPaymentSettingsSchema.parse(value);
+  return prisma.$transaction(async (db) => {
+    const current = await readReservationPaymentSettings(db);
+    return writeRuntimeSetting(getOrganizationId(), definition, { ...current, ...general }, db);
+  }, { isolationLevel: "Serializable" });
+}
 
 export async function saveReservationCommissionChannel(
   db: TenantTransactionClient,

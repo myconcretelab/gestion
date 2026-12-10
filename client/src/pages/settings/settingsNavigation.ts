@@ -17,9 +17,10 @@ const settingsCategories = [
   {
     label: "Hébergements",
     pages: [
+      { label: "Canaux de réservation", path: "canaux-reservation" },
       { label: "Règlements", path: "reglements" },
       { label: "Taxe de séjour", path: "taxe-sejour" },
-      { label: "Couleurs des sources", path: "couleurs-sources" },
+      { label: "Couleurs des paiements", path: "couleurs-sources" },
     ],
   },
   {

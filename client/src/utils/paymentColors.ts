@@ -56,6 +56,7 @@ const DEFAULT_PAYMENT_COLOR_MAP = buildPaymentColorMap();
 
 export const getPaymentColorFromMap = (label: string | null | undefined, paymentColorMap: Record<string, string>) => {
   const payment = normalizePaymentLabel(label);
+  if (paymentColorMap[payment]) return paymentColorMap[payment];
   if (payment.includes("virmnt/chq")) return paymentColorMap[normalizePaymentLabel("Chèque")] ?? "#258AA0";
   if (payment.includes("chq")) return paymentColorMap[normalizePaymentLabel("Chèque")] ?? "#258AA0";
   if (payment.includes("indefini")) return paymentColorMap[normalizePaymentLabel("A définir")] ?? "#D3D3D3";

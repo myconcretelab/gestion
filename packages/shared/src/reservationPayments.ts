@@ -8,6 +8,10 @@ export const BOOKING_SOURCES = [
   "Autre",
   "À préciser",
 ] as const;
+export const bookingChannelMatchKey = (name: string) => {
+  const normalized = name.normalize("NFD").toLowerCase().replace(/\p{M}/gu, "").replace(/[^\p{L}\p{N}]+/gu, "");
+  return normalized === "gitedefrance" ? "gitesdefrance" : normalized;
+};
 export const RESERVATION_PAYMENT_METHODS = [
   "Chèque",
   "Virement",

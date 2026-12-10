@@ -38,7 +38,7 @@ import {
   queueAirbnbCalendarRefresh,
   type AirbnbCalendarRefreshCreateResult,
 } from "../services/airbnbCalendarRefresh.js";
-import { readSourceColorSettings } from "../services/sourceColorSettings.js";
+import { readBookingSourceColors } from "../services/bookingChannels.js";
 import { optionsSchema } from "./shared/rentalDocument.js";
 import {
   buildReservationOriginData,
@@ -2120,7 +2120,7 @@ router.get("/calendar", async (req, res, next) => {
           (reservation.stay_group_id ? stayGroupIdsWithLinkedContract.has(reservation.stay_group_id) : false),
       })),
       booking_options: bookingOptions,
-      source_colors: readSourceColorSettings().colors,
+      source_colors: await readBookingSourceColors(),
     });
   } catch (err) {
     next(err);

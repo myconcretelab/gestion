@@ -131,7 +131,11 @@ La page `test-reservation-options` est une page d’essai du formulaire seul. Le
 
 ## Origine et règlements de la réservation
 
-La colonne **Origine** et les formulaires de réservation indiquent désormais le canal : Direct, Airbnb, Abritel, Gîtes de France, HomeExchange, Autre ou À préciser. Ce choix est enregistré dans `booking_source`. L'ancien champ `source_paiement` est conservé pour préserver les classements historiques des déclarations et des imports. Modifier l'origine ou ajouter un règlement ne le réécrit pas. Les nouvelles réservations directes utilisent la catégorie distincte Direct ; les anciennes catégories conservent leurs règles. La répartition du chiffre d'affaires par origine utilise le nouveau canal.
+Dans **Paramètres → Hébergements → Canaux de réservation**, choisissez un canal existant ou ajoutez un modèle ou un canal personnalisé. La fiche réunit la couleur du calendrier, les commissions, le suivi des versements et la collecte de la taxe de séjour. Le champ **Origine** des nouvelles réservations propose les canaux actifs. Un canal renommé conserve ses références. Un canal archivé reste visible sur les séjours existants.
+
+La fiche affiche les calendriers iCal par gîte lorsque le module iCal est actif. Le lien entrant vient de la plateforme. Le lien sortant est celui du gîte et peut être partagé sur plusieurs plateformes. Les filtres des liens entrants sont conservés.
+
+Le canal est enregistré dans `booking_source`. Les classements historiques des déclarations et des imports continuent de s’appuyer sur `source_paiement`. Modifier l’origine ou ajouter un règlement conserve cette valeur historique. Les nouvelles réservations directes utilisent la catégorie Direct. La répartition du chiffre d’affaires par origine s’appuie sur le canal.
 
 La tuile **Total** des fiches Aujourd'hui et Calendrier ouvre le détail des règlements. L'action **Origine et règlements** de la liste ouvre également ce suivi sur ordinateur. Il est utilisable sans contrat et sans gîte attribué. **Ajouter un règlement** enregistre un montant, une date reçue, un moyen (chèque, virement, espèces, carte, versement plateforme ou autre), sa nature et une note facultative. Plusieurs versements peuvent coexister ; le reçu, le restant et l'état payé sont calculés en centimes. Une saisie erronée peut être annulée ; sa trace reste visible. Cela ne déclenche ni encaissement ni remboursement bancaire.
 

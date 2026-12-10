@@ -1,7 +1,7 @@
 import { assertActiveContractOption, assertOptionContractTerms, confirmContractOption, loadContractOption, optionConflict, CONTRACT_CONFIRMATION_EMAIL_JOB } from "../modules/bookingPayments/contractOption.js";
 import { notifyContractReceived } from "../services/ownerNotificationEvents.js";
 import { cleaningBillingSuffix } from "@contrats/shared";
-import { BOOKING_SOURCES } from "@contrats/shared";
+import { bookingSourceSchema } from "@contrats/shared";
 import { assertLegacyTrackingEditable, syncManagedContractPayments, isManagedReservation, getContractPaymentContext } from "../modules/reservationPayments/ledger.js";
 import { contractStripeTracking } from "../modules/bookingPayments/contracts.js";
 import { Router, type NextFunction, type Response } from "express";
@@ -161,7 +161,7 @@ const returnProcessingSchema = z.object({
   commentaire_interne: z.preprocess(emptyStringToNull, z.string().trim().nullable()).optional(),
   reservation: z
     .object({
-      booking_source: z.enum(BOOKING_SOURCES).optional(),
+      booking_source: bookingSourceSchema.optional(),
       source_paiement: z.preprocess(emptyStringToNull, z.enum(reservationPaymentSourceValues).nullable()).optional(),
       options: optionsSchema.optional(),
       contact: z.object({

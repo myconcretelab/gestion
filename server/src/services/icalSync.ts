@@ -1,5 +1,7 @@
 import ical from "node-ical";
+import { bookingChannelMatchKey, getBookingSource } from "@contrats/shared";
 import prisma from "../db/prisma.js";
+import { listBookingChannels } from "./bookingChannels.js";
 import { newReservationTouristTax } from "./touristTaxCollection.js";
 import { encodeJsonField } from "../utils/jsonFields.js";
 import { env } from "../config/env.js";
@@ -100,6 +102,7 @@ type ParsedIcalReservation = {
   source_id: string;
   source_url: string;
   source_type: string;
+  booking_source?: string;
   uid: string;
   summary: string;
   description: string;
@@ -118,7 +121,7 @@ export type IcalPreviewItem = ParsedIcalReservation & {
   existing_id: string | null;
   conflict_id: string | null;
   conflict_reason?: "overlap" | "modified";
-  update_fields: Array<"airbnb_url" | "hote_nom" | "source_paiement">;
+  update_fields: Array<"airbnb_url" | "hote_nom" | "source_paiement" | "booking_source">;
 };
 
 export type IcalSourceError = {
@@ -526,7 +529,7 @@ export const listIcalSources = async (onlyActive = false) => {
 };
 
 const buildUpdateFields = (existing: any, reservation: ParsedIcalReservation) => {
-  const fields: Array<"airbnb_url" | "hote_nom" | "source_paiement"> = [];
+  const fields: IcalPreviewItem["update_fields"] = [];
   const resolvedSource = resolveReservationSource(reservation);
 
   if (isUnknownHostName(existing.hote_nom) && reservation.hote_nom) {
@@ -535,6 +538,10 @@ const buildUpdateFields = (existing: any, reservation: ParsedIcalReservation) =>
 
   if (reservation.airbnb_url && reservation.airbnb_url !== existing.airbnb_url) {
     fields.push("airbnb_url");
+  }
+  if (reservation.booking_source && !existing.booking_source &&
+    existing.origin_system === "ical" && existing.origin_reference === reservation.uid) {
+    fields.push("booking_source");
   }
 
   if (
@@ -566,6 +573,7 @@ const buildUpdateData = (existing: any, reservation: ParsedIcalReservation) => {
       data.source_paiement = resolveReservationSource(reservation);
       continue;
     }
+    if (field === "booking_source") data.booking_source = reservation.booking_source;
   }
 
   return { fields, data };
@@ -605,12 +613,13 @@ const buildIncomingSnapshot = (reservation: ParsedIcalReservation): IcalConflict
   date_entree: reservation.date_entree,
   date_sortie: reservation.date_sortie,
   source_paiement: toOptionalConflictText(resolveReservationSource(reservation)),
+  ...(reservation.booking_source ? { booking_source: reservation.booking_source } : {}),
   airbnb_url: toOptionalConflictText(reservation.airbnb_url),
   commentaire: null,
   origin_system: "ical",
   origin_reference: toOptionalConflictText(reservation.uid),
   source_type: toOptionalConflictText(reservation.source_type),
-  final_source: toOptionalConflictText(resolveReservationSource(reservation)),
+  final_source: toOptionalConflictText(reservation.booking_source ?? resolveReservationSource(reservation)),
   summary: toOptionalConflictText(reservation.summary),
   description: toOptionalConflictText(reservation.description),
 });
@@ -629,6 +638,7 @@ type ExistingIcalReservation = {
   airbnb_url: string | null;
   hote_nom: string | null;
   source_paiement: string | null;
+  booking_source: string | null;
   commentaire: string | null;
   origin_system: string | null;
   origin_reference: string | null;
@@ -675,6 +685,7 @@ const loadExistingIcalReservations = async (parsedReservations: ParsedIcalReserv
       gite_id: true,
       hote_nom: true,
       source_paiement: true,
+      booking_source: true,
       commentaire: true,
       date_entree: true,
       date_sortie: true,
@@ -704,7 +715,7 @@ const buildIcalPreviewItems = async (parsedReservations: ParsedIcalReservation[]
   }
 
   for (const reservation of parsedReservations) {
-    const finalSource = resolveReservationSource(reservation);
+    const finalSource = reservation.booking_source ?? resolveReservationSource(reservation);
     const dateEntree = parseIsoDateToUtc(reservation.date_entree);
     const dateSortie = parseIsoDateToUtc(reservation.date_sortie);
     if (!dateEntree || !dateSortie) continue;
@@ -789,13 +800,24 @@ const buildCounts = (preview: IcalPreviewItem[]) => {
 };
 
 const loadParsedIcalReservations = async (onlyActive = true) => {
-  const sources = (await prisma.icalSource.findMany(buildIcalSourceQuery(onlyActive))) as IcalSourceRow[];
+  const [sources, catalog] = await Promise.all([
+    listIcalSources(onlyActive),
+    listBookingChannels(),
+  ]);
+  const channelByType = new Map(catalog.channels.map(({ key }) => [bookingChannelMatchKey(key), key]));
   const errors: IcalSourceError[] = [];
   const parsed: ParsedIcalReservation[] = [];
 
   for (const source of sources) {
     try {
       const events = await fetchSourceReservations(source);
+      const channel = channelByType.get(bookingChannelMatchKey(source.type));
+      for (const event of events) {
+        const legacySource = resolveReservationSource(event);
+        // Preserve the existing Airbnb block handling and the historical declaration field.
+        if (channel && channel !== "À préciser" && channel !== "Airbnb" &&
+          channel !== getBookingSource({ source_paiement: legacySource })) event.booking_source = channel;
+      }
       parsed.push(...events);
     } catch (error) {
       errors.push({
@@ -855,6 +877,7 @@ const toCreatePayload = (reservation: IcalPreviewItem) => {
     prix_par_nuit: 0,
     prix_total: 0,
     source_paiement: resolveReservationSource(reservation),
+    booking_source: reservation.booking_source,
     airbnb_url: reservation.airbnb_url,
     commentaire: null,
     frais_optionnels_montant: 0,
@@ -1149,7 +1172,7 @@ const runSync = async (): Promise<IcalSyncResult> => {
 
   for (const item of preview.reservations) {
     if (item.status === "new") {
-      const touristTax = await newReservationTouristTax(item.gite_id, resolveReservationSource(item));
+      const touristTax = await newReservationTouristTax(item.gite_id, item.final_source);
       await prisma.reservation.create({ data: { ...toCreatePayload(item), options: encodeJsonField(touristTax ? { tourist_tax: touristTax } : {}) } });
       created_count += 1;
       inserted_items.push({
@@ -1157,7 +1180,7 @@ const runSync = async (): Promise<IcalSyncResult> => {
         giteId: item.gite_id,
         checkIn: item.date_entree,
         checkOut: item.date_sortie,
-        source: resolveReservationSource(item),
+        source: item.final_source,
       });
       markPerGite(item.gite_nom, "inserted");
       continue;
@@ -1171,6 +1194,9 @@ const runSync = async (): Promise<IcalSyncResult> => {
           id: true,
           hote_nom: true,
           source_paiement: true,
+          booking_source: true,
+          origin_system: true,
+          origin_reference: true,
           commentaire: true,
         },
       });
@@ -1190,7 +1216,7 @@ const runSync = async (): Promise<IcalSyncResult> => {
         giteId: item.gite_id,
         checkIn: item.date_entree,
         checkOut: item.date_sortie,
-        source: resolveReservationSource(item),
+        source: item.final_source,
         updatedFields: item.update_fields,
       });
       continue;

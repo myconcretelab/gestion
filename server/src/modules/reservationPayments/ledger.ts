@@ -2,6 +2,7 @@ import {
   computeTouristTax,
   getContractReceiptStatus,
   getBookingSource,
+  findOtaChannel,
   applyTouristTaxCollection,
   getReservationPaymentShortcutValue,
   legacyPaymentMethod,
@@ -196,7 +197,7 @@ export const loadReservationPaymentTracking = async (
       (tax?.host_amount || 0);
     const isPlatform =
       (AUTOMATIC_PAYMENT_PLATFORMS as readonly string[]).includes(source) ||
-      Boolean(settings.platforms?.some((channel) => channel.name === source));
+      Boolean(findOtaChannel(settings.platforms, source));
     // The reservation can change after a contract or card payment was issued.
     // Those documents retain their original amounts; the current balance includes all extras.
     const total = cents(rawTotal);
@@ -347,8 +348,8 @@ export const loadReservationPaymentTracking = async (
         Math.max(0, localReceived - localTotal),
     );
     const automatic =
-      settings.platforms?.find((channel) => channel.name === source)
-        ?.automatic ?? settings.platform_payments_received_automatically;
+      findOtaChannel(settings.platforms, source)?.automatic ??
+      settings.platform_payments_received_automatically;
     const automaticReceived =
       automatic &&
       first.date_entree.toISOString().slice(0, 10) <= receivedThrough;
@@ -356,9 +357,7 @@ export const loadReservationPaymentTracking = async (
     estimatedPaymentDate.setUTCDate(estimatedPaymentDate.getUTCDate() + 1);
     estimatedPaymentDate.setUTCHours(12, 0, 0, 0);
     if (isPlatform && automaticReceived && platformExpected > 0) {
-      const policy = settings.platforms?.find(
-        (channel) => channel.name === source,
-      );
+      const policy = findOtaChannel(settings.platforms, source);
       const storedPriceBasis = otaStoredPriceBasis(
         source,
         first.origin_system,
@@ -848,9 +847,7 @@ export const addReservationPayment = async (
           400,
         );
       const settings = await readReservationPaymentSettings(tx);
-      const channel = settings.platforms?.find(
-        (channel) => channel.name === input.channel,
-      );
+      const channel = findOtaChannel(settings.platforms, input.channel);
       const bookingDate = tracking.entries.find(
         (entry) =>
           entry.ota?.channel === input.channel && entry.ota?.bookingDate,

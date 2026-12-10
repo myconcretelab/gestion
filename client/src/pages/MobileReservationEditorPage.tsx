@@ -749,9 +749,9 @@ const MobileReservationEditorPage = () => {
                   value={quickReservationDraft.booking_source || getBookingSource({ source_paiement: quickReservationDraft.source_paiement })}
                   onChange={(event) => handleQuickReservationFieldChange("booking_source", event.target.value)}
                 >
-                  {bookingSources.map((source) => (
-                    <option key={source} value={source}>
-                      {source}
+                  {bookingSources.options(quickReservationDraft.booking_source || getBookingSource({ source_paiement: quickReservationDraft.source_paiement })).map(({ key, label }) => (
+                    <option key={key} value={key}>
+                      {label}
                     </option>
                   ))}
                 </select>

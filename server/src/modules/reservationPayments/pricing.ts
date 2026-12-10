@@ -6,6 +6,7 @@ import {
   allocateOtaPriceRows,
   calculateOtaPrice,
   getBookingSource,
+  findOtaChannel,
   otaCommissionRateSchema,
   otaPriceInputSchema,
   otaRate,
@@ -59,7 +60,7 @@ async function read(id: string, db: TenantTransactionClient) {
     ids = rows.map((row) => row.id);
   const settings = await readReservationPaymentSettings(db);
   const source = getBookingSource(first);
-  const channel = settings.platforms?.find((item) => item.name === source);
+  const channel = findOtaChannel(settings.platforms, source);
   if (
     !channel &&
     !(AUTOMATIC_PAYMENT_PLATFORMS as readonly string[]).includes(source)
