@@ -124,6 +124,8 @@
   width: min(390px, calc(100vw - 42px));
 }
 
+.today-action-bar__panels[data-anchored] { inset-inline-end: auto; }
+
 .today-action-bar__panel,
 .today-action-bar__undo {
   border: 1px solid var(--border);
