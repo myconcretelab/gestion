@@ -53,12 +53,51 @@ export default function TodayActionBar({ tasks, taskCount, cleaning, movement, u
 }) {
   const [open, setOpen] = useState<Group | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  const panels = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const trigger = useRef<HTMLButtonElement | null>(null);
   const id = useId();
 
   useLayoutEffect(() => {
-    if (open) heading.current?.focus({ preventScroll: true });
+    const bar = root.current;
+    const panel = panels.current;
+    const anchor = trigger.current;
+    if (!open || !bar || !panel || !anchor) return;
+
+    const viewport = window.visualViewport;
+    const position = () => {
+      const margin = 12;
+      const viewportLeft = viewport?.offsetLeft ?? 0;
+      const viewportWidth = viewport?.width ?? document.documentElement.clientWidth;
+      const minLeft = viewportLeft + margin;
+      const right = viewportLeft + viewportWidth - margin;
+      panel.style.maxWidth = `${Math.max(0, viewportWidth - 2 * margin)}px`;
+
+      const { width } = panel.getBoundingClientRect();
+      const button = anchor.getBoundingClientRect();
+      const preferredLeft = button.left + width <= right ? button.left : button.right - width;
+      const left = Math.max(minLeft, Math.min(preferredLeft, right - width));
+      panel.style.left = `${left - bar.getBoundingClientRect().left}px`;
+    };
+
+    position();
+    heading.current?.focus({ preventScroll: true });
+
+    const observer = new ResizeObserver(position);
+    observer.observe(bar);
+    observer.observe(anchor);
+    for (const group of bar.querySelectorAll(".today-action-bar__group")) observer.observe(group);
+    window.addEventListener("resize", position);
+    viewport?.addEventListener("resize", position);
+    viewport?.addEventListener("scroll", position);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", position);
+      viewport?.removeEventListener("resize", position);
+      viewport?.removeEventListener("scroll", position);
+      panel.style.removeProperty("left");
+      panel.style.removeProperty("max-width");
+    };
   }, [open]);
 
   useEffect(() => {
@@ -168,7 +207,7 @@ export default function TodayActionBar({ tasks, taskCount, cleaning, movement, u
         </div>
       ))}
       {undo || selected ? (
-        <div className="today-action-bar__panels">
+        <div className="today-action-bar__panels" ref={panels} data-anchored={selected ? true : undefined}>
           {undo}
           {selected ? (
             <section id={id} className="today-action-bar__panel" aria-labelledby={`${id}-heading`}>
