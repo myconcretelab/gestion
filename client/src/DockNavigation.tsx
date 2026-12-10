@@ -12,7 +12,6 @@ const paths = {
   user: "M20 21a8 8 0 0 0-16 0M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z",
   settings: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm8-3 1-1.5-2-3.5-2 .2-1.5-1-1-2.2h-4L9.5 6l-1.5 1-2-.2-2 3.5L5 12l-1 1.5 2 3.5 2-.2 1.5 1 1 2.2h4l1-2.2 1.5-1 2 .2 2-3.5L20 12Z",
   close: "M5 5l14 14M19 5 5 19",
-  back: "m14 6-6 6 6 6",
   next: "m10 6 6 6-6 6",
   logout: "M10 17l5-5-5-5m5 5H3m9-9h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7",
 } as const;
@@ -51,9 +50,9 @@ export function DockNavigation({ brand, items, settingsMenu, renderLabel, userNa
   const dockRef = useRef<HTMLElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const controls = useRef<Partial<Record<GroupId, HTMLElement | null>>>({});
-  const focusPanel = useRef<true | string | null>(null);
+  const focusPanel = useRef(false);
   const [open, setOpen] = useState<GroupId | null>(null);
-  const [settingsTrail, setSettingsTrail] = useState<string[]>([]);
+  const [expandedSettings, setExpandedSettings] = useState<string[]>([]);
   const [position, setPosition] = useState({ left: 80, top: 90, maxHeight: 500 });
   const visible = groups.map((group) => ({
     ...group,
@@ -64,12 +63,7 @@ export function DockNavigation({ brand, items, settingsMenu, renderLabel, userNa
     ? settingsMenu.length > 0
     : group.destinations.length > 0 || group.id === "account");
   const selected = visible.find((group) => group.id === open && "links" in group);
-  const settingsLevel = settingsTrail.reduce(({ label, children }, name) => {
-    const branch = children.find((item) => item.label === name);
-    return branch && "children" in branch ? branch : { label, children };
-  }, { label: "Paramètres", children: settingsMenu });
   const inSettings = selected?.id === "settings";
-  const panelTitle = inSettings ? settingsLevel.label : selected?.label;
 
   const placePanel = useCallback(() => {
     const control = open ? controls.current[open] : null;
@@ -78,28 +72,28 @@ export function DockNavigation({ brand, items, settingsMenu, renderLabel, userNa
     const mobile = window.matchMedia("(max-width: 600px)").matches;
     const width = Math.min(260, window.innerWidth - 24);
     const maxHeight = mobile ? Math.max(100, rect.top - 20) : window.innerHeight - 24;
-    const height = Math.min(panelRef.current.scrollHeight, maxHeight);
+    const height = Math.min(panelRef.current.scrollHeight + 2, maxHeight);
     const left = mobile ? rect.left + rect.width / 2 - width / 2 : rect.right + 12;
-    setPosition({
+    const next = {
       left: Math.max(12, Math.min(left, window.innerWidth - width - 12)),
       top: mobile ? Math.max(12, rect.top - height - 12) : Math.max(12, Math.min(rect.top - 10, window.innerHeight - height - 12)),
       maxHeight,
-    });
+    };
+    setPosition((previous) => previous.left === next.left && previous.top === next.top && previous.maxHeight === next.maxHeight
+      ? previous
+      : next);
   }, [open]);
 
-  const linkCount = inSettings ? settingsLevel.children.length : selected?.destinations.length;
+  const linkCount = inSettings ? settingsMenu.length : selected?.destinations.length;
   useLayoutEffect(() => {
     placePanel();
     const panel = panelRef.current;
     if (!focusPanel.current || !panel) return;
-    const destination = focusPanel.current;
-    focusPanel.current = null;
-    const links = Array.from(panel.querySelectorAll<HTMLElement>(".nav-dock__link"));
-    const target = links.find((link) => link.dataset.submenu === destination)
-      ?? links[0] ?? panel.querySelector<HTMLButtonElement>(".nav-dock__close");
-    panel.scrollTop = 0;
+    focusPanel.current = false;
+    const target = panel.querySelector<HTMLElement>(".nav-dock__link")
+      ?? panel.querySelector<HTMLButtonElement>(".nav-dock__close");
     target?.focus();
-  }, [placePanel, linkCount, panelTitle]);
+  }, [placePanel, linkCount]);
   useEffect(() => { setOpen(null); }, [location.key]);
 
   const closePanel = useCallback((id: GroupId) => {
@@ -109,6 +103,9 @@ export function DockNavigation({ brand, items, settingsMenu, renderLabel, userNa
 
   useEffect(() => {
     if (!open) return;
+    const panel = panelRef.current;
+    const observer = open === "settings" && panel ? new ResizeObserver(placePanel) : null;
+    if (panel) observer?.observe(panel);
     const outside = (event: PointerEvent) => { if (event.target instanceof Node && !dockRef.current?.contains(event.target)) setOpen(null); };
     const escape = (event: globalThis.KeyboardEvent) => {
       if (event.key !== "Escape") return;
@@ -120,6 +117,7 @@ export function DockNavigation({ brand, items, settingsMenu, renderLabel, userNa
     window.addEventListener("resize", placePanel);
     window.addEventListener("scroll", placePanel, true);
     return () => {
+      observer?.disconnect();
       document.removeEventListener("pointerdown", outside);
       document.removeEventListener("keydown", escape);
       window.removeEventListener("resize", placePanel);
@@ -133,6 +131,43 @@ export function DockNavigation({ brand, items, settingsMenu, renderLabel, userNa
     const next = event.key === "Home" ? 0 : event.key === "End" ? visible.length - 1 : (index + (event.key === "ArrowDown" || event.key === "ArrowRight" ? 1 : -1) + visible.length) % visible.length;
     controls.current[visible[next].id]?.focus();
   };
+
+  const renderSettingsLinks = (links: SettingsMenuItem[], prefix: string, depth = 0): ReactNode =>
+    links.map((item, index) => {
+      const className = `nav-dock__link${item.isActive ? " nav-dock__link--active" : ""}`;
+      if ("to" in item) {
+        return <Link key={item.to} to={item.to} className={className}
+          aria-current={item.isActive ? "page" : undefined} onClick={(event) => {
+            if (event.detail === 0) closePanel("settings");
+            else setOpen(null);
+          }}>{item.label}</Link>;
+      }
+
+      const id = `${prefix}-${index}`;
+      const expanded = expandedSettings[depth] === id;
+      return <div key={item.label}>
+        <button type="button" className={`${className} nav-dock__submenu`}
+          aria-current={item.isActive ? "location" : undefined}
+          aria-expanded={expanded} aria-controls={id}
+          onClick={(event) => {
+            event.currentTarget.focus({ preventScroll: true });
+            setExpandedSettings((previous) => previous[depth] === id
+              ? previous.slice(0, depth)
+              : [...previous.slice(0, depth), id]);
+          }}>
+          <span>{item.label}</span><Icon name="next" />
+        </button>
+        <div id={id} className="nav-dock__submenu-content" data-expanded={expanded}
+          aria-hidden={!expanded || undefined}
+          ref={(element) => { element?.toggleAttribute("inert", !expanded); }}>
+          <div className="nav-dock__submenu-clip">
+            <div className="nav-dock__links nav-dock__sublinks">
+              {renderSettingsLinks(item.children, id, depth + 1)}
+            </div>
+          </div>
+        </div>
+      </div>;
+    });
 
   return <>
     <header className="topbar topbar--redesign topbar--dock"><div className="header-identity">{brand}</div></header>
@@ -156,8 +191,8 @@ export function DockNavigation({ brand, items, settingsMenu, renderLabel, userNa
             aria-current={group.id === "settings" && active ? "location" : undefined}
             aria-controls={open === group.id ? "nav-dock-flyout" : undefined} onKeyDown={(event) => moveFocus(event, index)}
             onClick={(event) => {
-              focusPanel.current = event.detail === 0 && open !== group.id ? true : null;
-              if (group.id === "settings") setSettingsTrail([]);
+              focusPanel.current = event.detail === 0 && open !== group.id;
+              if (group.id === "settings") setExpandedSettings([]);
               setOpen(open === group.id ? null : group.id);
             }}>
             <Icon name={group.icon} />
@@ -167,33 +202,13 @@ export function DockNavigation({ brand, items, settingsMenu, renderLabel, userNa
       })}</div>
       {selected ? <div id="nav-dock-flyout" ref={panelRef} className="nav-dock__flyout" style={position} role="group" aria-labelledby="nav-dock-flyout-title">
         <div className="nav-dock__heading">
-          {inSettings && settingsTrail.length > 0 ? <button type="button" className="nav-dock__back"
-            aria-label={`Retour à ${settingsTrail[settingsTrail.length - 2] ?? "Paramètres"}`}
-            onClick={() => {
-              focusPanel.current = settingsLevel.label;
-              setSettingsTrail(settingsTrail.slice(0, -1));
-            }}><Icon name="back" /></button> : null}
-          <strong id="nav-dock-flyout-title">{panelTitle}</strong>
+          <strong id="nav-dock-flyout-title">{selected.label}</strong>
           <button type="button" className="nav-dock__close" aria-label="Fermer le menu" onClick={() => closePanel(selected.id)}><Icon name="close" /></button>
         </div>
         {selected.id === "account" && userName ? <div className="nav-dock__profile"><strong>{userName}</strong>{userTitle ? <span>{userTitle}</span> : null}</div> : null}
         <div className="nav-dock__links">
-          {inSettings ? settingsLevel.children.map((item) => "children" in item
-            ? <button key={item.label} type="button" data-submenu={item.label}
-              className={`nav-dock__link nav-dock__submenu${item.isActive ? " nav-dock__link--active" : ""}`}
-              aria-current={item.isActive ? "location" : undefined}
-              onClick={() => {
-                focusPanel.current = true;
-                setSettingsTrail([...settingsTrail, item.label]);
-              }}>
-              <span>{item.label}</span><Icon name="next" />
-            </button>
-            : <Link key={item.to} to={item.to} className={`nav-dock__link${item.isActive ? " nav-dock__link--active" : ""}`}
-              aria-current={item.isActive ? "page" : undefined} onClick={(event) => {
-                if (event.detail === 0) closePanel("settings");
-                else setOpen(null);
-              }}>{item.label}</Link>
-          ) : selected.destinations.map((item) => <Link key={item.to} to={item.to}
+          {inSettings ? renderSettingsLinks(settingsMenu, "nav-dock-settings")
+            : selected.destinations.map((item) => <Link key={item.to} to={item.to}
             className={`nav-dock__link${item.isActive ? " nav-dock__link--active" : ""}`}
             aria-current={item.isActive ? "page" : undefined} onClick={() => setOpen(null)}>
             {renderLabel(item)}

@@ -99,7 +99,6 @@ html[data-template] .app .topbar.topbar--dock {
   font-size: 1rem;
 }
 .nav-dock__heading strong { flex: 1; }
-.nav-dock__back,
 .nav-dock__close {
   display: grid;
   place-items: center;
@@ -114,9 +113,8 @@ html[data-template] .app .topbar.topbar--dock {
   color: var(--muted);
   cursor: pointer;
 }
-.nav-dock__back { margin-inline: -5px 5px; }
-.nav-dock__heading :is(.nav-dock__back, .nav-dock__close) svg { width: 17px; height: 17px; }
-.nav-dock__heading :is(.nav-dock__back, .nav-dock__close):hover { background: var(--primary-soft); color: var(--primary-ink); }
+.nav-dock__close svg { width: 17px; height: 17px; }
+.nav-dock__close:hover { background: var(--primary-soft); color: var(--primary-ink); }
 .nav-dock__links { display: grid; gap: 2px; }
 .nav-dock__heading + .nav-dock__links { margin-top: 5px; }
 .nav-dock__link {
@@ -140,8 +138,25 @@ html[data-template] .app .topbar.topbar--dock {
 }
 .nav-dock__link > svg { flex: none; width: 17px; height: 17px; }
 .nav-dock__submenu { justify-content: space-between; }
+.nav-dock__submenu svg { transition: transform 160ms ease; }
+.nav-dock__submenu[aria-expanded="true"] svg { transform: rotate(90deg); }
 .nav-dock__link:hover,
-.nav-dock__link--active { background: var(--primary-soft); color: var(--primary-ink); }
+.nav-dock__link--active,
+.nav-dock__submenu[aria-expanded="true"] { background: var(--primary-soft); color: var(--primary-ink); }
+.nav-dock__submenu-content {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition: grid-template-rows 160ms ease, opacity 160ms ease, visibility 160ms;
+}
+.nav-dock__submenu-content[data-expanded="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+}
+.nav-dock__submenu-clip { min-height: 0; overflow: hidden; }
+.nav-dock__sublinks { padding: 4px 4px 4px 16px; }
 .nav-dock__link .nav-item-label { width: 100%; justify-content: space-between; }
 .nav-dock__profile { display: grid; gap: 3px; padding: 12px 9px 7px; }
 .nav-dock__profile strong { overflow-wrap: anywhere; font-size: .88rem; }
@@ -153,7 +168,9 @@ html[data-template] .app .topbar.topbar--dock {
 @keyframes nav-dock-enter { from { opacity: 0; transform: translateY(5px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @media (prefers-reduced-motion: reduce) {
   .nav-dock__flyout { animation: none; }
-  .nav-dock__button { transition: none; }
+  .nav-dock__button,
+  .nav-dock__submenu svg,
+  .nav-dock__submenu-content { transition: none; }
 }
 @media (min-width: 601px) {
   .app > .content:has(.settings-page--dock) {
