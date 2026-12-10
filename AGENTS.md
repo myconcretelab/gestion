@@ -10,6 +10,11 @@ This repository is a Node.js + React monorepo (workspaces) for generating and ar
 - Initialize DB (SQLite by default): `npm run migrate` then `npm run seed`
 - Run dev (client + server): `npm run dev`
 
+## Live local preview
+- For changes the user expects to see live at `http://localhost:5173`, edit the checkout serving that address so Vite reloads the files as they change.
+- If an isolated worktree is necessary, bring the completed changes into the preview checkout without discarding local edits before reporting them available on localhost.
+- Rebuild `@contrats/shared` after changing it. Verify the changed page through the local preview and check the local API when the change affects it.
+
 ## Useful commands
 - Dev: `npm run dev`
 - Build: `npm run build`
