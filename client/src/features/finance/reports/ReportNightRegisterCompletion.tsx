@@ -1,3 +1,5 @@
+import HelpPopover from "../../../pages/shared/HelpPopover";
+import helpDocumentation from "../../../pages/shared/helpDocumentation";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -132,13 +134,20 @@ export default function ReportNightRegisterCompletion({
     );
   return (
     <form className="rp-register-completion" onSubmit={save}>
-      <h3>Compléments justifiés du registre</h3>
-      <p className="rp-muted">
-        Renseignez les perceptions à partir de vos justificatifs. Les montants
-        sont affectés aux nuits de cette période. La saisie est conservée avec
-        une note ; une modification des sources demandera une nouvelle
-        vérification.
-      </p>
+      <h3>
+        Compléments justifiés du registre
+        <HelpPopover
+          label="Compléments justifiés du registre"
+          documentationHref={helpDocumentation(
+            "docs/reports.md",
+            "proposer-une-ventilation-de-la-taxe",
+          )}
+        >
+          Renseignez les perceptions à partir de vos justificatifs. Les montants sont affectés
+          aux nuits de cette période. La saisie est conservée avec une note ; une modification
+          des sources demandera une nouvelle vérification.
+        </HelpPopover>
+      </h3>
       {proposalKeys.length > 0 && (
         <div className="rp-allocation-proposal">
           <p>
@@ -277,19 +286,32 @@ export default function ReportNightRegisterCompletion({
             )}
             {row.classified === false && (
               <>
-                <label className="rp-field">
-                  Prix uniforme de chaque nuit hors taxe de séjour, si vérifié
-                  (€)
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={edit.nightlyPriceCents}
-                    onChange={(event) =>
-                      patch({ nightlyPriceCents: event.target.value })
-                    }
-                  />
-                </label>
+                <div className="help-field">
+                  <label className="rp-field">
+                    Prix uniforme de chaque nuit hors taxe de séjour, si vérifié
+                    (€)
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={edit.nightlyPriceCents}
+                      onChange={(event) =>
+                        patch({ nightlyPriceCents: event.target.value })
+                      }
+                    />
+                  </label>
+                  <HelpPopover
+                    label="Prix de chaque nuit"
+                    documentationHref={helpDocumentation(
+                      "docs/reports.md",
+                      "proposer-une-ventilation-de-la-taxe",
+                    )}
+                  >
+                    Renseignez un prix uniforme vérifié ou le prix de chaque nuit, sans
+                    utiliser un prix moyen. Les montants détaillés couvrent uniquement les
+                    nuits de cette période.
+                  </HelpPopover>
+                </div>
                 <details>
                   <summary>
                     Renseigner des prix différents selon les nuits
@@ -320,11 +342,6 @@ export default function ReportNightRegisterCompletion({
                     ))}
                   </div>
                 </details>
-                <p className="rp-field-help">
-                  Renseignez un prix uniforme vérifié ou le prix de chaque nuit,
-                  sans utiliser un prix moyen. Les montants détaillés couvrent
-                  uniquement les nuits de cette période.
-                </p>
               </>
             )}
           </details>

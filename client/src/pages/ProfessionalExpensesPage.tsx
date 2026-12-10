@@ -1,3 +1,4 @@
+import HelpPopover from "./shared/HelpPopover";
 import { type CSSProperties, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { canCurrentUserManageIntegrations } from "../utils/auth";
@@ -259,7 +260,13 @@ const ProfessionalExpensesPage = () => {
     <div className="professional-expenses-page">
       {canCurrentUserManageIntegrations() && <p><Link to="/factures-achat">Factures d’achat SuperPDP de test</Link></p>}
       <header className="professional-expenses-hero">
-        <div><span>Gestion financière</span><h1>Frais professionnels</h1><p>Centralisez les charges récurrentes, les règles automatiques et les dépenses ponctuelles de tous les gîtes.</p></div>
+        <div><span>Gestion financière</span><h1>
+          Frais professionnels
+          <HelpPopover label="Frais professionnels">
+            Centralisez les charges récurrentes, les règles automatiques et les dépenses
+            ponctuelles de tous les gîtes.
+          </HelpPopover>
+        </h1></div>
         <label className="field">Année<select value={year} onChange={(event) => setYear(Number(event.target.value))}>{years.map((item) => <option key={item}>{item}</option>)}</select></label>
       </header>
       <nav className="professional-expenses-tabs" aria-label="Rubriques des frais professionnels">
@@ -281,7 +288,13 @@ const ProfessionalExpensesPage = () => {
 
         <section className="card professional-expenses-report">
           <header className="professional-expenses-report__header">
-            <div><span>Rapport annuel</span><h2>Analyse des frais professionnels</h2><p>Lecture consolidée des frais récurrents et ponctuels, sans impact sur les résultats financiers des gîtes.</p></div>
+            <div><span>Rapport annuel</span><h2>
+              Analyse des frais professionnels
+              <HelpPopover label="Analyse des frais professionnels">
+                Lecture consolidée des frais récurrents et ponctuels, sans impact sur les
+                résultats financiers des gîtes.
+              </HelpPopover>
+            </h2></div>
             <strong>{year}</strong>
           </header>
 

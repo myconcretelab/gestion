@@ -1,3 +1,5 @@
+import HelpPopover from "./HelpPopover";
+import helpDocumentation from "./helpDocumentation";
 import {
   invoiceOperationChoices,
   type InvoiceFiscalInput,
@@ -12,7 +14,20 @@ export default function InvoiceOperationEditor({
 }) {
   return (
     <fieldset>
-      <legend>Nature de l’opération facturée — B2B</legend>
+      <legend>
+        Nature de l’opération facturée — B2B
+        <HelpPopover
+          label="Nature de l’opération facturée"
+          documentationHref={helpDocumentation(
+            "docs/superpdp-pilot.md",
+            "nature-dopération-b2b--ajout-autorisé-du-16102026",
+          )}
+        >
+          « Mixte » désigne des biens et des services distincts. Plusieurs
+          taux de TVA peuvent s’appliquer à une même nature d’opération.
+          Qualifiez-la avec votre conseil. Le choix est figé à l’émission.
+        </HelpPopover>
+      </legend>
       <label className="field">
         <span className="invoice-fiscal__label-row">
           <span>Biens, services ou mixte</span>
@@ -34,17 +49,8 @@ export default function InvoiceOperationEditor({
         </select>
       </label>
       <p className="field-hint">
-        Qualifiez cette facture avec votre conseil. Un gîte, un libellé ou un
-        taux de TVA ne suffit pas à déterminer la nature de l’opération. « Mixte
-        » désigne des biens et services distincts, et non plusieurs taux de TVA.
-        Le choix sera figé à l’émission ; le suivi ultérieur du paiement ne le
-        changera pas.
-      </p>
-      <p className="field-hint">
-        Ce lot couvre les factures ordinaires et les factures entièrement payées
-        à l’émission. Les paiements partiels, factures de solde après acompte,
-        opérations déjà déclarées et autres cadres particuliers nécessitent un
-        parcours dédié.
+        Les paiements partiels, les factures de solde après acompte et les opérations
+        déjà déclarées nécessitent un parcours dédié.
       </p>
     </fieldset>
   );

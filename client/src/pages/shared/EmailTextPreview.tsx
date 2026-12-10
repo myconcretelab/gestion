@@ -1,3 +1,5 @@
+import HelpPopover from "./HelpPopover";
+import helpDocumentation from "./helpDocumentation";
 import {
   createContext,
   useContext,
@@ -195,9 +197,16 @@ function EmailVariables() {
     <div className="email-variables">
       <div className="email-variables__heading">
         <strong>Insérer une variable</strong>
-        <span className="field-hint">
-          Survolez pour voir un exemple. Sur téléphone, touchez puis insérez.
-        </span>
+        <HelpPopover
+          label="Insérer une variable"
+          documentationHref={helpDocumentation(
+            "docs/booking-payments.md",
+            "textes-et-présentation-des-emails",
+          )}
+        >
+          Survolez une variable pour voir un exemple. Sur téléphone, touchez-la puis
+          insérez-la. Une option non choisie produit une valeur vide.
+        </HelpPopover>
       </div>
       <div
         className="email-variables__groups"
@@ -285,10 +294,6 @@ function EmailVariables() {
           </button>
         </div>
       )}
-      <p className="field-hint">
-        Les variables disponibles dépendent du type d’email. Les options non
-        choisies restent vides.
-      </p>
     </div>
   );
 }
@@ -312,11 +317,19 @@ export default function EmailTextPreview() {
 
   return (
     <div className="card settings-card settings-card--blue settings-card--span-12 email-preview">
-      <div className="section-title">Tester une phrase</div>
-      <p className="field-hint">
-        Écrivez une phrase, ajoutez des variables et découvrez le résultat avec
-        des valeurs fictives. Vos modèles restent inchangés.
-      </p>
+      <div className="section-title">
+        Tester une phrase
+        <HelpPopover
+          label="Tester une phrase"
+          documentationHref={helpDocumentation(
+            "docs/booking-payments.md",
+            "textes-et-présentation-des-emails",
+          )}
+        >
+          Écrivez une phrase, ajoutez des variables et découvrez le résultat avec des valeurs
+          fictives. Vos modèles restent inchangés.
+        </HelpPopover>
+      </div>
       <div className="email-preview__workspace">
         <label className="field">
           Texte à tester

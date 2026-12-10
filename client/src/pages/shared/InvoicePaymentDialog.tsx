@@ -1,3 +1,5 @@
+import HelpPopover from "./HelpPopover";
+import helpDocumentation from "./helpDocumentation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { RESERVATION_MANUAL_PAYMENT_METHODS } from "@contrats/shared";
@@ -81,6 +83,15 @@ export default function InvoicePaymentDialog({
       <form onSubmit={submit}>
         <h2 id="invoice-payment-title">
           {undo ? "Annuler la saisie du règlement" : "Enregistrer le règlement"}
+          <HelpPopover
+            label="Règlement de la facture"
+            documentationHref={helpDocumentation(
+              "README.md",
+              "journal-dencaissements-et-message-212",
+            )}
+          >
+            Utilisez cette action si le règlement manque dans la réservation.
+          </HelpPopover>
         </h2>
         <p>
           {invoice.locataire_nom} · {invoice.numero_facture}
@@ -98,11 +109,6 @@ export default function InvoicePaymentDialog({
             </>
           )}
         </p>
-        {!undo && invoice.statut_paiement === "reglee" && (
-          <p className="field-hint">
-            Utilisez cette action si le règlement manque dans la réservation.
-          </p>
-        )}
         {!undo && (
           <>
             <label className="field">

@@ -1,3 +1,5 @@
+import HelpPopover from "../shared/HelpPopover";
+import helpDocumentation from "../shared/helpDocumentation";
 import {
   otaGrossInputBasis,
   AUTOMATIC_PAYMENT_PLATFORMS,
@@ -31,12 +33,17 @@ export default function OtaChannelSettings({
     );
   return (
     <fieldset className="ota-settings" disabled={disabled}>
-      <legend>Canaux et commissions</legend>
-      <p className="field-hint">
-        Les montants exacts d’un relevé priment sur ces taux. Chaque taux
-        s’applique à partir de sa date d’effet, jusqu’au taux suivant. Les
-        anciens règlements conservent leur commission.
-      </p>
+      <legend>
+        Canaux et commissions
+        <HelpPopover
+          label="Canaux et commissions"
+          documentationHref={helpDocumentation("docs/ota-pricing.md")}
+        >
+          Les montants exacts d’un relevé priment sur ces taux. Chaque taux s’applique à
+          partir de sa date d’effet, jusqu’au taux suivant. Les anciens règlements conservent
+          leur commission.
+        </HelpPopover>
+      </legend>
       {channels.map((channel, index) => (
         <section className="ota-channel" key={index}>
           <div className="ota-channel__heading">
@@ -63,49 +70,59 @@ export default function OtaChannelSettings({
               Hébergement considéré réglé à 18 h le jour de l’arrivée
             </label>
           </div>
-          <label className="field">
-            Prix d’hébergement enregistrés dans l’application
-            <select
-              value={channel.storedPriceBasis ?? "unknown"}
-              onChange={(event) =>
-                update(index, {
-                  storedPriceBasis: event.target
-                    .value as OtaChannel["storedPriceBasis"],
-                })
-              }
+          <div className="help-field">
+            <label className="field">
+              Prix d’hébergement enregistrés dans l’application
+              <select
+                value={channel.storedPriceBasis ?? "unknown"}
+                onChange={(event) =>
+                  update(index, {
+                    storedPriceBasis: event.target
+                      .value as OtaChannel["storedPriceBasis"],
+                  })
+                }
+              >
+                <option value="unknown">Base non précisée</option>
+                <option value="gross">Brut, avant commission</option>
+                <option value="net">Net, après commission</option>
+              </select>
+            </label>
+            <HelpPopover
+              label="Prix d’hébergement enregistrés"
+              documentationHref={helpDocumentation("docs/ota-pricing.md")}
             >
-              <option value="unknown">Base non précisée</option>
-              <option value="gross">Brut, avant commission</option>
-              <option value="net">Net, après commission</option>
-            </select>
-            <small>
-              Utilisé uniquement pour les estimations sans relevé. Les montants
-              importés restent exacts et prioritaires.
-            </small>
-          </label>
-          <label className="field">
-            Montant brut indiqué par la plateforme
-            <select
-              value={otaGrossInputBasis(channel.name, channel.grossInputBasis)}
-              onChange={(event) =>
-                update(index, {
-                  grossInputBasis: event.target
-                    .value as OtaChannel["grossInputBasis"],
-                })
-              }
+              Utilisé uniquement pour les estimations sans relevé. Les montants importés
+              restent exacts et prioritaires.
+            </HelpPopover>
+          </div>
+          <div className="help-field">
+            <label className="field">
+              Montant brut indiqué par la plateforme
+              <select
+                value={otaGrossInputBasis(channel.name, channel.grossInputBasis)}
+                onChange={(event) =>
+                  update(index, {
+                    grossInputBasis: event.target
+                      .value as OtaChannel["grossInputBasis"],
+                  })
+                }
+              >
+                <option value="rental">
+                  Prix de location, hors options (Gîtes de France)
+                </option>
+                <option value="gross">
+                  Total brut, options comprises (Airbnb)
+                </option>
+              </select>
+            </label>
+            <HelpPopover
+              label="Montant brut indiqué par la plateforme"
+              documentationHref={helpDocumentation("docs/ota-pricing.md")}
             >
-              <option value="rental">
-                Prix de location, hors options (Gîtes de France)
-              </option>
-              <option value="gross">
-                Total brut, options comprises (Airbnb)
-              </option>
-            </select>
-            <small>
-              Ce choix permet de saisir le montant du relevé puis de cocher les
-              options à leurs tarifs enregistrés.
-            </small>
-          </label>
+              Ce choix permet de saisir le montant du relevé puis de cocher les options à
+              leurs tarifs enregistrés.
+            </HelpPopover>
+          </div>
           <label className="field">
             Arrondi de la commission
             <select
@@ -121,25 +138,30 @@ export default function OtaChannelSettings({
               <option value="euro">À l’euro le plus proche</option>
             </select>
           </label>
-          <label className="field">
-            Prestations soumises à commission
-            <select
-              value={channel.commissionScope ?? "all"}
-              onChange={(event) =>
-                update(index, {
-                  commissionScope: event.target
-                    .value as OtaChannel["commissionScope"],
-                })
-              }
+          <div className="help-field">
+            <label className="field">
+              Prestations soumises à commission
+              <select
+                value={channel.commissionScope ?? "all"}
+                onChange={(event) =>
+                  update(index, {
+                    commissionScope: event.target
+                      .value as OtaChannel["commissionScope"],
+                  })
+                }
+              >
+                <option value="all">Hébergement et options</option>
+                <option value="accommodation">Hébergement uniquement</option>
+              </select>
+            </label>
+            <HelpPopover
+              label="Prestations soumises à commission"
+              documentationHref={helpDocumentation("docs/ota-pricing.md")}
             >
-              <option value="all">Hébergement et options</option>
-              <option value="accommodation">Hébergement uniquement</option>
-            </select>
-            <small>
-              La taxe de séjour reste hors commission. Pour Gîtes de France : 10
-              %, arrondi à l’euro, hébergement uniquement.
-            </small>
-          </label>
+              La taxe de séjour reste hors commission. Pour Gîtes de France : 10 %, arrondi à
+              l’euro, hébergement uniquement.
+            </HelpPopover>
+          </div>
           <label className="field">
             Date utilisée pour choisir la commission
             <select

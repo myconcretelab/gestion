@@ -1,3 +1,4 @@
+import HelpPopover from "../shared/HelpPopover";
 import { useEffect, useMemo, useState } from "react";
 import TodayReservationClickSetting from "../shared/TodayReservationClickSetting";
 import type { AppUser } from "../../utils/auth";
@@ -107,9 +108,14 @@ export default function TodayWidgetsSettings({ currentUser }: { currentUser?: Ap
       <div className="settings-cluster__header">
         <div>
           <div className="settings-cluster__eyebrow">Tableau de bord personnel</div>
-          <h2 id="widget-settings-title" className="settings-cluster__title">Widgets de la page Aujourd’hui</h2>
+          <h2 id="widget-settings-title" className="settings-cluster__title">
+            Widgets de la page Aujourd’hui
+            <HelpPopover label="Widgets de la page Aujourd’hui">
+              Installez les widgets utiles, choisissez leur ordre et configurez précisément
+              les informations qu’ils affichent.
+            </HelpPopover>
+          </h2>
         </div>
-        <p className="settings-cluster__text">Installez les widgets utiles, choisissez leur ordre et configurez précisément les informations qu’ils affichent.</p>
       </div>
 
       <TodayReservationClickSetting

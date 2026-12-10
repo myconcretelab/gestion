@@ -1,3 +1,5 @@
+import HelpPopover from "../shared/HelpPopover";
+import helpDocumentation from "../shared/helpDocumentation";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch, isAbortError } from "../../utils/api";
@@ -257,12 +259,19 @@ export default function SuperPdpConnectionSettings({
                 disabled={busy || connection.busy || !connection.available}
                 className="fiscal-form-fieldset"
               >
-                <legend className="sr-only">Application OAuth SuperPDP</legend>
-                <p className="fiscal-hint">
-                  Copiez les accès de l’application depuis votre compte
-                  SuperPDP. Le secret reste chiffré sur le serveur, jamais dans
-                  le stockage du navigateur.
-                </p>
+                <legend>
+                  Application OAuth SuperPDP
+                  <HelpPopover
+                    label="Application OAuth SuperPDP"
+                    documentationHref={helpDocumentation(
+                      "README.md",
+                      "connexion-oauth-superpdp-en-bac-à-sable-étape-4",
+                    )}
+                  >
+                    Copiez les accès de l’application depuis votre compte SuperPDP. Le secret
+                    reste chiffré sur le serveur, jamais dans le stockage du navigateur.
+                  </HelpPopover>
+                </legend>
                 <div className="fiscal-form-grid">
                   <label className="field">
                     Identifiant d’application (client_id)
@@ -290,23 +299,30 @@ export default function SuperPdpConnectionSettings({
                       spellCheck={false}
                     />
                   </label>
-                  <label className="field">
-                    Numéro sandbox de l’entreprise fictive SuperPDP
-                    <input
-                      required
-                      value={sandboxNumber}
-                      maxLength={100}
-                      onChange={(e) => setSandboxNumber(e.target.value)}
-                      autoComplete="off"
-                      spellCheck={false}
-                    />
-                  </label>
+                  <div className="help-field">
+                    <label className="field">
+                      Numéro sandbox de l’entreprise fictive SuperPDP
+                      <input
+                        required
+                        value={sandboxNumber}
+                        maxLength={100}
+                        onChange={(e) => setSandboxNumber(e.target.value)}
+                        autoComplete="off"
+                        spellCheck={false}
+                      />
+                    </label>
+                    <HelpPopover
+                      label="Numéro sandbox"
+                      documentationHref={helpDocumentation(
+                        "README.md",
+                        "préparer-un-environnement-de-test-distinct",
+                      )}
+                    >
+                      Reprenez la valeur du champ « number » de l’entreprise fictive SuperPDP,
+                      avec ses zéros initiaux.
+                    </HelpPopover>
+                  </div>
                 </div>
-                <p className="fiscal-hint">
-                  Le numéro sandbox correspond au champ « number » de
-                  l’entreprise fictive SuperPDP. Conservez les zéros initiaux.
-                  Ce n’est ni un SIREN, ni un SIRET, ni une adresse Peppol.
-                </p>
                 <details className="fiscal-help">
                   <summary>Aide pour l’URL de retour et l’autorisation</summary>
                   <p>
@@ -332,6 +348,16 @@ export default function SuperPdpConnectionSettings({
           >
             <h4 id="fiscal-authorization-title">
               B · Autorisation et vérification
+              <HelpPopover
+                label="Autorisation et vérification"
+                documentationHref={helpDocumentation(
+                  "README.md",
+                  "vérification-et-séparation-des-environnements",
+                )}
+              >
+                Aucune inscription d’annuaire ni aucun mandat n’est créé automatiquement. Les
+                dépôts se préparent séparément depuis la fiche facture.
+              </HelpPopover>
             </h4>
             <p className="fiscal-hint">
               {connection.status === "connected"
@@ -391,11 +417,6 @@ export default function SuperPdpConnectionSettings({
               Déconnecter et retirer les secrets
             </button>
           </details>
-          <p className="fiscal-hint">
-            Aucune inscription d’annuaire ni aucun mandat n’est créé
-            automatiquement. Les dépôts se préparent séparément depuis la fiche
-            facture.
-          </p>
           <p>
             <Link
               to={`/factures-achat?entreprise=${encodeURIComponent(entityId)}`}

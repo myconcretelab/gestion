@@ -1,3 +1,4 @@
+import HelpPopover from "./shared/HelpPopover";
 import MonthTimelineEdge from "./shared/MonthTimelineEdge";
 import { mergeTimelineRows, monthKey, monthKeyForDate, monthParts, monthRangeDates, monthsInRange, overlappingMonthKeys, timelineMonthIsValid, timelineToday, yearsInRange, type MonthRange } from "../utils/monthTimeline";
 import { useMonthTimeline } from "../utils/useMonthTimeline";
@@ -4734,6 +4735,9 @@ const ReservationsPage = ({ reportsEnabled = true }: { reportsEnabled?: boolean 
                               <div>
                                 <div className="reservations-options-builder__title-row">
                                   <strong>Options contrat/devis</strong>
+                                  <HelpPopover label="Frais optionnels">
+                                    Les frais optionnels sont inclus dans le total mensuel.
+                                  </HelpPopover>
                                 </div>
                                 <div className="field-hint">
                                   {optionGite ? `Tarifs ${optionGite.nom}` : "Associez un gîte pour utiliser les options."}
@@ -4765,7 +4769,6 @@ const ReservationsPage = ({ reportsEnabled = true }: { reportsEnabled?: boolean 
                                   <div className="reservations-extra-fees-editor__head">
                                     <div>
                                       <strong>Options complémentaires</strong>
-                                      <div className="field-hint">Inclus dans les options et le total mensuel.</div>
                                     </div>
                                     <span>{formatEuro(additionalFeesAmount)}</span>
                                   </div>

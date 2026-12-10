@@ -1,3 +1,5 @@
+import HelpPopover from "../shared/HelpPopover";
+import helpDocumentation from "../shared/helpDocumentation";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -99,11 +101,19 @@ export default function TouristTaxCollectionSettings() {
       <div className="settings-cluster__header">
         <div>
           <div className="settings-cluster__eyebrow">Hébergements</div>
-          <h1 id="settings-title-tourist-tax" className="settings-cluster__title">Taxe de séjour</h1>
+          <h1 id="settings-title-tourist-tax" className="settings-cluster__title">
+            Taxe de séjour
+            <HelpPopover
+              label="Taxe de séjour"
+              documentationHref={helpDocumentation(
+                "docs/tourist-tax.md",
+                "séjours-et-documents",
+              )}
+            >
+              Préremplissez la collecte selon l’origine de chaque réservation.
+            </HelpPopover>
+          </h1>
         </div>
-        <p className="settings-cluster__text">
-          Préremplissez la collecte selon l’origine de chaque réservation.
-        </p>
       </div>
       <div className="card settings-card">
         <h3>Les barèmes restent propres à chaque gîte</h3>
@@ -143,7 +153,21 @@ export default function TouristTaxCollectionSettings() {
           });
         }}
       >
-        <h3>Collecte selon l’origine</h3>
+        <h3>
+          Collecte selon l’origine
+          <HelpPopover
+            label="Collecte selon l’origine"
+            documentationHref={helpDocumentation(
+              "docs/tourist-tax.md",
+              "séjours-et-documents",
+            )}
+          >
+            « Taxe comprise » isole la taxe du prix saisi. « Taxe non comprise » l’ajoute si
+            le gestionnaire la collecte. Les nouveaux canaux de la page{" "}
+            <Link to="/parametres/reglements">Règlements</Link> apparaissent avec le
+            collecteur « À préciser ».
+          </HelpPopover>
+        </h3>
         <p>
           Le collecteur encaisse la taxe auprès du voyageur. La collectivité
           bénéficiaire est définie dans le gîte.
@@ -211,16 +235,6 @@ export default function TouristTaxCollectionSettings() {
                 </tbody>
               </table>
             </div>
-            <p className="field-hint">
-              « Taxe comprise » isole la taxe du prix enregistré. « Taxe non
-              comprise » l’ajoute uniquement si le gestionnaire la collecte.
-              Chaque séjour reste modifiable.
-            </p>
-            <p className="field-hint">
-              Les nouvelles plateformes configurées dans{" "}
-              <Link to="/parametres/reglements">Règlements</Link> apparaissent
-              ici avec un collecteur « À préciser ».
-            </p>
             <button
               className="primary"
               disabled={busy || !writable || !dirty}

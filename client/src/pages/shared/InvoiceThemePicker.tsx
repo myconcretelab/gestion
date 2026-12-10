@@ -1,3 +1,4 @@
+import HelpPopover from "./HelpPopover";
 import {
   defaultInvoiceTheme,
   invoiceThemeIds,
@@ -16,11 +17,12 @@ export default function InvoiceThemePicker({
 }) {
   return (
     <fieldset className="invoice-themes">
-      <legend>Le style de votre facture</legend>
-      <p>
-        Choisissez une présentation. Votre choix sera enregistré avec le
-        brouillon.
-      </p>
+      <legend>
+        Le style de votre facture
+        <HelpPopover label="Style de la facture">
+          Votre choix est enregistré avec le brouillon.
+        </HelpPopover>
+      </legend>
       <div
         className="invoice-themes__grid"
         role="group"

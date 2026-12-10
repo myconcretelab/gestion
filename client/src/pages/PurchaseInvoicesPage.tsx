@@ -1,3 +1,5 @@
+import HelpPopover from "./shared/HelpPopover";
+import helpDocumentation from "./shared/helpDocumentation";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch, isAbortError } from "../utils/api";
@@ -284,15 +286,21 @@ export default function PurchaseInvoicesPage() {
   return (
     <div className="purchase-invoices-page">
       <header>
-        <h1>Factures d’achat — SuperPDP de test</h1>
+        <h1>
+          Factures d’achat — SuperPDP de test
+          <HelpPopover
+            label="Factures d’achat SuperPDP"
+            documentationHref={helpDocumentation(
+              "README.md",
+              "réception-des-factures-dachat-superpdp-de-test-étape-6",
+            )}
+          >
+            La boîte archive les factures déjà reçues dans le bac à sable. L’archivage ne crée
+            aucune écriture comptable et n’envoie aucun statut.
+          </HelpPopover>
+        </h1>
         <Link to="/frais-professionnels">Revenir aux frais professionnels</Link>
       </header>
-      <p className="note">
-        Cette boîte archive les factures déjà reçues dans SuperPDP de test. Elle
-        n’active pas l’inscription d’une entreprise dans un annuaire et n’envoie
-        aucun accusé, acceptation ou statut de paiement. Aucun enregistrement
-        comptable n’est créé automatiquement.
-      </p>
       {error && (
         <p className="note" role="alert">
           {error}
@@ -586,7 +594,18 @@ export default function PurchaseInvoicesPage() {
               habituelle
             </Link>
           </p>
-          <h3>Événements de cette facture</h3>
+          <h3>
+            Événements de cette facture
+            <HelpPopover
+              label="Événements de la facture"
+              documentationHref={helpDocumentation(
+                "README.md",
+                "archives-et-données-extraites",
+              )}
+            >
+              Les 200 derniers événements sont affichés ; le journal complet reste archivé.
+            </HelpPopover>
+          </h3>
           {!detail.events.length ? (
             <p>Aucun événement synchronisé pour l’instant.</p>
           ) : (
@@ -617,12 +636,6 @@ export default function PurchaseInvoicesPage() {
                 </li>
               ))}
             </ul>
-          )}
-          {detail.history_truncated && (
-            <p>
-              Les 200 derniers événements sont affichés ; le journal complet
-              reste archivé.
-            </p>
           )}
         </section>
       )}

@@ -1,3 +1,4 @@
+import HelpPopover from "./shared/HelpPopover";
 import { type CSSProperties, useCallback, useEffect, useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Link } from "react-router-dom";
@@ -432,8 +433,12 @@ const PersonalExpensesPage = () => {
         <div className="personal-expenses-hero__heading">
           <div>
             <p className="personal-expenses-eyebrow">Gestion financière</p>
-            <h1>Frais personnels</h1>
-            <p>Suivez les charges récurrentes et les dépenses ponctuelles de chaque personne.</p>
+            <h1>
+              Frais personnels
+              <HelpPopover label="Frais personnels">
+                Suivez les charges récurrentes et les dépenses ponctuelles de chaque personne.
+              </HelpPopover>
+            </h1>
           </div>
           <div className="personal-expenses-tabs" aria-label="Périmètre des frais">
             <span className="active">Personnels</span>
@@ -484,8 +489,13 @@ const PersonalExpensesPage = () => {
         <div className="personal-expenses-financial-report__header">
           <div>
             <p className="personal-expenses-eyebrow">Rapport consolidé</p>
-            <h2>Revenus et frais</h2>
-            <p>Revenus globaux des gîtes comparés aux frais des gîtes et aux frais personnels.</p>
+            <h2>
+              Revenus et frais
+              <HelpPopover label="Revenus et frais">
+                Revenus globaux des gîtes comparés aux frais des gîtes et aux frais
+                personnels.
+              </HelpPopover>
+            </h2>
           </div>
           <span>{consolidatedPeriodLabel}</span>
         </div>
@@ -572,7 +582,12 @@ const PersonalExpensesPage = () => {
 
       {activeTab === "recurring" ? <section className="card personal-expenses-editor">
         <div className="personal-expenses-section-heading">
-          <div><h2>Frais récurrents</h2><p>Abonnements, assurances et autres charges mensuelles ou annuelles.</p></div>
+          <div><h2>
+            Frais récurrents
+            <HelpPopover label="Frais récurrents">
+              Abonnements, assurances et autres charges mensuelles ou annuelles.
+            </HelpPopover>
+          </h2></div>
           {editingRecurringId ? <button type="button" className="button-secondary" onClick={resetRecurring}>Annuler la modification</button> : null}
         </div>
         <div className="personal-expenses-recurring-summary">
@@ -634,7 +649,12 @@ const PersonalExpensesPage = () => {
 
       {activeTab === "entries" ? <section className="card personal-expenses-editor" id="personal-entry-form">
         <div className="personal-expenses-section-heading">
-          <div><h2>Dépenses ponctuelles</h2><p>Enregistrez une dépense payée ou prévue à une date précise.</p></div>
+          <div><h2>
+            Dépenses ponctuelles
+            <HelpPopover label="Dépenses ponctuelles">
+              Enregistrez une dépense payée ou prévue à une date précise.
+            </HelpPopover>
+          </h2></div>
           {editingEntryId ? <button type="button" className="button-secondary" onClick={resetEntry}>Annuler la modification</button> : null}
         </div>
         <div className="personal-expenses-form-grid personal-expenses-form-grid--entry">
@@ -661,7 +681,13 @@ const PersonalExpensesPage = () => {
       </section> : null}
 
       {activeTab === "categories" ? <section className="card personal-expenses-editor">
-        <div className="personal-expenses-section-heading"><div><h2>Catégories</h2><p>Les catégories sont communes aux rapports et pourront être réutilisées lors de la migration des frais des gîtes.</p></div></div>
+        <div className="personal-expenses-section-heading"><div><h2>
+          Catégories
+          <HelpPopover label="Catégories de frais">
+            Les catégories sont communes aux rapports et pourront être réutilisées lors de la
+            migration des frais des gîtes.
+          </HelpPopover>
+        </h2></div></div>
         <div className="personal-expenses-category-editor">
           {payload?.categories.map((category) => (
             <article key={category.id} style={{ "--expense-color": category.color } as CSSProperties}>

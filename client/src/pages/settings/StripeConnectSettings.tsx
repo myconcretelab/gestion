@@ -1,3 +1,5 @@
+import HelpPopover from "../shared/HelpPopover";
+import helpDocumentation from "../shared/helpDocumentation";
 import { useEffect, useState } from "react";
 import { apiFetch } from "../../utils/api";
 import { canCurrentUserManageIntegrations } from "../../utils/auth";
@@ -71,11 +73,16 @@ export default function StripeConnectSettings() {
   };
   return (
     <div className="card settings-card">
-      <h3>Compte Stripe pour vos réservations</h3>
-      <p>
-        Reliez votre propre compte Stripe pour encaisser les paiements par carte
-        de vos voyageurs. Les fonds arrivent sur votre compte Stripe.
-      </p>
+      <h3>
+        Compte Stripe pour vos réservations
+        <HelpPopover
+          label="Compte Stripe pour les réservations"
+          documentationHref={helpDocumentation("docs/stripe-connect.md")}
+        >
+          Les paiements par carte des voyageurs arrivent sur le compte Stripe que vous
+          connectez.
+        </HelpPopover>
+      </h3>
       {connection?.mode === "test" ? (
         <p className="note">Mode test : aucun paiement réel.</p>
       ) : null}

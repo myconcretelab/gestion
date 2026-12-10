@@ -8,6 +8,7 @@ import "./appearance.css";
 import "./headerNavigation.css";
 import "./dockNavigation.css";
 import "./pages/tasks/taskUrgency.css";
+import "./pages/shared/HelpPopover.css";
 import "./pages/nahoSite.css";
 import { APPEARANCE_KEY, applyAppearance, readAppearance } from "./utils/appearance";
 

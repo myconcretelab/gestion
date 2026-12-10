@@ -1,3 +1,5 @@
+import HelpPopover from "../../../pages/shared/HelpPopover";
+import helpDocumentation from "../../../pages/shared/helpDocumentation";
 import { useState } from "react";
 import {
   taxRemittanceSources,
@@ -108,7 +110,19 @@ export default function TaxRemittanceForm({
           className="rp-remittance-choices"
           disabled={Boolean(remittance) || workspace.saving}
         >
-          <legend>Déclarations confirmées à regrouper</legend>
+          <legend>
+            Déclarations confirmées à regrouper
+            <HelpPopover
+              label="Déclarations confirmées"
+              documentationHref={helpDocumentation(
+                "docs/reports.md",
+                "suivi-des-reversements-à-la-collectivité",
+              )}
+            >
+              Les copies confirmées servent de référence. Un même gîte sur une même période ne
+              peut être rattaché qu’une fois, même si plusieurs rapports existent.
+            </HelpPopover>
+          </legend>
           {sources.map((source) => {
             const alreadyUsed =
               !remittance &&
@@ -159,11 +173,6 @@ export default function TaxRemittanceForm({
             </p>
           )}
         </fieldset>
-        <p className="rp-field-help">
-          Les copies confirmées servent de référence. Un même gîte sur une même
-          période ne peut être rattaché qu’une fois, même si plusieurs rapports
-          existent.
-        </p>
         <p>
           Collecté par vous :{" "}
           <strong>{remittanceMoney(total.collectedCents)}</strong> · Collecté

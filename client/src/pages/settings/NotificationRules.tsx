@@ -1,3 +1,5 @@
+import HelpPopover from "../shared/HelpPopover";
+import helpDocumentation from "../shared/helpDocumentation";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -136,22 +138,35 @@ function RuleChannels({
           onChange={(event) => change({ push: event.target.checked })}
         />
       </label>
-      <label className="owner-notification-rule__telegram">
-        <span>Telegram</span>
-        <select
-          aria-label={`${label} sur Telegram`}
-          value={rule.telegram}
-          onChange={(event) =>
-            change({
-              telegram: event.target.value as OwnerNotificationRule["telegram"],
-            })
-          }
+      <div className="help-field">
+        <label className="owner-notification-rule__telegram">
+          <span>Telegram</span>
+          <select
+            aria-label={`${label} sur Telegram`}
+            value={rule.telegram}
+            onChange={(event) =>
+              change({
+                telegram: event.target.value as OwnerNotificationRule["telegram"],
+              })
+            }
+          >
+            <option value="off">Désactivé</option>
+            <option value="fallback">En secours</option>
+            <option value="always">Toujours</option>
+          </select>
+        </label>
+        <HelpPopover
+          label="Modes d’envoi Telegram"
+          documentationHref={helpDocumentation(
+            "README.md",
+            "notifications-sur-téléphone-et-ordinateur",
+          )}
         >
-          <option value="off">Désactivé</option>
-          <option value="fallback">En secours</option>
-          <option value="always">Toujours</option>
-        </select>
-      </label>
+          Sur Telegram, <strong>En secours</strong> prend le relais si aucun appareil du
+          destinataire n’accepte l’alerte. <strong>Toujours</strong> envoie un message même
+          lorsque l’alerte sur appareil aboutit.
+        </HelpPopover>
+      </div>
       <label className="owner-notification-rule__check owner-notification-rule__email">
         <span>E-mail</span>
         {confirmationEmail ? (
@@ -265,11 +280,6 @@ export default function NotificationRules({ active }: { active: boolean }) {
         void save();
       }}
     >
-      <p className="owner-notifications__hint">
-        Sur Telegram, <strong>En secours</strong> prend le relais si aucun
-        appareil du destinataire n’accepte l’alerte. <strong>Toujours</strong>{" "}
-        envoie un message même lorsque l’alerte sur appareil aboutit.
-      </p>
       {!state.telegramAvailable && (
         <p className="note">
           Le module Telegram est désactivé. Vous pouvez l’activer dans les
@@ -361,10 +371,10 @@ export default function NotificationRules({ active }: { active: boolean }) {
                     <summary>
                       Exceptions par modèle de tâche (
                       {Object.keys(draft.taskOverrides).length})
+                      <HelpPopover label="Exceptions par modèle de tâche">
+                        Chaque modèle peut utiliser ses propres canaux.
+                      </HelpPopover>
                     </summary>
-                    <p className="field-hint">
-                      Chaque modèle peut utiliser ses propres canaux.
-                    </p>
                     {state.templates.map((template) => {
                       const override = draft.taskOverrides[template.id];
                       const property = state.properties.find(

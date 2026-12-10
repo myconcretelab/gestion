@@ -1,3 +1,5 @@
+import HelpPopover from "./shared/HelpPopover";
+import helpDocumentation from "./shared/helpDocumentation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch } from "../utils/api";
@@ -316,8 +318,15 @@ export default function IntervenantsPage({ currentUser }: { currentUser: AppUser
 
     <section className="intervenants-grid">
       <article className="card intervenants-create-card">
-        <div><span className="intervenants-hero__eyebrow">Nouvelle intervention</span><h2>Ménage complet</h2></div>
-        <p className="field-hint">Seuls les départs avec l’option ménage peuvent être comptabilisés.</p>
+        <div><span className="intervenants-hero__eyebrow">Nouvelle intervention</span><h2>
+          Ménage complet
+          <HelpPopover
+            label="Ménage complet"
+            documentationHref={helpDocumentation("README.md", "ménages")}
+          >
+            Seuls les départs avec l’option ménage peuvent être comptabilisés.
+          </HelpPopover>
+        </h2></div>
         <label className="field">Intervenant<select value={manualDraft.userId} onChange={(event) => setManualDraft((current) => ({ ...current, userId: event.target.value }))}>
           <option value="">Choisir</option>{workers.filter((worker) => worker.is_active && worker.user_id).map((worker) => <option key={worker.id} value={worker.user_id!}>{worker.nom}</option>)}
         </select></label>
@@ -410,9 +419,20 @@ export default function IntervenantsPage({ currentUser }: { currentUser: AppUser
               <option value="unpaid">À payer</option><option value="paid">Payé</option>
             </select></label>
           </>}
-          <label className="field intervenants-correction__reason">Motif de la correction<textarea required minLength={3} maxLength={500} rows={3} placeholder="Ex. Mauvais intervenant sélectionné" value={correction.reason} onChange={(event) => setCorrection({ ...correction, reason: event.target.value })} /></label>
+          <div className="help-field">
+            <label className="field intervenants-correction__reason">Motif de la correction<textarea required minLength={3} maxLength={500} rows={3} placeholder="Ex. Mauvais intervenant sélectionné" value={correction.reason} onChange={(event) => setCorrection({ ...correction, reason: event.target.value })} /></label>
+            <HelpPopover
+              label="Motif de la correction"
+              documentationHref={helpDocumentation(
+                "docs/intervenant-hours.md",
+                "enregistrement",
+              )}
+            >
+              L’ancienne valeur, la nouvelle valeur, le motif et l’administrateur sont
+              conservés dans le journal d’audit.
+            </HelpPopover>
+          </div>
         </div>
-        <p className="field-hint">L’ancienne valeur, la nouvelle valeur, le motif et l’administrateur sont conservés dans le journal d’audit.</p>
         <footer><button type="button" className="secondary" disabled={Boolean(busyId)} onClick={() => setCorrection(null)}>Annuler</button><button type="submit" disabled={Boolean(busyId)}>{busyId ? "Enregistrement…" : "Enregistrer la correction"}</button></footer>
       </form>
     </div> : null}

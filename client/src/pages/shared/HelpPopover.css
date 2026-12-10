@@ -1,6 +1,6 @@
 .help-popover {
-  position: relative;
   display: inline-flex;
+  margin-inline-start: 0.4em;
   vertical-align: middle;
 }
 
@@ -8,7 +8,9 @@
   display: inline-grid;
   place-items: center;
   width: 26px;
+  min-width: 26px;
   height: 26px;
+  min-height: 26px;
   padding: 0;
   border: 1px solid var(--border);
   border-radius: 50%;
@@ -26,13 +28,15 @@
 }
 
 .help-popover__content {
-  position: absolute;
-  z-index: 3;
-  inset-block-start: calc(100% + 6px);
-  inset-inline-start: 0;
+  position: fixed;
+  z-index: 20;
+  inset: auto;
   display: grid;
   gap: 8px;
-  width: min(250px, 60vw);
+  margin: 0;
+  width: 270px;
+  box-sizing: border-box;
+  overflow: auto;
   padding: 12px;
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -43,8 +47,26 @@
   font-weight: 400;
   line-height: 1.5;
   text-align: start;
+  white-space: normal;
 }
 
 .help-popover__content a {
   text-decoration: underline;
+}
+
+.help-popover__content .help-popover__paragraph {
+  display: block;
+  margin-top: 0.55em;
+}
+
+.help-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.help-field > .help-popover {
+  margin-inline-start: 0;
 }

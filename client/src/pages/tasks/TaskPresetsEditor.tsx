@@ -1,3 +1,4 @@
+import HelpPopover from "../shared/HelpPopover";
 import { useState } from "react";
 import ReservationDetailsDrawer from "../shared/ReservationDetailsDrawer";
 import { TaskEditIcon } from "../shared/GiteTasksDrawer";
@@ -198,6 +199,10 @@ export default function TaskPresetsEditor({
           <TaskIcon name="presets" />
           <h3>
             {search ? "Aucun raccourci trouvé" : "Vos habitudes, en un geste"}
+            <HelpPopover label="Raccourci de tâche">
+              Utilisez le raccourci pour créer une tâche à la demande. L’intervenant se
+              choisit après sa création.
+            </HelpPopover>
           </h3>
           <p>
             {search
@@ -288,11 +293,6 @@ export default function TaskPresetsEditor({
               />
               Disponible dans les ajouts rapides
             </label>
-            <p className="tw-help">
-              Ce raccourci ne crée aucune tâche automatiquement. Chaque
-              utilisation laisse la tâche non attribuée, jusqu’au choix d’un
-              intervenant.
-            </p>
             {existing ? (
               <div className="tw-danger-zone">
                 {deleting ? (

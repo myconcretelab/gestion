@@ -1,6 +1,7 @@
 import { cleaningBillingPatch, getCleaningBillingMode, type CleaningBillingMode } from "@contrats/shared";
 import CleaningBillingControl from "./CleaningBillingControl";
 import HelpPopover from "./HelpPopover";
+import helpDocumentation from "./helpDocumentation";
 import { formatEuro } from "../../utils/format";
 import {
   mergeReservationOptions,
@@ -339,9 +340,15 @@ const ReservationOptionsEditor = (props: ReservationOptionsEditorProps) => {
                 <td />
                 <th scope="row" colSpan={4}>
                   Écart avec les tarifs actuels{" "}
-                  <HelpPopover label="Écart avec les tarifs actuels">
-                    Le montant enregistré pour ce séjour est conservé. Modifier une option recalcule les
-                    suppléments avec les tarifs affichés.
+                  <HelpPopover
+                    label="Écart avec les tarifs actuels"
+                    documentationHref={helpDocumentation(
+                      "docs/booking-payments.md",
+                      "origine-et-règlements-de-la-réservation",
+                    )}
+                  >
+                    Le montant enregistré pour ce séjour est conservé. Modifier une option
+                    recalcule les suppléments avec les tarifs affichés.
                   </HelpPopover>
                 </th>
                 <td className="reservation-options-table__amount">{formatEuro(priceDifference)}</td>

@@ -15,6 +15,7 @@ import { formatEuro } from "../../utils/format";
 import { mergeReservationOptions } from "../../utils/reservationOptions";
 import type { Reservation } from "../../utils/types";
 import HelpPopover from "./HelpPopover";
+import helpDocumentation from "./helpDocumentation";
 import { type ReservationEditDraft } from "./reservationEditDraft";
 
 const isPlatform = (source: string, reservation: Reservation) =>
@@ -298,9 +299,13 @@ export default function ReservationCommissionRows({
             >
               <div className="reservation-dialog__section-title">
                 <strong>Commission du canal</strong>
-                <HelpPopover label="Commission du canal">
-                  Le taux est enregistré dans les paramètres de ce canal. Il s’applique à partir de la
-                  date choisie. Les commissions déjà enregistrées sont conservées.
+                <HelpPopover
+                  label="Commission du canal"
+                  documentationHref={helpDocumentation("docs/ota-pricing.md")}
+                >
+                  Le taux est enregistré dans les paramètres de ce canal. Il s’applique à
+                  partir de la date choisie. Les commissions déjà enregistrées sont
+                  conservées.
                 </HelpPopover>
               </div>
               <div className="reservation-price__commission-fields">

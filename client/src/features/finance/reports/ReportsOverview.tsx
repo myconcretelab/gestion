@@ -1,3 +1,5 @@
+import HelpPopover from "../../../pages/shared/HelpPopover";
+import helpDocumentation from "../../../pages/shared/helpDocumentation";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { reportWorkItem, reportReviewCount } from "@contrats/shared";
@@ -179,10 +181,18 @@ export default function ReportsOverview({
       )}
       {Boolean(state.archivedReports?.length) && (
         <details className="rp-panel rp-legacy-history">
-          <summary>Rapports retirés ({state.archivedReports!.length})</summary>
-          <p className="rp-muted">
-            Leurs copies confirmées et leurs exports restent consultables.
-          </p>
+          <summary>
+            Rapports retirés ({state.archivedReports!.length})
+            <HelpPopover
+              label="Rapports retirés"
+              documentationHref={helpDocumentation(
+                "docs/reports.md",
+                "historique-et-conservation",
+              )}
+            >
+              Leurs copies confirmées et leurs exports restent consultables.
+            </HelpPopover>
+          </summary>
           <div className="rp-history-list">
             {state.archivedReports!.map((report) => {
               const copies = Object.entries(state.progress).filter(
@@ -211,12 +221,18 @@ export default function ReportsOverview({
         <details className="rp-panel rp-legacy-history">
           <summary>
             Déclarations historiques ({state.legacyDeclarations.length})
+            <HelpPopover
+              label="Déclarations historiques"
+              documentationHref={helpDocumentation(
+                "docs/reports.md",
+                "historique-et-conservation",
+              )}
+            >
+              Montants enregistrés avant les nouveaux rapports. Les opérations et les règles
+              utilisées à l’époque ne sont pas disponibles ; ces montants sont conservés tels
+              quels.
+            </HelpPopover>
           </summary>
-          <p className="rp-muted">
-            Montants enregistrés avant les nouveaux rapports. Les opérations et
-            les règles utilisées à l’époque ne sont pas disponibles ; ces
-            montants sont conservés tels quels.
-          </p>
           <div className="rp-history-list">
             {state.legacyDeclarations
               .filter((row) => row.period.startsWith(month.slice(0, 4)))

@@ -1,3 +1,5 @@
+import HelpPopover from "./shared/HelpPopover";
+import helpDocumentation from "./shared/helpDocumentation";
 import { BOOKING_SOURCES, getBookingSource, type ReservationPaymentTracking } from "@contrats/shared";
 import { reservationPaymentChanged } from "./shared/ReservationPaymentsEditor";
 import TodayReservationClickSetting from "./shared/TodayReservationClickSetting";
@@ -1634,7 +1636,16 @@ const TodayPage = ({ currentUser }: { currentUser?: AppUser | null }) => {
               <header>
                 <div>
                   <span className="today-widgets__eyebrow">Attribution du ménage</span>
-                  <h2 id="today-cleaning-performer-title">Qui a réalisé le ménage&nbsp;?</h2>
+                  <h2 id="today-cleaning-performer-title">
+                    Qui a réalisé le ménage&nbsp;?
+                    <HelpPopover
+                      label="Attribution du ménage"
+                      documentationHref={helpDocumentation("README.md", "ménages")}
+                    >
+                      Le forfait du ménage sera comptabilisé pour cette personne. Le contrôle
+                      sera attribué à l’utilisateur connecté.
+                    </HelpPopover>
+                  </h2>
                   <p>{cleaningPerformerPrompt.item.gite_name} · départ du {formatLongDate(cleaningPerformerPrompt.item.departure_date)}</p>
                 </div>
                 <button type="button" className="today-cleaning-performer__close" onClick={() => setCleaningPerformerPrompt(null)} aria-label="Fermer">×</button>
@@ -1650,7 +1661,6 @@ const TodayPage = ({ currentUser }: { currentUser?: AppUser | null }) => {
                   {(primaryOverview?.cleaning_assignees ?? []).map((assignee) => <option key={assignee.id} value={assignee.id}>{assignee.name}{assignee.id === currentUser?.id ? " (moi)" : ""}</option>)}
                 </select>
               </label>
-              <p className="field-hint">Le forfait du ménage sera comptabilisé pour cette personne. Le contrôle sera attribué à l’utilisateur connecté.</p>
               <footer>
                 <button type="button" className="secondary" onClick={() => setCleaningPerformerPrompt(null)}>Annuler</button>
                 <button type="submit" disabled={Boolean(cleaningReadinessBusyId) || !cleaningPerformerPrompt.selectedUserId}>{cleaningReadinessBusyId ? "Validation…" : "Valider le ménage"}</button>
@@ -2116,7 +2126,15 @@ const TodayPage = ({ currentUser }: { currentUser?: AppUser | null }) => {
             <header className="today-widget-manager__header">
               <div>
                 <span className="today-widgets__eyebrow">Personnalisation</span>
-                <h2 id="today-widget-manager-title">Gérer mes widgets</h2>
+                <h2 id="today-widget-manager-title">
+                  Gérer mes widgets
+                  <HelpPopover
+                    label="Gérer mes widgets"
+                    documentationHref={helpDocumentation("docs/intervenant-hours.md")}
+                  >
+                    Les intervenants visibles se choisissent directement depuis le widget.
+                  </HelpPopover>
+                </h2>
                 <p>{Object.values(widgetPreferences.widgets).filter((widget) => widget.enabled).length} widget(s) installé(s)</p>
               </div>
               <button type="button" className="today-widget-manager__close" onClick={() => setWidgetManagerOpen(false)} aria-label="Fermer">×</button>
@@ -2227,7 +2245,6 @@ const TodayPage = ({ currentUser }: { currentUser?: AppUser | null }) => {
                             />
                           </label>
                         ) : null}
-                        {catalogWidget.id === "hours" ? <p className="today-widget-setting__hint">Les intervenants visibles se choisissent directement depuis le widget.</p> : null}
                       </div>
                     ) : null}
                   </section>

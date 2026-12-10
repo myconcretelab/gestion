@@ -1,3 +1,5 @@
+import HelpPopover from "../shared/HelpPopover";
+import helpDocumentation from "../shared/helpDocumentation";
 import { useEffect, useRef, useState } from "react";
 import { apiFetch, isAbortError } from "../../utils/api";
 import "./superPdpReadiness.css";
@@ -220,14 +222,20 @@ export default function SuperPdpReadinessPanel({
           </div>
           <h4>Contrôles locaux</h4>
           <CheckList checks={report.checks} />
-          <h4>Validations humaines — non attestées par le bilan</h4>
+          <h4>
+            Validations humaines — non attestées par le bilan
+            <HelpPopover
+              label="Validations humaines"
+              documentationHref={helpDocumentation(
+                "docs/superpdp-pilot.md",
+                "bilan-local-dans-lapplication",
+              )}
+            >
+              Le bilan s’actualise sur demande. Les contrôles et les autorisations du bac à
+              sable ne déclenchent aucun flux réel.
+            </HelpPopover>
+          </h4>
           <CheckList checks={report.manual_checks} />
-          <p className="field-hint">
-            Il n’existe pas de bouton d’autorisation de production ici. Un
-            consentement sandbox ou une case cochée ne peut pas activer les flux
-            réels. Actualisez le bilan après une intervention ; il n’est pas
-            surveillé automatiquement.
-          </p>
         </>
       )}
     </section>

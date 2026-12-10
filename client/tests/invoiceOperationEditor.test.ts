@@ -16,7 +16,7 @@ test("le choix B2B est explicite, contrôlé et ne sélectionne aucune nature à
       assert.ok(html.includes(`value="${kind}"`));
     assert.match(html, /aucun choix automatique/);
     assert.match(html, /Les paiements partiels/);
-    assert.match(html, /non plusieurs taux de TVA/);
+    assert.match(html, /aria-label="Aide · Nature de l’opération facturée" aria-expanded="false"/);
   }
 });
 

@@ -1,3 +1,5 @@
+import HelpPopover from "./HelpPopover";
+import helpDocumentation from "./helpDocumentation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiFetch } from "../../utils/api";
 import ReservationDetailsDrawer from "./ReservationDetailsDrawer";
@@ -352,9 +354,19 @@ export default function GiteTasksDrawer({ open, giteId, giteName, reservationId,
             <label className="field">Échéance<input type="date" required value={editor.due_day} onChange={(event) => setEditor({ ...editor, due_day: event.target.value })} /></label>
             <label className="field">Heure<input type="time" required value={editor.due_time} onChange={(event) => setEditor({ ...editor, due_time: event.target.value })} /></label>
             <label className="field gite-task-editor__wide">Consignes<textarea rows={2} maxLength={2000} value={editor.note} onChange={(event) => setEditor({ ...editor, note: event.target.value })} /></label>
-            <label className="field">Rémunération<select disabled={!data.can_edit_compensation} value={editor.compensation_mode} onChange={(event) => setEditor({ ...editor, compensation_mode: event.target.value as TaskEditDraft["compensation_mode"] })}><option value="none">Aucune</option><option value="flat_rate">Forfait</option><option value="time">Temps passé</option></select></label>
+            <div className="help-field">
+              <label className="field">Rémunération<select disabled={!data.can_edit_compensation} value={editor.compensation_mode} onChange={(event) => setEditor({ ...editor, compensation_mode: event.target.value as TaskEditDraft["compensation_mode"] })}><option value="none">Aucune</option><option value="flat_rate">Forfait</option><option value="time">Temps passé</option></select></label>
+              <HelpPopover
+                label="Rémunération"
+                documentationHref={helpDocumentation(
+                  "docs/intervenant-hours.md",
+                  "enregistrement",
+                )}
+              >
+                Les minutes réellement passées seront saisies à la réalisation.
+              </HelpPopover>
+            </div>
             {editor.compensation_mode === "flat_rate" && data.can_edit_compensation ? <label className="field">Forfait (€)<input type="number" required min={0.01} max={100000} step="0.01" value={editor.compensation_amount ?? ""} onChange={(event) => setEditor({ ...editor, compensation_amount: Number(event.target.value) })} /></label> : null}
-            {editor.compensation_mode === "time" ? <p className="field-hint">Les minutes réellement passées seront saisies à la réalisation.</p> : null}
             <div className="gite-task-editor__actions"><button type="button" className="secondary" disabled={Boolean(busyId)} onClick={() => setEditor(null)}>Annuler</button><button type="submit" disabled={Boolean(busyId) || editor.title.trim().length < 2}>{busyId === task.id ? "Enregistrement…" : "Enregistrer"}</button></div>
           </form> : null}
         </article>})}

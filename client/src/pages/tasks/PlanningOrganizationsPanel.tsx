@@ -1,3 +1,5 @@
+import HelpPopover from "../shared/HelpPopover";
+import helpDocumentation from "../shared/helpDocumentation";
 import { useCallback, useEffect, useState } from "react";
 import {
   planningOrganizationSchema,
@@ -636,7 +638,17 @@ export default function PlanningOrganizationsPanel({
               </section>
               <section className="po-form-section">
                 <span className="po-step">2</span>
-                <h3>Interventions, personnes et tarifs</h3>
+                <h3>
+                  Interventions, personnes et tarifs
+                  <HelpPopover
+                    label="Interventions, personnes et tarifs"
+                    documentationHref={helpDocumentation("README.md", "ménages")}
+                  >
+                    Les règles de ménage, les horaires et le contrôle final sont conservés.
+                    Seules les interventions prévues pendant la période sont réattribuées ;
+                    les corrections manuelles sont prioritaires.
+                  </HelpPopover>
+                </h3>
                 {!draft.organization_config.missions.length && (
                   <p>
                     Ce planning reprend les interventions existantes sans
@@ -682,14 +694,7 @@ export default function PlanningOrganizationsPanel({
                         }
                       />
                     </label>
-                    {mission.kind === "cleaning" ? (
-                      <p className="po-help">
-                        Les règles de ménage, les horaires et le contrôle final
-                        sont conservés. Seules les interventions prévues pendant
-                        la période sont réattribuées ; les corrections manuelles
-                        sont prioritaires.
-                      </p>
-                    ) : (
+                    {mission.kind === "cleaning" ? null : (
                       <>
                         <div className="po-form-grid">
                           <label>
@@ -756,6 +761,9 @@ export default function PlanningOrganizationsPanel({
                         <details>
                           <summary>
                             Décaler par rapport à l’arrivée ou au départ
+                            <HelpPopover label="Décalage des interventions">
+                              0 = le jour même, −1 = la veille, +1 = le lendemain.
+                            </HelpPopover>
                           </summary>
                           <div className="po-form-grid">
                             <label>
@@ -789,9 +797,6 @@ export default function PlanningOrganizationsPanel({
                               />
                             </label>
                           </div>
-                          <p className="po-help">
-                            0 = le jour même, −1 = la veille, +1 = le lendemain.
-                          </p>
                         </details>
                       </>
                     )}
@@ -1040,30 +1045,37 @@ export default function PlanningOrganizationsPanel({
                     </button>
                   )}
                 </div>
-                <label className="po-check">
-                  <input
-                    type="checkbox"
-                    checked={draft.organization_config.enabled}
-                    onChange={(event) =>
-                      update({
-                        organization_config: {
-                          ...draft.organization_config,
-                          enabled: event.target.checked,
-                        },
-                      })
-                    }
-                  />
-                  Organisation active
-                </label>
-                <p className="po-help">
-                  La mise en pause arrête les nouvelles prestations et rend les
-                  attributions habituelles aux ménages encore à faire. Le
-                  planning reste consultable.
-                </p>
+                <div className="help-field">
+                  <label className="po-check">
+                    <input
+                      type="checkbox"
+                      checked={draft.organization_config.enabled}
+                      onChange={(event) =>
+                        update({
+                          organization_config: {
+                            ...draft.organization_config,
+                            enabled: event.target.checked,
+                          },
+                        })
+                      }
+                    />
+                    Organisation active
+                  </label>
+                  <HelpPopover label="Mise en pause de l’organisation">
+                    La mise en pause arrête les nouvelles prestations et rend les attributions
+                    habituelles aux ménages encore à faire. Le planning reste consultable.
+                  </HelpPopover>
+                </div>
               </section>
               <section className="po-form-section">
                 <span className="po-step">3</span>
-                <h3>Destinataires et rappels</h3>
+                <h3>
+                  Destinataires et rappels
+                  <HelpPopover label="Destinataires et rappels">
+                    Choisissez les destinataires. Recevoir un rappel n’attribue aucune tâche.
+                    En mode individuel, seules les interventions de la personne sont envoyées.
+                  </HelpPopover>
+                </h3>
                 <label>
                   Programme communiqué
                   <select
@@ -1098,11 +1110,6 @@ export default function PlanningOrganizationsPanel({
                       />
                       Envoyer des rappels automatiques
                     </label>
-                    <p className="po-help">
-                      Choisissez les destinataires. Recevoir un rappel
-                      n’attribue aucune tâche. En mode individuel, seules les
-                      interventions de la personne sont envoyées.
-                    </p>
                     <button
                       type="button"
                       className="tw-text-button"
@@ -1236,26 +1243,27 @@ export default function PlanningOrganizationsPanel({
                       <summary>
                         Personnaliser le message et les blocs répétés
                       </summary>
-                      <label>
-                        Message
-                        <textarea
-                          rows={5}
-                          required
-                          maxLength={1000}
-                          value={sms.template}
-                          onChange={(event) =>
-                            smsUpdate({ template: event.target.value })
-                          }
-                        />
-                      </label>
-                      <p className="po-help">
-                        Variables :{" "}
-                        {
-                          "{{intervenant}}, {{date}}, {{date_texte}}, {{programme}}, {{periode}}, {{lien}}"
-                        }
-                        . Le programme contient uniquement les interventions du
-                        jour visé.
-                      </p>
+                      <div className="help-field">
+                        <label>
+                          Message
+                          <textarea
+                            rows={5}
+                            required
+                            maxLength={1000}
+                            value={sms.template}
+                            onChange={(event) =>
+                              smsUpdate({ template: event.target.value })
+                            }
+                          />
+                        </label>
+                        <HelpPopover label="Variables du message">
+                          Variables :{" "}
+                          {
+                            "{{intervenant}}, {{date}}, {{date_texte}}, {{programme}}, {{periode}}, {{lien}}"
+                          }{" "}
+                          . Le programme contient uniquement les interventions du jour visé.
+                        </HelpPopover>
+                      </div>
                       {sms.programme_templates.map((block) => (
                         <div className="po-block" key={block.id}>
                           <label>
@@ -1274,31 +1282,33 @@ export default function PlanningOrganizationsPanel({
                               }
                             />
                           </label>
-                          <label>
-                            Phrase répétée
-                            <textarea
-                              rows={2}
-                              value={block.template}
-                              onChange={(event) =>
-                                smsUpdate({
-                                  programme_templates:
-                                    sms.programme_templates.map((item) =>
-                                      item.id === block.id
-                                        ? {
-                                            ...item,
-                                            template: event.target.value,
-                                          }
-                                        : item,
-                                    ),
-                                })
+                          <div className="help-field">
+                            <label>
+                              Phrase répétée
+                              <textarea
+                                rows={2}
+                                value={block.template}
+                                onChange={(event) =>
+                                  smsUpdate({
+                                    programme_templates:
+                                      sms.programme_templates.map((item) =>
+                                        item.id === block.id
+                                          ? {
+                                              ...item,
+                                              template: event.target.value,
+                                            }
+                                          : item,
+                                      ),
+                                  })
+                                }
+                              />
+                            </label>
+                            <HelpPopover label="Variables de la phrase répétée">
+                              {
+                                "{{gite}}, {{horaire}}, {{in-out}}, {{prestation}}, {{options}}, {{consignes}}"
                               }
-                            />
-                          </label>
-                          <p className="po-help">
-                            {
-                              "{{gite}}, {{horaire}}, {{in-out}}, {{prestation}}, {{options}}, {{consignes}}"
-                            }
-                          </p>
+                            </HelpPopover>
+                          </div>
                         </div>
                       ))}
                       <button
@@ -1327,11 +1337,12 @@ export default function PlanningOrganizationsPanel({
               </section>
               <section className="po-form-section">
                 <span className="po-step">4</span>
-                <h3>Planning partagé et PDF</h3>
-                <p className="po-help">
-                  Les mêmes informations sont utilisées pour le lien et le
-                  document.
-                </p>
+                <h3>
+                  Planning partagé et PDF
+                  <HelpPopover label="Planning partagé et PDF">
+                    Les mêmes informations sont utilisées pour le lien et le document.
+                  </HelpPopover>
+                </h3>
                 <div className="po-option-grid">
                   {(
                     [
@@ -1376,20 +1387,22 @@ export default function PlanningOrganizationsPanel({
                     }
                   />
                 </label>
-                <label>
-                  Expiration du lien (facultative)
-                  <input
-                    type="date"
-                    value={draft.expires_at?.slice(0, 10) ?? ""}
-                    onChange={(event) =>
-                      update({ expires_at: event.target.value || null })
-                    }
-                  />
-                </label>
-                <p className="po-help">
-                  La fin de la période n’expire pas le lien. Les interventions
-                  passées restent consultables.
-                </p>
+                <div className="help-field">
+                  <label>
+                    Expiration du lien (facultative)
+                    <input
+                      type="date"
+                      value={draft.expires_at?.slice(0, 10) ?? ""}
+                      onChange={(event) =>
+                        update({ expires_at: event.target.value || null })
+                      }
+                    />
+                  </label>
+                  <HelpPopover label="Expiration du lien">
+                    La fin de la période n’expire pas le lien. Les interventions passées
+                    restent consultables.
+                  </HelpPopover>
+                </div>
               </section>
               {review && (
                 <section className="po-review" role="status">

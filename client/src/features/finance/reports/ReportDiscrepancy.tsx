@@ -1,3 +1,5 @@
+import HelpPopover from "../../../pages/shared/HelpPopover";
+import helpDocumentation from "../../../pages/shared/helpDocumentation";
 import { useId, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -207,11 +209,19 @@ export default function ReportDiscrepancy({
               </strong>
             </div>
           </div>
-          <h3>Opérations modifiées ({changes.length})</h3>
-          <p className="rp-muted">
-            Les changements de date, de mode de paiement ou de statut
-            apparaissent aussi lorsque le total reste identique.
-          </p>
+          <h3>
+            Opérations modifiées ({changes.length})
+            <HelpPopover
+              label="Opérations modifiées"
+              documentationHref={helpDocumentation(
+                "docs/reports.md",
+                "historique-et-conservation",
+              )}
+            >
+              Les changements de date, de mode de paiement ou de statut apparaissent aussi
+              lorsque le total reste identique.
+            </HelpPopover>
+          </h3>
           <div className="rp-discrepancy-changes">
             {changes.map(({ id, before, after }) => {
               const row = after ?? before!;
@@ -321,7 +331,20 @@ export default function ReportDiscrepancy({
           {canEdit ? (
             <form onSubmit={submit}>
               <fieldset className="rp-resolution-choices" disabled={blocked}>
-                <legend>Comment avez-vous traité cet écart ?</legend>
+                <legend>
+                  Comment avez-vous traité cet écart ?
+                  <HelpPopover
+                    label="Résolution de l’écart"
+                    documentationHref={helpDocumentation(
+                      "docs/reports.md",
+                      "historique-et-conservation",
+                    )}
+                  >
+                    La copie d’origine est conservée. Le rapport réapparaît dans « À traiter »
+                    si les données changent de nouveau. La résolution n’envoie aucune
+                    déclaration.
+                  </HelpPopover>
+                </legend>
                 {(["corrected", "kept"] as const).map((value) => (
                   <label
                     key={value}
@@ -360,11 +383,6 @@ export default function ReportDiscrepancy({
                   placeholder="Indiquez la démarche effectuée, sa référence ou la raison de conserver la déclaration…"
                 />
               </label>
-              <p className="rp-muted">
-                La copie confirmée d’origine reste conservée. Cette action
-                n’envoie aucune déclaration. Le rapport sortira de « À traiter »
-                et réapparaîtra si les données changent à nouveau.
-              </p>
               {failed && !stale && (
                 <p className="rp-notice" role="alert">
                   {error || "La résolution n’a pas été enregistrée. Réessayez."}

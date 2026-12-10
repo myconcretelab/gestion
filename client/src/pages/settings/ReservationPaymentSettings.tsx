@@ -1,3 +1,5 @@
+import HelpPopover from "../shared/HelpPopover";
+import helpDocumentation from "../shared/helpDocumentation";
 import { useEffect, useState } from "react";
 import {
   DEFAULT_RESERVATION_PAYMENT_SHORTCUTS,
@@ -61,12 +63,18 @@ export default function ReservationPaymentSettings() {
           <div className="settings-cluster__eyebrow">Réservations</div>
           <h1 id="settings-title-payments" className="settings-cluster__title">
             Règlements des réservations
+            <HelpPopover
+              label="Règlements des réservations"
+              documentationHref={helpDocumentation(
+                "docs/booking-payments.md",
+                "origine-et-règlements-de-la-réservation",
+              )}
+            >
+              Choisissez le montant proposé au premier règlement et le suivi des paiements des
+              plateformes.
+            </HelpPopover>
           </h1>
         </div>
-        <p className="settings-cluster__text">
-          Choisissez le montant proposé au premier règlement et le suivi des
-          paiements des plateformes.
-        </p>
       </div>
       <StripeConnectSettings />
       <div className="card settings-card">
@@ -106,78 +114,95 @@ export default function ReservationPaymentSettings() {
               }
             }}
           >
-            <label className="field">
-              Montant proposé au premier règlement
-              <select
-                value={settings.first_payment_default ?? "full"}
-                disabled={busy || !canCurrentUserWritePage("settings")}
-                onChange={(event) => {
-                  setSettings({
-                    ...settings,
-                    first_payment_default: event.target
-                      .value as Settings["first_payment_default"],
-                  });
-                  setNotice("");
-                }}
+            <div className="help-field">
+              <label className="field">
+                Montant proposé au premier règlement
+                <select
+                  value={settings.first_payment_default ?? "full"}
+                  disabled={busy || !canCurrentUserWritePage("settings")}
+                  onChange={(event) => {
+                    setSettings({
+                      ...settings,
+                      first_payment_default: event.target
+                        .value as Settings["first_payment_default"],
+                    });
+                    setNotice("");
+                  }}
+                >
+                  <option value="full">Totalité du séjour (par défaut)</option>
+                  <option value="deposit">Arrhes</option>
+                </select>
+              </label>
+              <HelpPopover
+                label="Premier règlement"
+                documentationHref={helpDocumentation(
+                  "docs/booking-payments.md",
+                  "premier-règlement-proposé",
+                )}
               >
-                <option value="full">Totalité du séjour (par défaut)</option>
-                <option value="deposit">Arrhes</option>
-              </select>
-            </label>
-            <p className="field-hint">
-              Le montant et la nature restent modifiables avant
-              l’enregistrement. Après un premier versement, le solde restant est
-              proposé.
-            </p>
-            <label className="checkbox-inline">
-              <input
-                type="checkbox"
-                checked={settings.platform_payments_received_automatically}
-                disabled={busy || !canCurrentUserWritePage("settings")}
-                onChange={(event) => {
-                  setSettings({
-                    ...settings,
-                    platform_payments_received_automatically:
-                      event.target.checked,
-                  });
-                  setNotice("");
-                }}
-              />
-              <span>
-                Considérer automatiquement l’argent des plateformes comme reçu
-              </span>
-            </label>
-            <p className="field-hint">
-              Activé par défaut. L’hébergement est considéré reçu le jour de
-              l’arrivée à partir de 18 h (heure de Paris). Avant cette heure,
-              le statut indique « Versement attendu ». Les
-              draps, les options ajoutées dans l’application et la taxe
-              collectée sur place restent à encaisser.
-            </p>
-            <p className="field-hint">
-              Pour les réservations existantes et futures, les versements OTA
-              sans date sont datés au lendemain de l’arrivée et inclus dans les
-              rapports avec la mention « Date estimée ». Une date saisie ou
-              importée prend la priorité.
-            </p>
-            <p className="field-hint">Le réglage propre à chaque canal ci-dessous est prioritaire sur ce réglage général.</p>
-            <p className="field-hint">
-              Si vous désactivez ce réglage, enregistrez les versements reçus
-              avec le moyen « Versement plateforme ». Les règlements déjà saisis
-              sont conservés. HomeExchange n’est pas concerné.
-            </p>
+                Le montant et la nature restent modifiables avant l’enregistrement. Après un
+                premier versement, le solde restant est proposé.
+              </HelpPopover>
+            </div>
+            <div className="help-field">
+              <label className="checkbox-inline">
+                <input
+                  type="checkbox"
+                  checked={settings.platform_payments_received_automatically}
+                  disabled={busy || !canCurrentUserWritePage("settings")}
+                  onChange={(event) => {
+                    setSettings({
+                      ...settings,
+                      platform_payments_received_automatically:
+                        event.target.checked,
+                    });
+                    setNotice("");
+                  }}
+                />
+                <span>
+                  Considérer automatiquement l’argent des plateformes comme reçu
+                </span>
+              </label>
+              <HelpPopover
+                label="Versements des plateformes"
+                documentationHref={helpDocumentation(
+                  "docs/booking-payments.md",
+                  "règlements-des-plateformes",
+                )}
+              >
+                Par défaut, l’hébergement est considéré reçu à 18 h le jour de l’arrivée,
+                heure de Paris. Les options ajoutées dans l’application et la taxe collectée
+                sur place restent à encaisser.
+                <span className="help-popover__paragraph">
+                  Sans date saisie ou importée, le versement est estimé au lendemain de
+                  l’arrivée pour les rapports. Le réglage du canal est prioritaire.
+                  HomeExchange est exclu.
+                </span>
+                <span className="help-popover__paragraph">
+                  Si l’automatisation est désactivée, enregistrez les versements reçus avec le
+                  moyen « Versement plateforme ».
+                </span>
+              </HelpPopover>
+            </div>
             <OtaChannelSettings value={settings.platforms} automatic={settings.platform_payments_received_automatically} disabled={busy || !canCurrentUserWritePage("settings")} onChange={platforms => { setSettings({ ...settings, platforms }); setNotice(""); }} />
             <fieldset
               className="reservation-shortcut-settings"
               disabled={busy || !canCurrentUserWritePage("settings")}
             >
-              <legend>Raccourcis de règlement</legend>
-              <p className="field-hint">
-                Ces boutons enregistrent un règlement en un clic, à la date du
-                jour. Ils apparaissent à côté de « Ajouter un règlement », avec
-                le montant à encaisser. Les arrhes déjà reçues par contrat, en
-                ligne ou saisies manuellement sont déduites.
-              </p>
+              <legend>
+                Raccourcis de règlement
+                <HelpPopover
+                  label="Raccourcis de règlement"
+                  documentationHref={helpDocumentation(
+                    "docs/booking-payments.md",
+                    "premier-règlement-proposé",
+                  )}
+                >
+                  Un raccourci enregistre un règlement à la date du jour en déduisant les
+                  arrhes déjà reçues. Pour choisir une autre date ou un autre montant,
+                  utilisez la saisie détaillée.
+                </HelpPopover>
+              </legend>
               <div className="reservation-shortcut-settings__list">
                 {shortcuts.map((shortcut, index) => (
                   <div
@@ -316,11 +341,6 @@ export default function ReservationPaymentSettings() {
               >
                 ＋ Ajouter un raccourci
               </button>
-              <p className="field-hint">
-                Pour des arrhes reçues hors contrat, utilisez un raccourci «
-                Arrhes restantes » ou la saisie détaillée avec la nature «
-                Arrhes » pour choisir un autre montant ou une autre date.
-              </p>
             </fieldset>
             {canCurrentUserWritePage("settings") ? (
               <div className="actions">

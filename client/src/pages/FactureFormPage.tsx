@@ -1,3 +1,5 @@
+import HelpPopover from "./shared/HelpPopover";
+import helpDocumentation from "./shared/helpDocumentation";
 import { cleaningBillingPatch, getCleaningBillingMode } from "@contrats/shared";
 import CleaningBillingControl from "./shared/CleaningBillingControl";
 import { createAutomaticTouristTaxStay as createTouristTaxStay } from "@contrats/shared";
@@ -1312,8 +1314,18 @@ const FactureFormPage = () => {
       <div className="invoice-extra-fees">
         <div className="invoice-extra-fees__header">
           <div>
-            <div className="invoice-extra-fees__title">Frais supplémentaires</div>
-            <div className="field-hint">Ajoutés uniquement à cette facture.</div>
+            <div className="invoice-extra-fees__title">
+              Frais supplémentaires
+              <HelpPopover
+                label="Frais supplémentaires"
+                documentationHref={helpDocumentation(
+                  "README.md",
+                  "cycle-de-vie-des-factures",
+                )}
+              >
+                Ajoutés uniquement à cette facture.
+              </HelpPopover>
+            </div>
           </div>
           <button
             type="button"
@@ -1465,12 +1477,24 @@ const FactureFormPage = () => {
       ) : <div className="card invoice-reservations">
         <div className="invoice-reservations__header">
           <div>
-            <div className="section-title">Réservations incluses</div>
-            <div className="field-hint">
-              {selectedReservationIds.length
-                ? `${selectedReservationIds.length} réservation${selectedReservationIds.length > 1 ? "s" : ""} liée${selectedReservationIds.length > 1 ? "s" : ""} à la facture.`
-                : "Vous pouvez créer une facture libre ou sélectionner une ou plusieurs réservations."}
+            <div className="section-title">
+              Réservations incluses
+              <HelpPopover
+                label="Réservations incluses"
+                documentationHref={helpDocumentation(
+                  "README.md",
+                  "cycle-de-vie-des-factures",
+                )}
+              >
+                Créez une facture libre ou sélectionnez une ou plusieurs réservations à
+                facturer ensemble.
+              </HelpPopover>
             </div>
+            {selectedReservationIds.length > 0 && (
+              <div className="field-hint">
+                {`${selectedReservationIds.length} réservation${selectedReservationIds.length > 1 ? "s" : ""} liée${selectedReservationIds.length > 1 ? "s" : ""} à la facture.`}
+              </div>
+            )}
           </div>
           <button ref={reservationPickerButtonRef} type="button" className="secondary" onClick={() => setReservationPickerOpen((open) => !open)} aria-expanded={reservationPickerOpen}>
             {reservationPickerOpen ? "Fermer" : "Ajouter une réservation"}

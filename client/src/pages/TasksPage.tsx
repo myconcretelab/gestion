@@ -1,3 +1,5 @@
+import HelpPopover from "./shared/HelpPopover";
+import helpDocumentation from "./shared/helpDocumentation";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch } from "../utils/api";
@@ -53,12 +55,16 @@ export default function TasksPage() {
       <header className="cleaning-page__header tasks-page__header">
         <div>
           <span className="cleaning-page__eyebrow">Organisation des gîtes</span>
-          <h1>Tâches & plannings</h1>
+          <h1>
+            Tâches & plannings
+            <HelpPopover
+              label="Tâches et plannings"
+              documentationHref={helpDocumentation("README.md", "urgence-des-tâches-rapides")}
+            >
+              Ménages, prestations et relais : une organisation commune pour votre équipe.
+            </HelpPopover>
+          </h1>
           {canManage ? <Link to="/parametres/taches" className="tw-text-button">Réglages des rappels</Link> : null}
-          <p>
-            Ménages, prestations et relais : une organisation commune pour votre
-            équipe.
-          </p>
         </div>
         <details className="tasks-page__period">
           <summary>

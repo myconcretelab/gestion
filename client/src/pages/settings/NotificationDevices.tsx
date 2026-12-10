@@ -1,3 +1,5 @@
+import HelpPopover from "../shared/HelpPopover";
+import helpDocumentation from "../shared/helpDocumentation";
 import { useCallback, useEffect, useState } from "react";
 import type { AppUser } from "../../utils/auth";
 import { apiFetch } from "../../utils/api";
@@ -64,7 +66,19 @@ export default function NotificationDevices({
       aria-labelledby="notifications-devices-title"
     >
       <div className="owner-notification-channel__heading">
-        <h3 id="notifications-devices-title">Appareils</h3>
+        <h3 id="notifications-devices-title">
+          Appareils
+          <HelpPopover
+            label="Appareils"
+            documentationHref={helpDocumentation(
+              "README.md",
+              "notifications-sur-téléphone-et-ordinateur",
+            )}
+          >
+            Activez chaque appareil séparément. Les alertes peuvent afficher des informations
+            de réservation sur l’écran verrouillé, selon vos réglages système.
+          </HelpPopover>
+        </h3>
         {state && (
           <span className="owner-notification-status">
             {state.devices.length} activé{state.devices.length > 1 ? "s" : ""}
@@ -179,11 +193,6 @@ export default function NotificationDevices({
               </>
             )}
           </div>
-          <p className="field-hint">
-            Activez chaque appareil séparément. Les alertes peuvent afficher des
-            informations de réservation sur l’écran verrouillé, selon vos
-            réglages système.
-          </p>
           {state.devices.length ? (
             <>
               <h4>Vos appareils activés</h4>

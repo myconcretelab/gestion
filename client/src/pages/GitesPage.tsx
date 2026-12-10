@@ -1,3 +1,5 @@
+import HelpPopover from "./shared/HelpPopover";
+import helpDocumentation from "./shared/helpDocumentation";
 import FormCompletionAssistant from "./shared/FormCompletionAssistant";
 import { focusFormField } from "./shared/formCompletion";
 import { giteFormCompletion, giteCompletionProgress } from "./shared/giteFormCompletion";
@@ -2876,9 +2878,12 @@ const GitesPage = () => {
         <div className="card gites-placeholders-card">
           <div className="gites-placeholders-card__header">
             <div>
-              <div className="section-title">Réservations non attribuées</div>
-              <div className="field-hint gites-reorder-hint">
-                Lorsqu'un gîte importé n'est pas reconnu, un placeholder est créé. Rattachez-le ici.
+              <div className="section-title">
+                Réservations non attribuées
+                <HelpPopover label="Réservations non attribuées">
+                  Lorsqu’un import ne reconnaît pas un gîte, il crée un gîte provisoire. Vous
+                  pouvez rattacher ses réservations au bon gîte ici.
+                </HelpPopover>
               </div>
             </div>
             <div className="gites-placeholders-card__count">{placeholders.length} en attente</div>
@@ -3053,22 +3058,32 @@ const GitesPage = () => {
                 ))}
               </select>
             </label>
-            <label className="field">
-              Établissement facturant
-              <select
-                id="gite-fiscal_establishment_id"
-                value={form.fiscal_establishment_id}
-                onChange={(e) => handleChange("fiscal_establishment_id", e.target.value)}
+            <div className="help-field">
+              <label className="field">
+                Établissement facturant
+                <select
+                  id="gite-fiscal_establishment_id"
+                  value={form.fiscal_establishment_id}
+                  onChange={(e) => handleChange("fiscal_establishment_id", e.target.value)}
+                >
+                  <option value="">À rattacher</option>
+                  {fiscalEstablishments.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.fiscal_entity.legal_name} — {item.name}{item.siret ? ` (${item.siret})` : " — SIRET à compléter"}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <HelpPopover
+                label="Établissement facturant"
+                documentationHref={helpDocumentation(
+                  "docs/fiscal-establishments-gites.md",
+                  "utilisation",
+                )}
               >
-                <option value="">À rattacher</option>
-                {fiscalEstablishments.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.fiscal_entity.legal_name} — {item.name}{item.siret ? ` (${item.siret})` : " — SIRET à compléter"}
-                  </option>
-                ))}
-              </select>
-              <span className="field-hint">Le propriétaire de contact ne détermine pas à lui seul l’entreprise qui facture.</span>
-            </label>
+                Le propriétaire de contact et l’entreprise qui facture se règlent séparément.
+              </HelpPopover>
+            </div>
             <GiteBillingSiret establishment={fiscalEstablishments.find((item) => item.id === form.fiscal_establishment_id)} giteId={selectedId} />
             <label className="field">
               ID Airbnb
@@ -3079,16 +3094,20 @@ const GitesPage = () => {
                 placeholder="48504640"
               />
             </label>
-            <label className="field">
-              Début d'activité
-              <input
-                type="date"
-                id="gite-date_debut_activite"
-                value={form.date_debut_activite}
-                onChange={(e) => handleChange("date_debut_activite", e.target.value)}
-              />
-              <span className="field-hint">Utilisé pour proratiser les statistiques de la première période.</span>
-            </label>
+            <div className="help-field">
+              <label className="field">
+                Début d'activité
+                <input
+                  type="date"
+                  id="gite-date_debut_activite"
+                  value={form.date_debut_activite}
+                  onChange={(e) => handleChange("date_debut_activite", e.target.value)}
+                />
+              </label>
+              <HelpPopover label="Début d’activité">
+                Utilisé pour proratiser les statistiques de la première période.
+              </HelpPopover>
+            </div>
           </div>
         </div>
 
@@ -3837,8 +3856,12 @@ const GitesPage = () => {
           <div className="expense-panel">
             <div className="expense-panel__header">
               <div>
-                <div className="expense-panel__title">Catégories</div>
-                <div className="field-hint">Les couleurs servent à regrouper les frais dans les totaux.</div>
+                <div className="expense-panel__title">
+                  Catégories
+                  <HelpPopover label="Catégories de frais">
+                    Les couleurs servent à regrouper les frais dans les totaux.
+                  </HelpPopover>
+                </div>
               </div>
               <button type="button" className="table-action table-action--neutral" onClick={addExpenseCategory}>
                 Ajouter
@@ -3891,8 +3914,12 @@ const GitesPage = () => {
           <div className="expense-panel">
             <div className="expense-panel__header">
               <div>
-                <div className="expense-panel__title">Frais</div>
-                <div className="field-hint">Saisissez un montant mensuel ou annuel, l'autre valeur est calculée.</div>
+                <div className="expense-panel__title">
+                  Frais
+                  <HelpPopover label="Frais fixes">
+                    Saisissez un montant mensuel ou annuel, l'autre valeur est calculée.
+                  </HelpPopover>
+                </div>
               </div>
             </div>
 
@@ -3991,8 +4018,19 @@ const GitesPage = () => {
           <div className="expense-panel expense-dynamic-panel">
             <div className="expense-panel__header">
               <div>
-                <div className="expense-panel__title">Frais dynamiques</div>
-                <div className="field-hint">Calculés automatiquement depuis le chiffre d'affaires éligible aux déclarations.</div>
+                <div className="expense-panel__title">
+                  Frais dynamiques
+                  <HelpPopover
+                    label="Frais dynamiques"
+                    documentationHref={helpDocumentation(
+                      "docs/reports.md",
+                      "sources-et-calculs",
+                    )}
+                  >
+                    Calculés automatiquement depuis le chiffre d'affaires éligible aux
+                    déclarations.
+                  </HelpPopover>
+                </div>
               </div>
             </div>
             {dynamicExpenseRules.map((rule) => {
@@ -4059,9 +4097,18 @@ const GitesPage = () => {
         >
           <div className="expense-statistics__heading">
             <div>
-              <div className="section-subtitle">Statistiques des frais</div>
-              <div className="field-hint expense-statistics__intro">
-                Frais fixes configurés et frais dynamiques calculés depuis les réservations de la période.
+              <div className="section-subtitle">
+                Statistiques des frais
+                <HelpPopover
+                  label="Statistiques des frais"
+                  documentationHref={helpDocumentation(
+                    "docs/reports.md",
+                    "sources-et-calculs",
+                  )}
+                >
+                  Frais fixes configurés et frais dynamiques calculés depuis les réservations
+                  de la période.
+                </HelpPopover>
               </div>
             </div>
             <label className="field expense-statistics__year">
@@ -4143,8 +4190,12 @@ const GitesPage = () => {
           <div className="expense-panel">
             <div className="expense-panel__header">
               <div>
-                <div className="expense-panel__title">Totaux par catégorie</div>
-                <div className="field-hint">Répartition consolidée, Urssaf incluse dans sa catégorie.</div>
+                <div className="expense-panel__title">
+                  Totaux par catégorie
+                  <HelpPopover label="Totaux par catégorie">
+                    Répartition consolidée, Urssaf incluse dans sa catégorie.
+                  </HelpPopover>
+                </div>
               </div>
             </div>
             <div className="expense-statistics-categories">
@@ -4170,8 +4221,19 @@ const GitesPage = () => {
           <div className="expense-panel">
             <div className="expense-panel__header">
               <div>
-                <div className="expense-panel__title">Totaux par année</div>
-                <div className="field-hint">Les frais fixes utilisent la configuration actuelle ; les frais dynamiques suivent le CA enregistré chaque année.</div>
+                <div className="expense-panel__title">
+                  Totaux par année
+                  <HelpPopover
+                    label="Totaux par année"
+                    documentationHref={helpDocumentation(
+                      "docs/reports.md",
+                      "sources-et-calculs",
+                    )}
+                  >
+                    Les frais fixes reprennent la configuration actuelle. Les frais dynamiques
+                    suivent le chiffre d’affaires enregistré chaque année.
+                  </HelpPopover>
+                </div>
               </div>
             </div>
             <div className="expense-year-grid">

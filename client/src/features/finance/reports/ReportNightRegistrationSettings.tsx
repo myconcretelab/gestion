@@ -1,3 +1,5 @@
+import HelpPopover from "../../../pages/shared/HelpPopover";
+import helpDocumentation from "../../../pages/shared/helpDocumentation";
 import { Link } from "react-router-dom";
 import {
   resolveTouristTaxRegistration,
@@ -34,11 +36,17 @@ export default function ReportNightRegistrationSettings({
       className="rp-night-registration-settings"
       aria-label="Informations de déclaration des gîtes"
     >
-      <p className="rp-field-help">
-        Les informations sont reprises depuis chaque fiche de gîte. Après une
-        modification de fiche, cliquez sur « Actualiser les informations des
-        gîtes ». Vos réglages de rapport en cours sont conservés.
-      </p>
+      <div>
+        <strong>Informations de déclaration des gîtes</strong>
+        <HelpPopover
+          label="Informations de déclaration des gîtes"
+          documentationHref={helpDocumentation("docs/reports.md", "informations-de-déclaration-dans-les-fiches-de-gîtes")}
+        >
+          Les informations viennent des fiches de gîte. Après avoir modifié
+          une fiche, actualisez la liste pour retrouver ses données sans
+          perdre vos réglages du rapport.
+        </HelpPopover>
+      </div>
       <button
         type="button"
         className="rp-text-button"

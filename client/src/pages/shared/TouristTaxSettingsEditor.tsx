@@ -1,3 +1,5 @@
+import HelpPopover from "./HelpPopover";
+import helpDocumentation from "./helpDocumentation";
 import type { TouristTaxSettings } from "@contrats/shared";
 import "./touristTax.css";
 
@@ -19,7 +21,16 @@ export default function TouristTaxSettingsEditor({
       className="tourist-tax-settings"
       aria-label="Réglages de la taxe de séjour"
     >
-      <h3>Taxe de séjour au réel</h3>
+      <h3>
+        Taxe de séjour au réel
+        <HelpPopover
+          label="Barème de taxe de séjour"
+          documentationHref={helpDocumentation("docs/tourist-tax.md", "réglages-du-gîte")}
+        >
+          Renseignez le barème officiel de votre collectivité. Un tarif fixe pour un gîte
+          classé relève ici de la taxe au réel, pas du régime de taxe au forfait.
+        </HelpPopover>
+      </h3>
       {!value ? (
         <>
           <p className="field-hint">
@@ -234,7 +245,20 @@ export default function TouristTaxSettingsEditor({
               </label>
             )}
           </div>
-          <h4>Enregistrement et déclaration en mairie</h4>
+          <h4>
+            Enregistrement et déclaration en mairie
+            <HelpPopover
+              label="Enregistrement et déclaration en mairie"
+              documentationHref={helpDocumentation(
+                "docs/reports.md",
+                "informations-de-déclaration-dans-les-fiches-de-gîtes",
+              )}
+            >
+              Si vous ne connaissez pas encore votre situation, laissez ces informations à
+              compléter. Les rapports distinguent le numéro officiel, le récépissé de mairie
+              et la référence du portail.
+            </HelpPopover>
+          </h4>
           <div className="grid-2">
             <label className="field">
               Numéro d’enregistrement officiel
@@ -288,16 +312,6 @@ export default function TouristTaxSettingsEditor({
             />
             Enregistrement non applicable à ce gîte
           </label>
-          <p className="field-hint">
-            Si vous ne connaissez pas encore votre situation, laissez ces
-            informations à compléter. Les rapports distinguent le numéro
-            officiel, le récépissé de mairie et la référence du portail.
-          </p>
-          <p className="field-hint">
-            Renseignez le barème officiel de votre collectivité. Un tarif fixe
-            pour un gîte classé relève ici de la taxe au réel, pas du régime de
-            taxe au forfait.
-          </p>
         </>
       )}
     </section>

@@ -7,6 +7,7 @@ import {
 import { formatEuro } from "../../utils/format";
 import type { Gite, Reservation } from "../../utils/types";
 import HelpPopover from "./HelpPopover";
+import helpDocumentation from "./helpDocumentation";
 import ReservationCommissionRows, {
   type ReservationCommissionActions,
 } from "./ReservationCommissionRows";
@@ -131,11 +132,14 @@ export default function ReservationPriceBreakdown({
     <section className="reservation-dialog__section reservation-price">
       <div className="reservation-dialog__section-title">
         <h3>Prix du séjour</h3>
-        <HelpPopover label="Prix du séjour">
-          Modifie le prix par nuit ou le prix saisi pour recalculer l’autre montant. La taxe collectée
-          par une plateforme est indiquée pour information. Les options déjà incluses dans le prix ne
-          sont pas ajoutées une seconde fois. Le net plateforme correspond à son versement, hors taxe et
-          suppléments à encaisser sur place.
+        <HelpPopover
+          label="Prix du séjour"
+          documentationHref={helpDocumentation("docs/ota-pricing.md")}
+        >
+          Modifie le prix par nuit ou le prix saisi pour recalculer l’autre montant. La taxe
+          collectée par une plateforme est indiquée pour information. Les options déjà
+          incluses dans le prix ne sont pas ajoutées une seconde fois. Le net plateforme
+          correspond à son versement, hors taxe et suppléments à encaisser sur place.
         </HelpPopover>
       </div>
       <table className="table reservation-price__table" aria-label="Décompte du prix du séjour">
