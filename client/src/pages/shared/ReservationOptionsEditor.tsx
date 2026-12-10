@@ -1,5 +1,6 @@
-import { cleaningBillingPatch, getCleaningBillingMode } from "@contrats/shared";
+import { cleaningBillingPatch, getCleaningBillingMode, type CleaningBillingMode } from "@contrats/shared";
 import CleaningBillingControl from "./CleaningBillingControl";
+import HelpPopover from "./HelpPopover";
 import { formatEuro } from "../../utils/format";
 import {
   mergeReservationOptions,
@@ -21,8 +22,11 @@ type ReservationOptionsEditorProps = {
   gite: Gite | null;
   guestCount: number;
   onChange: (next: ContratOptions) => void;
-  layout?: "full" | "compact" | "drawer";
-};
+} & (
+  | { layout?: "full" | "compact" | "drawer" }
+  | { layout: "table"; editable: boolean; fees: { label: string; amount: number; total: number;
+      onChange: (patch: { label?: string; amount?: number }) => void } }
+);
 
 const roundMoneyInput = (value: number) => {
   const numeric = Number(value);
@@ -30,14 +34,8 @@ const roundMoneyInput = (value: number) => {
   return Math.max(0, Math.round(numeric * 100) / 100);
 };
 
-const ReservationOptionsEditor = ({
-  options,
-  preview,
-  gite,
-  guestCount,
-  onChange,
-  layout = "full",
-}: ReservationOptionsEditorProps) => {
+const ReservationOptionsEditor = (props: ReservationOptionsEditorProps) => {
+  const { options, preview, gite, guestCount, onChange, layout = "full" } = props;
   const normalizedOptions = mergeReservationOptions(options);
   const defaultGuestCount = Math.max(1, toNonNegativeInt(guestCount, 1));
   const isDrawerLayout = layout === "drawer";
@@ -138,10 +136,10 @@ const ReservationOptionsEditor = ({
     });
   };
 
-  const setPrice = (key: "draps" | "depart_tardif", value: number) => {
+  const setPrice = (key: "draps" | "depart_tardif" | "chiens", value: number) => {
     const amount = roundMoneyInput(value);
     commit((previous) => {
-      if (key === "draps") return { ...previous, draps: { ...previous.draps, prix_unitaire: amount } };
+      if (key !== "depart_tardif") return { ...previous, [key]: { ...previous[key], prix_unitaire: amount } };
       return {
         ...previous,
         depart_tardif: { ...previous.depart_tardif, prix_forfait: amount },
@@ -150,6 +148,218 @@ const ReservationOptionsEditor = ({
   };
 
   const chiensTarif = normalizedOptions.chiens?.prix_unitaire ?? gite?.options_chiens_forfait ?? 0;
+
+  if (props.layout === "table") {
+    const { fees, editable } = props;
+    const rows = [
+      {
+        key: "draps",
+        label: "Draps",
+        unit: "/ lit",
+        count: ["Lits", normalizedOptions.draps.nb_lits] as const,
+        price: normalizedOptions.draps.prix_unitaire ?? gite?.options_draps_par_lit ?? 0,
+        editPrice: (value: number) => setPrice("draps", value),
+      },
+      {
+        key: "linge_toilette",
+        label: "Linge de toilette",
+        unit: "/ pers.",
+        count: ["Personnes", normalizedOptions.linge_toilette.nb_personnes] as const,
+        price: gite?.options_linge_toilette_par_personne ?? 0,
+      },
+      {
+        key: "menage",
+        label: "Ménage de fin de séjour",
+        unit: "Forfait",
+        price: gite?.options_menage_forfait ?? 0,
+      },
+      {
+        key: "depart_tardif",
+        label: "Départ tardif",
+        unit: "Forfait",
+        price: normalizedOptions.depart_tardif.prix_forfait ?? gite?.options_depart_tardif_forfait ?? 0,
+        editPrice: (value: number) => setPrice("depart_tardif", value),
+      },
+      {
+        key: "chiens",
+        label: "Chiens",
+        unit: "/ chien / nuit",
+        count: ["Chiens", normalizedOptions.chiens.nb] as const,
+        price: chiensTarif,
+        editPrice: (value: number) => setPrice("chiens", value),
+      },
+    ] as const;
+    const priceDifference = Math.round((fees.total - preview.total - fees.amount) * 100) / 100;
+    return (
+      <div className="reservation-options-table-wrap">
+        <table className="table reservation-options-table" aria-label="Options du séjour">
+          <thead>
+            <tr>
+              <th scope="col">Prévue</th>
+              <th scope="col">Option</th>
+              <th scope="col">Qté</th>
+              <th scope="col">Tarif</th>
+              <th scope="col">Facturation</th>
+              <th scope="col" className="reservation-options-table__amount">
+                Supplément
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => {
+              const { key, label, unit, price } = row;
+              const option = normalizedOptions[key];
+              const mode = getCleaningBillingMode(option);
+              const quantityEditable = editable && option.enabled;
+              return (
+                <tr
+                  key={key}
+                  className={option.enabled ? undefined : "reservation-options-table__inactive"}
+                >
+                  <td>
+                    <input
+                      type="checkbox"
+                      aria-label={`${label} · Prévue`}
+                      checked={option.enabled}
+                      disabled={!editable}
+                      onChange={(event) => toggleServiceOption(key, event.target.checked)}
+                    />
+                  </td>
+                  <th scope="row">{label}</th>
+                  <td>
+                    {"count" in row && option.enabled ? (
+                      quantityEditable ? (
+                        <input
+                          className="reservation-options-table__quantity"
+                          type="number"
+                          min={0}
+                          step={1}
+                          aria-label={`${label} · Quantité (${row.count[0]})`}
+                          value={row.count[1]}
+                          onChange={(event) => setCount(row.key, Number(event.target.value))}
+                        />
+                      ) : (
+                        row.count[1]
+                      )
+                    ) : option.enabled ? (
+                      1
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                  <td>
+                    <span className="reservation-options-table__rate">
+                      {"editPrice" in row && quantityEditable ? (
+                        <input
+                          className="reservation-options-table__price"
+                          type="number"
+                          min={0}
+                          step={0.01}
+                          aria-label={`${label} · Tarif en euros`}
+                          value={price}
+                          onChange={(event) => row.editPrice(Number(event.target.value))}
+                        />
+                      ) : (
+                        formatEuro(price)
+                      )}
+                      <small>{unit}</small>
+                    </span>
+                  </td>
+                  <td>
+                    {option.enabled ? (
+                      editable ? (
+                        <select
+                          aria-label={`${label} · Facturation`}
+                          value={mode}
+                          onChange={(event) => {
+                            const billing = cleaningBillingPatch(
+                              event.target.value as CleaningBillingMode,
+                            );
+                            commit((previous) => ({
+                              ...previous,
+                              [key]: { ...previous[key], ...billing },
+                            }));
+                          }}
+                        >
+                          <option value="extra">En supplément</option>
+                          <option value="included">Inclus</option>
+                          <option value="gift">Offert</option>
+                        </select>
+                      ) : mode === "included" ? (
+                        "Inclus"
+                      ) : mode === "gift" ? (
+                        "Offert"
+                      ) : (
+                        "En supplément"
+                      )
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                  <td className="reservation-options-table__amount">
+                    {option.enabled ? formatEuro(preview.byKey[key]) : "—"}
+                  </td>
+                </tr>
+              );
+            })}
+            <tr>
+              <td />
+              <th scope="row">Frais complémentaires</th>
+              <td colSpan={3}>
+                {editable ? (
+                  <input
+                    type="text"
+                    placeholder="Libellé"
+                    aria-label="Frais complémentaires · Libellé"
+                    value={fees.label}
+                    onChange={(event) => fees.onChange({ label: event.target.value })}
+                  />
+                ) : (
+                  fees.label || "—"
+                )}
+              </td>
+              <td className="reservation-options-table__amount">
+                {editable ? (
+                  <input
+                    className="reservation-options-table__price"
+                    type="number"
+                    min={0}
+                    step={0.01}
+                    aria-label="Frais complémentaires · Montant en euros"
+                    value={fees.amount}
+                    onChange={(event) => fees.onChange({ amount: Number(event.target.value) })}
+                  />
+                ) : (
+                  formatEuro(fees.amount)
+                )}
+              </td>
+            </tr>
+            {priceDifference ? (
+              <tr>
+                <td />
+                <th scope="row" colSpan={4}>
+                  Écart avec les tarifs actuels{" "}
+                  <HelpPopover label="Écart avec les tarifs actuels">
+                    Le montant enregistré pour ce séjour est conservé. Modifier une option recalcule les
+                    suppléments avec les tarifs affichés.
+                  </HelpPopover>
+                </th>
+                <td className="reservation-options-table__amount">{formatEuro(priceDifference)}</td>
+              </tr>
+            ) : null}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row" colSpan={5}>
+                Total des suppléments
+              </th>
+              <td className="reservation-options-table__amount">{formatEuro(fees.total)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    );
+  }
 
   return (
     <div className={`reservation-options-editor reservation-options-editor--${layout}`}>
@@ -433,12 +643,7 @@ const ReservationOptionsEditor = ({
                     step={0.01}
                     value={chiensTarif}
                     disabled={!normalizedOptions.chiens?.enabled}
-                    onChange={(event) =>
-                      commit((previous) => ({
-                        ...previous,
-                        chiens: { ...previous.chiens, prix_unitaire: roundMoneyInput(Number(event.target.value)) },
-                      }))
-                    }
+                    onChange={(event) => setPrice("chiens", Number(event.target.value))}
                   />
                   <span className="reservations-option-unit">€</span>
                 </span>

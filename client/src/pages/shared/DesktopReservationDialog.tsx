@@ -13,9 +13,11 @@ import {
   canCurrentUserWritePage,
 } from "../../utils/auth";
 import { formatDate, formatEuro } from "../../utils/format";
+import { computeReservationOptionsPreview } from "../../utils/reservationOptions";
 import { getReservationPaymentSummary } from "../../utils/reservationPaymentSummary";
 import type { Gite, Reservation } from "../../utils/types";
 import ReservationDetailsDrawer from "./ReservationDetailsDrawer";
+import ReservationOptionsEditor from "./ReservationOptionsEditor";
 import ReservationStayFields, { type DateField, type SummaryField } from "./ReservationStayFields";
 import ReservationPaymentLinkDialog from "./ReservationPaymentLinkDialog";
 import ReservationPaymentsEditor from "./ReservationPaymentsEditor";
@@ -24,6 +26,8 @@ import {
   buildReservationEditPayload,
   createReservationEditDraft,
   recalculateReservationEditPrice,
+  reservationEditFees,
+  reservationEditNights,
   type ReservationEditDraft,
 } from "./reservationEditDraft";
 
@@ -34,6 +38,7 @@ type PendingAction =
   | { kind: "document"; href: string };
 const tabs = [
   ["stay", "Séjour"],
+  ["options", "Options"],
   ["payments", "Règlements"],
   ["documents", "Documents"],
 ] as const;
@@ -101,7 +106,7 @@ export default function DesktopReservationDialog({
   const canSeeDocuments = canSeeContracts || canSeeInvoices;
   const visibleTabs = tabs.filter(
     ([tab]) =>
-      tab === "stay" || (canOpenReservation && (tab === "payments" ? showAmounts : canSeeDocuments)),
+      tab === "stay" || (canOpenReservation && (tab === "documents" ? canSeeDocuments : showAmounts)),
   );
   const gite = gites.find((item) => item.id === draft?.gite_id) ?? null;
   const payment = reservation && showAmounts ? getReservationPaymentSummary(reservation) : null;
@@ -177,11 +182,20 @@ export default function DesktopReservationDialog({
   const changeTab = (tab: Tab) => {
     setDatePicker(null);
     setActiveTab(tab);
+    if (tab !== activeTab)
+      document.getElementById(formId)?.closest(".reservation-details-drawer__body")?.scrollTo(0, 0);
   };
 
   const revealInvalidFields = () => {
-    const form = document.getElementById(formId);
-    if (form instanceof HTMLFormElement && !form.checkValidity()) flushSync(() => changeTab("stay"));
+    const invalid = document
+      .getElementById(formId)
+      ?.querySelector("input:invalid, select:invalid, textarea:invalid");
+    if (!invalid) return;
+    flushSync(() =>
+      changeTab(invalid.closest("[role=tabpanel]")?.id === panelId("options") ? "options" : "stay"),
+    );
+    const disclosure = invalid.closest("details");
+    if (disclosure) disclosure.open = true;
   };
 
   const handleTabKey = (event: KeyboardEvent<HTMLButtonElement>, tab: Tab) => {
@@ -204,6 +218,10 @@ export default function DesktopReservationDialog({
     if (!canEdit || loading || busy) return;
     flushSync(() => changeTab("stay"));
     const control = document.getElementById(fieldId(field));
+    if (control instanceof HTMLButtonElement) {
+      control.click();
+      return;
+    }
     if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement)) return;
     control.focus();
     if (field === "date_entree" || field === "date_sortie") {
@@ -539,17 +557,17 @@ export default function DesktopReservationDialog({
                 {saveError}
               </div>
             ) : null}
-            <div
-              className="reservation-dialog__panel"
-              role="tabpanel"
-              id={panelId("stay")}
-              aria-labelledby={tabId("stay")}
-              hidden={activeTab !== "stay"}
+            <form
+              id={formId}
+              onSubmit={(event) => void save(event)}
+              aria-label="Édition de la réservation"
             >
-              <form
-                id={formId}
-                onSubmit={(event) => void save(event)}
-                aria-label="Édition de la réservation"
+              <div
+                className="reservation-dialog__panel"
+                role="tabpanel"
+                id={panelId("stay")}
+                aria-labelledby={tabId("stay")}
+                hidden={activeTab !== "stay"}
               >
                 <ReservationStayFields
                   reservation={reservation}
@@ -563,15 +581,55 @@ export default function DesktopReservationDialog({
                   datePicker={datePicker}
                   datePopover={datePopover}
                   onCloseDatePicker={() => setDatePicker(null)}
+                  onOpenOptions={() => {
+                    if (busy) return;
+                    changeTab("options");
+                    document.getElementById(tabId("options"))?.focus();
+                  }}
                 />
-              </form>
-              {showAmounts && (reservation.energy_live_cost_eur || reservation.energy_cost_eur) ? (
-                <section className="reservation-dialog__section">
-                  <h3>Consommation d’énergie</h3>
-                  <p>{formatEuro(reservation.energy_live_cost_eur || reservation.energy_cost_eur)}</p>
-                </section>
+                {showAmounts && (reservation.energy_live_cost_eur || reservation.energy_cost_eur) ? (
+                  <section className="reservation-dialog__section">
+                    <h3>Consommation d’énergie</h3>
+                    <p>{formatEuro(reservation.energy_live_cost_eur || reservation.energy_cost_eur)}</p>
+                  </section>
+                ) : null}
+              </div>
+              {showAmounts ? (
+                <div
+                  className="reservation-dialog__panel"
+                  role="tabpanel"
+                  id={panelId("options")}
+                  aria-labelledby={tabId("options")}
+                  hidden={activeTab !== "options"}
+                >
+                  <section className="reservation-dialog__section">
+                    <ReservationOptionsEditor
+                      layout="table"
+                      editable={canEdit && !busy}
+                      options={draft.options}
+                      gite={gite}
+                      guestCount={draft.nb_adultes}
+                      preview={computeReservationOptionsPreview(draft.options, {
+                        nights: reservationEditNights(draft),
+                        gite,
+                      })}
+                      onChange={(options) => update({ options, feesChanged: true })}
+                      fees={{
+                        label: draft.additionalFeesLabel,
+                        amount: draft.additionalFeesAmount,
+                        total: reservationEditFees(draft, reservation, gite).amount,
+                        onChange: ({ label, amount }) =>
+                          update({
+                            ...(label !== undefined ? { additionalFeesLabel: label } : {}),
+                            ...(amount !== undefined ? { additionalFeesAmount: amount } : {}),
+                            feesChanged: true,
+                          }),
+                      }}
+                    />
+                  </section>
+                </div>
               ) : null}
-            </div>
+            </form>
             {showAmounts ? (
               <div
                 className="reservation-dialog__panel"
