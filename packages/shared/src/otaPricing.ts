@@ -268,6 +268,8 @@ export type OtaPricingContext = {
   preferredInputBasis?: "gross" | "net";
   storedPriceBasis?: "unknown" | "gross" | "net";
   importedNet?: boolean;
+  rateReferenceDate?: string;
+  canAddCommissionRate?: boolean;
   rule: {
     percent?: number;
     effectiveFrom?: string;

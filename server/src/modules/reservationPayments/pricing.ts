@@ -6,6 +6,7 @@ import {
   allocateOtaPriceRows,
   calculateOtaPrice,
   getBookingSource,
+  otaCommissionRateSchema,
   otaPriceInputSchema,
   otaRate,
   otaGrossInputBasis,
@@ -20,7 +21,7 @@ import { z } from "zod";
 import prisma, { type TenantTransactionClient } from "../../db/prisma.js";
 import { encodeJsonField, fromJsonString } from "../../utils/jsonFields.js";
 import type { OptionsInput } from "../../services/contractCalculator.js";
-import { readReservationPaymentSettings } from "../../services/reservationPaymentSettings.js";
+import { readReservationPaymentSettings, saveReservationCommissionChannel } from "../../services/reservationPaymentSettings.js";
 import { getOrganizationId } from "../../services/organizationContext.js";
 import { ledgerError } from "./ledger.js";
 
@@ -146,6 +147,8 @@ async function read(id: string, db: TenantTransactionClient) {
   );
   const context: OtaPricingContext = {
     source,
+    ...(rateDay ? { rateReferenceDate: rateDay } : {}),
+    canAddCommissionRate: !rate && Boolean(rateDay || !channel?.rates.length),
     amountCents: gross,
     grossInputBasis: otaGrossInputBasis(source, channel?.grossInputBasis),
     preferredInputBasis: source === "Airbnb" ? "net" : "gross",
@@ -216,10 +219,46 @@ async function read(id: string, db: TenantTransactionClient) {
         }
       : {}),
   };
-  return { context, rows, options, prices };
+  return { context, rows, options, prices, settings, channel };
 }
 export const getOtaPricing = async (id: string) =>
   (await read(id, prisma)).context;
+
+const commissionRateInput = otaCommissionRateSchema.extend({
+  revision: z.string().regex(/^[a-f0-9]{64}$/),
+}).strict().refine(({ percent }) => Math.abs(percent * 100 - Math.round(percent * 100)) < 0.00001,
+  "Utilisez au plus deux décimales pour le taux.");
+
+export async function addOtaCommissionRate(id: string, input: unknown) {
+  const { revision, percent, effectiveFrom } = commissionRateInput.parse(input);
+  try {
+    await prisma.$transaction(async (db) => {
+      const { context, settings, channel } = await read(id, db);
+      if (context.revision !== revision)
+        throw ledgerError("La réservation ou les paramètres ont changé. Rechargez la commission.");
+      if (context.rule.percent !== undefined)
+        throw ledgerError("Un taux de commission s’applique déjà à ce séjour.");
+      if (!context.canAddCommissionRate)
+        throw ledgerError("La date de réservation OTA est nécessaire pour identifier le taux applicable.", 400);
+      if (context.rateReferenceDate && effectiveFrom > context.rateReferenceDate)
+        throw ledgerError("Choisissez une date d’effet qui s’applique à ce séjour.", 400);
+      await saveReservationCommissionChannel(db, settings, {
+        ...(channel ?? {
+          name: context.source,
+          automatic: settings.platform_payments_received_automatically,
+          storedPriceBasis: "unknown",
+          rateDateBasis: "payment",
+        }),
+        rates: [...(channel?.rates ?? []), { effectiveFrom, percent }],
+      });
+    });
+  } catch (error) {
+    if (["P2002", "P2034", "P1008", "P2028"].includes((error as { code?: string })?.code ?? ""))
+      throw ledgerError("Les paramètres du canal ont changé. Rechargez la commission avant de réessayer.");
+    throw error;
+  }
+  return getOtaPricing(id);
+}
 
 export async function saveOtaPricing(id: string, input: unknown) {
   const payload = inputSchema.parse(input);

@@ -5,6 +5,7 @@ import "@daypicker/react/style.css";
 import { useBookingSourceOptions } from "../../utils/bookingSourceOptions";
 import type { Gite, Reservation } from "../../utils/types";
 import ReservationPriceBreakdown from "./ReservationPriceBreakdown";
+import type { ReservationCommissionActions } from "./ReservationCommissionRows";
 import { reservationEditNights, type ReservationEditDraft } from "./reservationEditDraft";
 import "./reservationStay.css";
 
@@ -35,6 +36,7 @@ export default function ReservationStayFields({
   datePopover,
   onCloseDatePicker,
   onOpenOptions,
+  commissionActions,
 }: {
   reservation: Reservation;
   draft: ReservationEditDraft;
@@ -48,6 +50,7 @@ export default function ReservationStayFields({
   datePopover: RefObject<HTMLDivElement>;
   onCloseDatePicker: () => void;
   onOpenOptions: () => void;
+  commissionActions: ReservationCommissionActions;
 }) {
   const bookingSources = useBookingSourceOptions();
   const nights = reservationEditNights(draft);
@@ -222,6 +225,7 @@ export default function ReservationStayFields({
           editable={!disabled}
           priceFieldId={fieldId("prix_total")}
           onOpenOptions={onOpenOptions}
+          commissionActions={commissionActions}
           onChange={update}
         />
       ) : null}

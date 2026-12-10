@@ -38,6 +38,7 @@ type Props = {
   detailsId?: string;
   monthlyTotal?: number;
   showOrigin?: boolean;
+  pricingOpenRequest?: number;
   onBusyChange?: (busy: boolean) => void;
   onUpdated?: (
     tracking: ReservationPaymentTracking,
@@ -79,6 +80,7 @@ export default function ReservationPaymentsEditor({
   detailsId,
   monthlyTotal,
   showOrigin = true,
+  pricingOpenRequest,
   onUpdated,
   onBusyChange,
 }: Props) {
@@ -388,6 +390,7 @@ export default function ReservationPaymentsEditor({
       {tracking.platform && canWrite && (
         <OtaReservationPricing
           reservationId={reservation.id}
+          openRequest={pricingOpenRequest}
           disabled={busy}
           onBusyChange={setBusy}
           onSaved={(next) => publish(next)}

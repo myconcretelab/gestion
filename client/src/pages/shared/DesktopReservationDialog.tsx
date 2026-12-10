@@ -89,13 +89,15 @@ export default function DesktopReservationDialog({
   const [retry, setRetry] = useState(0);
   const [saving, setSaving] = useState(false);
   const [paymentBusy, setPaymentBusy] = useState(false);
+  const [commissionBusy, setCommissionBusy] = useState(false);
+  const [pricingOpenRequest, setPricingOpenRequest] = useState(0);
   const [paymentLinkOpen, setPaymentLinkOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const selected = reservations.find((item) => item.reservation.id === selectedId) ?? reservations[0];
   const reservation = loaded?.id === selected.reservation.id ? loaded : null;
   const snapshot = reservation ?? selected.reservation;
   const loading = !reservation || !draft;
-  const busy = saving || paymentBusy;
+  const busy = saving || paymentBusy || commissionBusy;
   const dirty = JSON.stringify(draft) !== JSON.stringify(initialDraft);
   const showAmounts = canCurrentUserViewAmounts();
   const canOpenReservation = canCurrentUserAccessPage("reservations");
@@ -154,6 +156,16 @@ export default function DesktopReservationDialog({
       });
     return () => controller.abort();
   }, [selected.reservation.id, retry, canOpenReservation, canLoadGites]);
+
+  useEffect(() => {
+    const pricingChanged = (event: Event) => {
+      if ((event as CustomEvent<{ reservationId: string }>).detail.reservationId === selected.reservation.id && !dirty) {
+        setRetry((current) => current + 1);
+      }
+    };
+    window.addEventListener("reservation:pricing-changed", pricingChanged);
+    return () => window.removeEventListener("reservation:pricing-changed", pricingChanged);
+  }, [selected.reservation.id, dirty]);
 
   useEffect(() => {
     if (saveError) errorRef.current?.focus();
@@ -265,6 +277,7 @@ export default function DesktopReservationDialog({
     else if (action.kind === "document") navigate(action.href);
     else if (action.kind === "select") {
       changeTab("stay");
+      setPricingOpenRequest(0);
       setDraft(null);
       setInitialDraft(null);
       setSelectedId(action.id);
@@ -586,6 +599,16 @@ export default function DesktopReservationDialog({
                     changeTab("options");
                     document.getElementById(tabId("options"))?.focus();
                   }}
+                  commissionActions={{
+                    onBusyChange: setCommissionBusy,
+                    onTrackingUpdated: (payment_tracking) => setLoaded((current) => current ? { ...current, payment_tracking } : current),
+                    onOpenPayments: () => {
+                      if (busy) return;
+                      changeTab("payments");
+                      setPricingOpenRequest((current) => current + 1);
+                      document.getElementById(tabId("payments"))?.focus();
+                    },
+                  }}
                 />
                 {showAmounts && (reservation.energy_live_cost_eur || reservation.energy_cost_eur) ? (
                   <section className="reservation-dialog__section">
@@ -650,6 +673,7 @@ export default function DesktopReservationDialog({
                           key={reservation.id}
                           reservation={reservation}
                           tracking={reservation.payment_tracking}
+                          pricingOpenRequest={pricingOpenRequest}
                           showOrigin={false}
                           onBusyChange={setPaymentBusy}
                           onUpdated={(payment_tracking) =>

@@ -75,6 +75,27 @@
 .reservation-price__table tfoot :is(th, td) {
   font-weight: 700;
 }
+.reservation-price__table .reservation-price__commission {
+  background: var(--subtle);
+}
+.reservation-price__table .reservation-price__commission :is(th, td) {
+  font-weight: 400;
+}
+.reservation-price__table .reservation-price__commission-start :is(th, td) {
+  border-top: 2px solid var(--border);
+}
+.reservation-price__commission-editor {
+  display: grid;
+  gap: 8px;
+}
+.reservation-price__commission-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.reservation-price__table .reservation-price__commission-fields input {
+  width: 100%;
+}
 .reservation-price__subtotal {
   background: var(--subtle);
 }

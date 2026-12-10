@@ -16,6 +16,7 @@ import {
 import { getAuthenticatedAppUser } from "../services/serverAuth.js";
 
 import {
+  addOtaCommissionRate,
   getOtaPricing,
   saveOtaPricing,
 } from "../modules/reservationPayments/pricing.js";
@@ -88,6 +89,14 @@ router.put<{ id: string }>("/pricing", async (req, res, next) => {
       pricing,
       tracking: await getReservationPaymentTracking(req.params.id),
     });
+  } catch (error) {
+    next(error);
+  }
+});
+router.post<{ id: string }>("/pricing/commission-rate", async (req, res, next) => {
+  try {
+    const pricing = await addOtaCommissionRate(req.params.id, req.body);
+    res.json({ pricing, tracking: await getReservationPaymentTracking(req.params.id) });
   } catch (error) {
     next(error);
   }

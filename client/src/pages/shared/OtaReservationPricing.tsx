@@ -15,16 +15,19 @@ import { formatEuro } from "../../utils/format";
 type Props = {
   reservationId: string;
   disabled: boolean;
+  openRequest?: number;
   onBusyChange: (busy: boolean) => void;
   onSaved: (tracking: ReservationPaymentTracking) => void;
 };
 export default function OtaReservationPricing({
   reservationId,
   disabled,
+  openRequest,
   onBusyChange,
   onSaved,
 }: Props) {
   const [open, setOpen] = useState(false);
+  useEffect(() => { if (openRequest) setOpen(true); }, [openRequest]);
   const [context, setContext] = useState<OtaPricingContext | null>(null);
   const [basis, setBasis] = useState<OtaPriceInput["basis"]>("gross");
   const [amount, setAmount] = useState("");

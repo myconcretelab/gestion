@@ -7,6 +7,9 @@ import {
 import { formatEuro } from "../../utils/format";
 import type { Gite, Reservation } from "../../utils/types";
 import HelpPopover from "./HelpPopover";
+import ReservationCommissionRows, {
+  type ReservationCommissionActions,
+} from "./ReservationCommissionRows";
 import TouristTaxStayEditor from "./TouristTaxStayEditor";
 import {
   reservationEditFees,
@@ -47,7 +50,7 @@ function PriceAmount({
         event.preventDefault();
         event.stopPropagation();
         event.currentTarget.blur();
-          requestAnimationFrame(() => trigger.current?.focus());
+        requestAnimationFrame(() => trigger.current?.focus());
       }}
     />
   ) : (
@@ -71,6 +74,7 @@ export default function ReservationPriceBreakdown({
   editable,
   priceFieldId,
   onOpenOptions,
+  commissionActions,
   onChange,
 }: {
   reservation: Reservation;
@@ -79,8 +83,10 @@ export default function ReservationPriceBreakdown({
   editable: boolean;
   priceFieldId: string;
   onOpenOptions: () => void;
+  commissionActions: ReservationCommissionActions;
   onChange: (patch: Partial<ReservationEditDraft>) => void;
 }) {
+  const [netPriceBasis, setNetPriceBasis] = useState(false);
   const nights = Math.max(0, reservationEditNights(draft));
   const discount = reservation.remise_montant ?? 0;
   const fees = reservationEditFees(draft, reservation, gite);
@@ -128,13 +134,14 @@ export default function ReservationPriceBreakdown({
         <HelpPopover label="Prix du séjour">
           Modifie le prix par nuit ou le prix saisi pour recalculer l’autre montant. La taxe collectée
           par une plateforme est indiquée pour information. Les options déjà incluses dans le prix ne
-          sont pas ajoutées une seconde fois.
+          sont pas ajoutées une seconde fois. Le net plateforme correspond à son versement, hors taxe et
+          suppléments à encaisser sur place.
         </HelpPopover>
       </div>
       <table className="table reservation-price__table" aria-label="Décompte du prix du séjour">
         <tbody>
           <tr>
-            <th scope="row">Hébergement</th>
+            <th scope="row">{netPriceBasis ? "Hébergement saisi en net" : "Hébergement"}</th>
             <td className="reservation-price__calculation">
               <span>
                 {roundedRate ? "≈ " : ""}
@@ -189,10 +196,18 @@ export default function ReservationPriceBreakdown({
         <tfoot>
           <tr>
             <th scope="row" colSpan={2}>
-              Total du séjour
+              {netPriceBasis ? "Total saisi (base nette)" : "Total du séjour"}
             </th>
             <td className="reservation-price__amount">{formatEuro(total)}</td>
           </tr>
+          <ReservationCommissionRows
+            key={reservation.id}
+            reservation={reservation}
+            draft={draft}
+            editable={editable}
+            onNetPriceBasis={setNetPriceBasis}
+            {...commissionActions}
+          />
         </tfoot>
       </table>
       {editable && (draft.options.tourist_tax || gite?.taxe_sejour_config) ? (
