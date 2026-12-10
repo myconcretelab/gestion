@@ -1,6 +1,6 @@
+import { useBookingSourceOptions } from "../../utils/bookingSourceOptions";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import {
-  BOOKING_SOURCES,
   getBookingSource,
   getSuggestedReservationPayment,
   getReservationPaymentShortcutValue,
@@ -84,6 +84,7 @@ export default function ReservationPaymentsEditor({
 }: Props) {
   const [tracking, setTracking] = useState(initial);
   const optionBadges = getReservationOptionBadges(reservation.options);
+  const bookingSources = useBookingSourceOptions();
   const bookingSource = getBookingSource(reservation);
   const [source, setSource] = useState(bookingSource);
   useEffect(() => {
@@ -373,14 +374,8 @@ export default function ReservationPaymentsEditor({
             disabled={busy || !canWrite}
             onChange={(event) => void changeSource(event.target.value)}
           >
-            {[
-              ...new Set([
-                ...BOOKING_SOURCES,
-                ...(tracking.payment_channels ?? []),
-                source,
-              ]),
-            ].map((item) => (
-              <option key={item}>{item}</option>
+            {bookingSources.options(source).map(({ key, label }) => (
+              <option key={key} value={key}>{label}</option>
             ))}
           </select>
         </label>

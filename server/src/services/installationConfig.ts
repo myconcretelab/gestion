@@ -203,7 +203,7 @@ const ROUTE_MODULES: Array<[RegExp, ModuleKey]> = [
   [/^\/personal-expenses(?:\/|$)/, "personal_expenses"],
   [/^\/(?:planning-relay-periods|cleaning-tasks|action-tasks|intervenants|interventions)(?:\/|$)/, "worker_planning"],
   [/^\/(?:booked|public\/gites)(?:\/|$)/, "web_publication"],
-  [/^\/settings\/ical(?:\/|$)|^\/gites\/[^/]+\/calendar\.ics$/, "ical"],
+  [/^\/settings\/ical(?:-(?:sources|exports|operations))?(?:\/|$)|^\/gites\/[^/]+\/calendar\.ics$/, "ical"],
   [/^\/settings\/pump(?:\/|$)|^\/reservations\/integrations\/what-today$/, "pump_airbnb"],
   [/^\/settings\/smartlife(?:\/|$)/, "smart_life"],
   [/^\/settings\/sms-texts(?:\/|$)/, "sms"],

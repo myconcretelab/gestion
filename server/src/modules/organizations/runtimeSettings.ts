@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { TenantTransactionClient } from "../../db/prisma.js";
 import { tenantDatabase, tenantNotFound } from "../system/tenantRepository.js";
 
 export type RuntimeSettingDefinition<T> = {
@@ -27,9 +28,10 @@ export async function writeRuntimeSetting<T>(
   organizationId: string,
   definition: RuntimeSettingDefinition<T>,
   value: unknown,
+  db: TenantTransactionClient = tenantDatabase(organizationId),
 ): Promise<T> {
   const parsed = definition.schema.parse(value);
-  await tenantDatabase(organizationId).organizationRuntimeSetting.upsert({
+  await db.organizationRuntimeSetting.upsert({
     where: {
       organization_id_key: {
         organization_id: organizationId,

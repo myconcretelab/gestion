@@ -1,6 +1,6 @@
 # Prix saisis en brut ou en net propriétaire
 
-Dans **Paramètres → Règlements des réservations → Canaux et commissions**, chaque OTA possède ses taux datés, leur date de référence, un arrondi au centime ou à l’euro le plus proche et une commission portant sur l’hébergement seul ou sur l’hébergement et les options. Le sens du brut indiqué par la plateforme est également configurable : prix de location hors options pour Gîtes de France, total brut options comprises pour Airbnb par défaut.
+Dans **Paramètres → Hébergements → Canaux de réservation**, ouvrez le canal, puis **Modifier les réglages**. Vous pouvez définir des taux datés, leur date de référence, un arrondi au centime ou à l’euro le plus proche et une commission portant sur l’hébergement seul ou sur l’hébergement et les options. Le sens du brut indiqué par la plateforme est configurable. Par défaut, Gîtes de France utilise le prix de location hors options et Airbnb utilise le total brut options comprises.
 
 Les relevés fournis correspondent aux règles suivantes :
 

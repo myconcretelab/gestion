@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useState, type ReactNode } from "react";
 import { Route, Routes, Navigate, useLocation } from "react-router-dom";
 import { DockNavigation } from "./DockNavigation";
+import SettingsShell from "./pages/settings/SettingsShell";
 import { apiFetch, ApiError, isAbortError } from "./utils/api";
 import { AUTH_REQUIRED_EVENT, setCurrentAuthUser, type AppPageId, type AppUser, type ServerAuthSession } from "./utils/auth";
 import { APP_NOTICE_EVENT, type AppNotice } from "./utils/appNotices";
@@ -31,6 +32,7 @@ const PurchaseInvoicesPage = lazy(() => import("./pages/PurchaseInvoicesPage"));
 const SandboxWorkshopPage = lazy(() => import("./pages/SandboxWorkshopPage"));
 const SeasonRatesPage = lazy(() => import("./pages/SeasonRatesPage"));
 const SettingsPage = lazy(() => import("./features/settings"));
+const BookingChannelSettings = lazy(() => import("./pages/settings/BookingChannelSettings"));
 const NotificationSettings = lazy(() => import("./pages/settings/NotificationSettings"));
 const IntervenantsPage = lazy(() => import("./pages/IntervenantsPage"));
 const TodayPage = lazy(() => import("./pages/TodayPage"));
@@ -1008,6 +1010,7 @@ const App = () => {
             <Route path="/parametres/equipe" element={<Navigate to="/parametres/utilisateurs" replace />} />
             <Route path="/parametres" element={<Navigate to="/parametres/organisation" replace />} />
             <Route path="/parametres/widgets" element={<PageAccess allowed={canAccessPage("today")}><SettingsPage currentUser={currentUser} onAuthSessionUpdated={(session) => { setCurrentAuthUser(session.user); setAuthSession(session); }} /></PageAccess>} />
+            <Route path="/parametres/canaux-reservation" element={<PageAccess allowed={canAccessPage("settings")}><SettingsShell><BookingChannelSettings icalEnabled={moduleEnabled("ical") && (!isAuthRequired || currentUser?.permissions.isOwner === true)} /></SettingsShell></PageAccess>} />
             {(["organisation", "entreprises", "hebergements", "documents", "canaux", "connexions", "equipe-acces", "donnees", "systeme"] as const).map((section) => (
               <Route key={section} path={`/parametres/${section}`} element={<PageAccess allowed={canAccessPage("settings")}><ProductSettingsPage /></PageAccess>} />
             ))}

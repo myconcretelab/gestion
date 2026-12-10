@@ -38,9 +38,10 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
     label: "Hébergements",
     path: "reglements",
     tabs: [
+      { label: "Canaux de réservation", path: "canaux-reservation" },
       { label: "Règlements", path: "reglements", navId: "nav-settings-payments" },
       { label: "Taxe de séjour", path: "taxe-sejour", navId: "nav-settings-tourist-tax" },
-      { label: "Couleurs des sources", path: "couleurs-sources", navId: "nav-settings-source-colors" },
+      { label: "Couleurs des paiements", path: "couleurs-sources", navId: "nav-settings-source-colors" },
     ],
   },
   {

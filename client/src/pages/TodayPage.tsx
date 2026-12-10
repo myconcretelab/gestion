@@ -1,6 +1,7 @@
+import { useBookingSourceOptions } from "../utils/bookingSourceOptions";
 import HelpPopover from "./shared/HelpPopover";
 import helpDocumentation from "./shared/helpDocumentation";
-import { BOOKING_SOURCES, getBookingSource, type ReservationPaymentTracking } from "@contrats/shared";
+import { getBookingSource, type ReservationPaymentTracking } from "@contrats/shared";
 import { reservationPaymentChanged } from "./shared/ReservationPaymentsEditor";
 import TodayReservationClickSetting from "./shared/TodayReservationClickSetting";
 import TodayReservationDetailsDrawer from "./shared/TodayReservationDetailsDrawer";
@@ -673,6 +674,7 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled }: {
   actionBarHost: HTMLDivElement | null;
   tasksEnabled: boolean;
 }) => {
+  const bookingSources = useBookingSourceOptions();
   const navigate = useNavigate();
   const [widgetPreferences, setWidgetPreferences] = useState<TodayWidgetPreferences>(() =>
     readTodayWidgetPreferences(currentUser?.id)
@@ -2559,7 +2561,7 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled }: {
 
                     <div className="today-event-card__aside" {...getMobileCardActionProps(event)}>
                       <div className="today-event-card__meta">
-                        <span>{event.source || "A définir"}</span>
+                        <span>{event.source ? bookingSources.label(event.source) : "À préciser"}</span>
                         <span>{event.primaryReservation.nb_adultes} adulte(s)</span>
                       </div>
 
@@ -2692,7 +2694,8 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled }: {
               ? {
                   label: "Origine de la réservation",
                   value: getBookingSource(mobileActionReservation),
-                  options: BOOKING_SOURCES,
+                  options: bookingSources.options(getBookingSource(mobileActionReservation)).map(({ key }) => key),
+                  optionLabel: bookingSources.label,
                   busy: sourceUpdating,
                   error: sourceUpdateError,
                   onChange: (source) => {

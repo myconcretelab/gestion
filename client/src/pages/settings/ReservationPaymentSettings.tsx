@@ -8,7 +8,7 @@ import {
 import { apiFetch } from "../../utils/api";
 import { canCurrentUserWritePage } from "../../utils/auth";
 import { getContrastTextColor } from "../../utils/paymentColors";
-import OtaChannelSettings from "./OtaChannelSettings";
+import { Link } from "react-router-dom";
 import StripeConnectSettings from "./StripeConnectSettings";
 
 export default function ReservationPaymentSettings() {
@@ -86,10 +86,11 @@ export default function ReservationPaymentSettings() {
               setError("");
               setNotice("");
               try {
+                const { platforms: _platforms, ...general } = settings;
                 setSettings(
                   await apiFetch<Settings>("/settings/reservation-payments", {
-                    method: "PUT",
-                    json: settings,
+                    method: "PATCH",
+                    json: general,
                   }),
                 );
                 setNotice(
@@ -160,13 +161,13 @@ export default function ReservationPaymentSettings() {
               rapports avec la mention « Date estimée ». Une date saisie ou
               importée prend la priorité.
             </p>
-            <p className="field-hint">Le réglage propre à chaque canal ci-dessous est prioritaire sur ce réglage général.</p>
+            <p className="field-hint">Le réglage propre à chaque canal est prioritaire sur ce réglage général.</p>
             <p className="field-hint">
               Si vous désactivez ce réglage, enregistrez les versements reçus
               avec le moyen « Versement plateforme ». Les règlements déjà saisis
               sont conservés. HomeExchange n’est pas concerné.
             </p>
-            <OtaChannelSettings value={settings.platforms} automatic={settings.platform_payments_received_automatically} disabled={busy || !canCurrentUserWritePage("settings")} onChange={platforms => { setSettings({ ...settings, platforms }); setNotice(""); }} />
+            <Link to="/parametres/canaux-reservation">Commissions et règlements par canal</Link>
             <fieldset
               className="reservation-shortcut-settings"
               disabled={busy || !canCurrentUserWritePage("settings")}

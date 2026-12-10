@@ -209,7 +209,7 @@ export default function TodayReservationDetailsDrawer({ reservations, initialRes
                   <label className="field">Adultes<input type="number" min={0} step={1} required value={draft.nb_adultes} onChange={(event) => update({ nb_adultes: Number(event.target.value) })} /></label>
                   <label className="field">Enfants de 2 à 17 ans<input type="number" min={0} step={1} required value={draft.nb_enfants_2_17} onChange={(event) => update({ nb_enfants_2_17: Number(event.target.value) })} /></label>
                   <label className="field">Origine de la réservation<select aria-label="Origine de la réservation" value={draft.booking_source} onChange={(event) => update({ booking_source: event.target.value })}>
-                    {bookingSources.map((source) => <option key={source}>{source}</option>)}
+                    {bookingSources.options(draft.booking_source).map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
                   </select></label>
                   <label className="field">Lien Airbnb<input type="url" value={draft.airbnb_url} onChange={(event) => update({ airbnb_url: event.target.value })} /></label>
                 </div>

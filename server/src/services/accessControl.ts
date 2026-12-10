@@ -70,7 +70,7 @@ export const getAdditionalBusinessPermissions = (method: string, path: string, b
 export const getRequiredBusinessPermission = (method: string, requestPath: string): BusinessPermission | null => {
   const path = requestPath.toLowerCase();
   // Non-secret defaults used in reservation, contract and invoice forms after authentication.
-  if (method.toUpperCase() === "GET" && path === "/settings/tourist-tax-collection/defaults") return null;
+  if (method.toUpperCase() === "GET" && ["/settings/tourist-tax-collection/defaults", "/settings/source-colors"].includes(path)) return null;
   if (/^\/purchase-invoices(?:\/|$)/.test(path)) return "integrations:manage";
   if (/^\/superpdp-workshop(?:\/|$)/.test(path)) return "integrations:manage";
   if (/^\/invoices\/[^/]+\/electronic(?:\/|$)/.test(path)) return "integrations:manage";

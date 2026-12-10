@@ -1,5 +1,6 @@
+import { useBookingSourceOptions } from "../../utils/bookingSourceOptions";
 import CleaningBillingControl from "./CleaningBillingControl";
-import { BOOKING_SOURCES, getBookingSource } from "@contrats/shared";
+import { getBookingSource } from "@contrats/shared";
 import { createPortal } from "react-dom";
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { formatEuro } from "../../utils/format";
@@ -152,6 +153,7 @@ const MobileReservationSheet = ({
   onSmsSelectionChange,
   formatShortDate,
 }: MobileReservationSheetProps) => {
+  const bookingSources = useBookingSourceOptions();
   const titleId = useId();
   const dialogRef = useRef<HTMLElement | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -472,9 +474,9 @@ const MobileReservationSheet = ({
                   value={draft.booking_source || getBookingSource({ source_paiement: draft.source_paiement })}
                   onChange={(event) => onFieldChange("booking_source", event.target.value)}
                 >
-                  {BOOKING_SOURCES.map((source) => (
-                    <option key={source} value={source}>
-                      {source}
+                  {bookingSources.options(draft.booking_source || getBookingSource({ source_paiement: draft.source_paiement })).map(({ key, label }) => (
+                    <option key={key} value={key}>
+                      {label}
                     </option>
                   ))}
                 </select>

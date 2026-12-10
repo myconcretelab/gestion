@@ -1,9 +1,11 @@
+import HelpPopover from "./shared/HelpPopover";
 import EmailTextPreview, { EmailTextPreviewProvider } from "./shared/EmailTextPreview";
 import BookingEmailTemplatesEditor from "./shared/BookingEmailTemplatesEditor";
-import { bookingEmailTemplateKeys, defaultBookingEmailTextSettings, type BookingEmailTemplateKey } from "@contrats/shared";
+import { bookingChannelMatchKey, bookingEmailTemplateKeys, defaultBookingEmailTextSettings, type BookingEmailTemplateKey } from "@contrats/shared";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { apiFetch, buildApiUrl } from "../utils/api";
+import { getIcalExportUrl } from "../utils/ical";
 import { getGiteColor } from "../utils/giteColors";
 import {
   type AppUser,
@@ -328,7 +330,7 @@ const SETTINGS_SECTIONS = [
   { id: "settings-email-texts", label: "Emails" },
   { id: "settings-daily-reservation-email", label: "Email quotidien" },
   { id: "settings-smartlife", label: "Smart Life" },
-  { id: "settings-source-colors", label: "Couleurs des sources" },
+  { id: "settings-source-colors", label: "Couleurs des paiements" },
   { id: "settings-team", label: "Équipe" },
   { id: "settings-ical-sources", label: "Sources iCal" },
   { id: "settings-ical-exports", label: "Exports iCal OTA" },
@@ -469,6 +471,7 @@ type PumpConfigExportPayload = {
 type SourceColorSettings = {
   colors: Record<string, string>;
   available_sources: string[];
+  booking_channel_keys?: string[];
 };
 
 type SmsTextItem = {
@@ -1493,13 +1496,6 @@ const formatImportLogSummary = (entry: ImportLogEntry) => {
   return `Sélectionnées: ${entry.selectionCount ?? 0} | Ajoutées: ${entry.inserted ?? 0} | Mises à jour: ${entry.updated ?? 0} | Ignorées: ${entry.skipped?.unknown ?? 0}`;
 };
 
-const getIcalExportUrl = (
-  feed: Pick<IcalExportFeed, "id" | "ical_export_token">,
-) =>
-  buildApiUrl(
-    `/gites/${feed.id}/calendar.ics?token=${encodeURIComponent(feed.ical_export_token ?? "")}`,
-  );
-
 const getOperationsCalendarUrl = (feed: OperationsCalendarFeed) =>
   buildApiUrl(
     `/gites/operations/calendar.ics?token=${encodeURIComponent(feed.token)}`,
@@ -2115,12 +2111,14 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
         ...sourceColorSettings.available_sources,
         ...Object.keys(sourceColorSettings.colors ?? {}),
         ...Object.keys(sourceColorDraft),
-      ]),
+      ]).filter((label) => label === "A définir" ||
+        !sourceColorSettings.booking_channel_keys?.includes(bookingChannelMatchKey(label))),
     [sourceColorDraft, sourceColorSettings],
   );
   const customizedSourceColorCount = useMemo(
     () =>
-      Object.entries(sourceColorDraft).filter(([label, color]) => {
+      availableSourceColorLabels.filter((label) => {
+        const color = sourceColorDraft[label];
         const normalizedColor = normalizePaymentHexColor(color);
         const defaultColor = getPaymentColor(
           label,
@@ -2128,7 +2126,7 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
         );
         return Boolean(normalizedColor) && normalizedColor !== defaultColor;
       }).length,
-    [sourceColorDraft],
+    [availableSourceColorLabels, sourceColorDraft],
   );
   const smsTextCount = useMemo(
     () =>
@@ -2244,12 +2242,13 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
     setSourceColorSettings({
       colors: colors,
       available_sources: availableSources,
+      booking_channel_keys: data.booking_channel_keys,
     });
     setSourceColorDraft(colors);
   };
 
   const loadSourceColorSettings = async () => {
-    const data = await apiFetch<SourceColorSettings>("/settings/source-colors");
+    const data = await apiFetch<SourceColorSettings>("/settings/source-colors?scope=palette");
     applySourceColorSettings(data);
   };
 
@@ -3073,7 +3072,7 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
       }
 
       const response = await apiFetch<SourceColorSettings>(
-        "/settings/source-colors",
+        "/settings/source-colors?scope=palette",
         {
           method: "PUT",
           json: {
@@ -3104,6 +3103,10 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
     const normalizedColor = normalizePaymentHexColor(newSourceColorValue);
     if (!label) {
       setSourceColorError("Renseignez un libellé de source.");
+      return;
+    }
+    if (sourceColorSettings.booking_channel_keys?.includes(bookingChannelMatchKey(label))) {
+      setSourceColorError("Modifiez cette couleur dans la rubrique Canaux de réservation.");
       return;
     }
     if (!normalizedColor) {
@@ -7828,13 +7831,13 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
               <div>
                 <div className="settings-cluster__eyebrow">Palette</div>
                 <h2 className="settings-cluster__title">
-                  Couleurs des sources
+                  Couleurs des paiements
+                  <HelpPopover label="Couleurs des paiements">
+                    Les couleurs des plateformes se règlent dans{" "}
+                    <Link to="/parametres/canaux-reservation">Canaux de réservation</Link>.
+                  </HelpPopover>
                 </h2>
               </div>
-              <p className="settings-cluster__text">
-                Personnalisez les couleurs utilisées dans le calendrier et dans
-                la répartition des paiements.
-              </p>
             </div>
             <div className="settings-cluster__grid">
               <div className="card settings-card settings-card--sand settings-card--span-12">
@@ -7845,11 +7848,7 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
                       {customizedSourceColorCount} personnalisée(s)
                     </span>
                   </div>
-                  <div className="section-title">Couleurs des sources</div>
-                  <div className="field-hint">
-                    Personnalisez les couleurs utilisées dans le calendrier et
-                    la répartition des paiements.
-                  </div>
+                  <div className="section-title">Palette des paiements</div>
                   {loadingSourceColors ? (
                     <div className="field-hint">Chargement...</div>
                   ) : (

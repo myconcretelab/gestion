@@ -1,8 +1,17 @@
-import { bookingEmailTemplateKeys } from "@contrats/shared";
+import {
+  bookingChannelCreateSchema,
+  bookingChannelMatchKey,
+  bookingChannelUpdateSchema,
+  bookingEmailTemplateKeys,
+  bookingSourceSchema,
+  type BookingChannelsResponse,
+} from "@contrats/shared";
+import { createBookingChannel, listBookingChannelDefaults, listBookingChannels, readBookingSourceColors, updateBookingChannel } from "../services/bookingChannels.js";
 import { touristTaxCollectionResponse, saveTouristTaxCollectionSettings } from "../services/touristTaxCollection.js";
 import { previewTouristTaxReapply, applyTouristTaxReapply } from "../modules/touristTax/collectionReapply.js";
 import {
   readReservationPaymentSettings,
+  saveGeneralReservationPaymentSettings,
   saveReservationPaymentSettings,
 } from "../services/reservationPaymentSettings.js";
 import { partialInputSchema } from "../utils/validation.js";
@@ -25,6 +34,7 @@ import {
   syncIcalReservations,
   updateIcalSyncCronConfig,
 } from "../services/icalSync.js";
+import { getIcalExportWindowStart, listIcalExportFeeds } from "../services/icalExport.js";
 import type { IcalCronConfig } from "../services/icalCronSettings.js";
 import {
   getPumpLatestReservations,
@@ -69,6 +79,7 @@ import {
 } from "../services/pumpSessionRenewal.js";
 
 import {
+  listDeclarationSources,
   mergeSourceColorSettings,
   readSourceColorSettings,
   writeSourceColorSettings,
@@ -435,11 +446,6 @@ const apiTokenSchema = z.object({
   expiresInDays: z.number().int().min(1).max(365).nullable().optional(),
 });
 
-const getIcalExportWindowStart = () => {
-  const todayUtc = new Date();
-  todayUtc.setUTCHours(0, 0, 0, 0);
-  return new Date(todayUtc.getTime() - 24 * 60 * 60 * 1000);
-};
 type SourceImportItem = z.infer<typeof sourceImportItemSchema>;
 type SourceImportPayload = z.infer<typeof sourceImportSchema>;
 type SourceImportUnknownExample = {
@@ -470,34 +476,17 @@ const extractUrlHost = (url: string | null | undefined) => {
   }
 };
 
-const listDeclarationSources = async () => {
-  const rows = await prisma.reservation.findMany({
-    select: { source_paiement: true },
-    distinct: ["source_paiement"],
-  });
-
-  return [
-    ...new Set(
-      rows
-        .map((row) => String(row.source_paiement ?? "").trim())
-        .filter(Boolean),
-    ),
-  ].sort((left, right) =>
-    left.localeCompare(right, "fr", { sensitivity: "base" }),
-  );
-};
-
-const buildSourceColorSettingsResponse = async () => {
-  const settings = readSourceColorSettings();
-  const availableSources = await listDeclarationSources();
-  const configuredSources = Object.keys(settings.colors ?? {})
-    .map((value) => String(value ?? "").trim())
-    .filter(Boolean);
-
+const buildSourceColorSettingsResponse = async (palette = false) => {
+  const [availableSources, colors, catalog] = await Promise.all([
+    listDeclarationSources(),
+    palette ? readSourceColorSettings().colors : readBookingSourceColors(),
+    palette ? listBookingChannels() : null,
+  ]);
   return {
-    colors: settings.colors,
+    colors,
+    ...(catalog ? { booking_channel_keys: catalog.channels.map(({ key }) => bookingChannelMatchKey(key)) } : {}),
     available_sources: [
-      ...new Set([...availableSources, ...configuredSources]),
+      ...new Set([...availableSources, ...Object.keys(colors)]),
     ].sort((left, right) =>
       left.localeCompare(right, "fr", { sensitivity: "base" }),
     ),
@@ -750,56 +739,7 @@ router.get("/ical-sources", async (_req, res, next) => {
 
 router.get("/ical-exports", async (_req, res, next) => {
   try {
-    const gites = await prisma.gite.findMany({
-      orderBy: [{ ordre: "asc" }, { nom: "asc" }],
-      select: {
-        id: true,
-        nom: true,
-        prefixe_contrat: true,
-        ordre: true,
-        ical_export_token: true,
-        _count: { select: { reservations: true } },
-      },
-    });
-
-    const from = getIcalExportWindowStart();
-    const reservationRows = await prisma.reservation.findMany({
-      where: {
-        gite_id: { in: gites.map((gite) => gite.id) },
-        date_sortie: { gte: from },
-      },
-      select: {
-        gite_id: true,
-        origin_system: true,
-        export_to_ical: true,
-        commentaire: true,
-        source_paiement: true,
-        prix_total: true,
-        prix_par_nuit: true,
-      },
-    });
-
-    const exportableCountsByGite = new Map<string, number>();
-    for (const reservation of reservationRows) {
-      if (!reservation.gite_id || !shouldExportReservationToIcal(reservation))
-        continue;
-      exportableCountsByGite.set(
-        reservation.gite_id,
-        (exportableCountsByGite.get(reservation.gite_id) ?? 0) + 1,
-      );
-    }
-
-    res.json(
-      gites.map((gite) => ({
-        id: gite.id,
-        nom: gite.nom,
-        prefixe_contrat: gite.prefixe_contrat,
-        ordre: gite.ordre,
-        ical_export_token: gite.ical_export_token ?? null,
-        reservations_count: gite._count.reservations,
-        exported_reservations_count: exportableCountsByGite.get(gite.id) ?? 0,
-      })),
-    );
+    res.json(await listIcalExportFeeds());
   } catch (error) {
     next(error);
   }
@@ -1372,7 +1312,7 @@ router.get("/tourist-tax-collection", async (_req, res, next) => {
   try { res.json(await touristTaxCollectionResponse()); } catch (error) { next(error); }
 });
 router.get("/tourist-tax-collection/defaults", async (_req, res, next) => {
-  try { res.json(await touristTaxCollectionResponse()); } catch (error) { next(error); }
+  try { res.json(await listBookingChannelDefaults()); } catch (error) { next(error); }
 });
 router.put("/tourist-tax-collection", async (req, res, next) => {
   try { res.json(await saveTouristTaxCollectionSettings(req.body)); } catch (error) { next(error); }
@@ -1398,12 +1338,49 @@ router.put("/reservation-payments", async (req, res, next) => {
     next(error);
   }
 });
+router.patch("/reservation-payments", async (req, res, next) => {
+  try { res.json(await saveGeneralReservationPaymentSettings(req.body)); } catch (error) { next(error); }
+});
 
+const visibleBookingChannels = <T extends BookingChannelsResponse>(data: T, canViewAmounts: boolean | undefined): T =>
+  canViewAmounts === false
+    ? { ...data, channels: data.channels.map((channel) => ({ ...channel, payment: null })) }
+    : data;
 
-
-router.get("/source-colors", async (_req, res, next) => {
+router.get("/booking-channels", async (_req, res, next) => {
   try {
-    res.json(await buildSourceColorSettingsResponse());
+    const data = await listBookingChannels();
+    res.json(visibleBookingChannels(data, res.locals.authenticatedAppUser?.permissions.canViewAmounts));
+  } catch (error) { next(error); }
+});
+router.post("/booking-channels", async (req, res, next) => {
+  try {
+    const { label } = bookingChannelCreateSchema.parse(req.body);
+    const saved = await createBookingChannel(label);
+    res.status(201).json(visibleBookingChannels(saved, res.locals.authenticatedAppUser?.permissions.canViewAmounts));
+  } catch (error) { next(error); }
+});
+router.put("/booking-channels/:key", async (req, res, next) => {
+  try {
+    const payload = bookingChannelUpdateSchema.parse(req.body);
+    const user = res.locals.authenticatedAppUser;
+    if (payload.payment && user && !user.permissions.canViewAmounts) {
+      return res.status(403).json({ error: "Le privilège d’accès aux montants est requis pour modifier les commissions." });
+    }
+    const saved = await updateBookingChannel(bookingSourceSchema.parse(req.params.key), payload);
+    res.json(visibleBookingChannels(saved, user?.permissions.canViewAmounts));
+  } catch (error) { next(error); }
+});
+
+
+router.get("/source-colors", async (req, res, next) => {
+  try {
+    const palette = req.query.scope === "palette";
+    const user = res.locals.authenticatedAppUser;
+    if (palette && user && !user.permissions.isOwner && !user.pageAccess.includes("settings")) {
+      return res.status(403).json({ error: "Permission métier insuffisante." });
+    }
+    res.json(await buildSourceColorSettingsResponse(palette));
   } catch (error) {
     next(error);
   }
@@ -1468,7 +1445,7 @@ router.put("/source-colors", async (req, res, next) => {
     const current = readSourceColorSettings();
     const merged = mergeSourceColorSettings(current, payload);
     writeSourceColorSettings(merged);
-    res.json(await buildSourceColorSettingsResponse());
+    res.json(await buildSourceColorSettingsResponse(req.query.scope === "palette"));
   } catch (error) {
     next(error);
   }

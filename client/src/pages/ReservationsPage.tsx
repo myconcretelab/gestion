@@ -3955,9 +3955,9 @@ const ReservationsPage = ({ reportsEnabled = true }: { reportsEnabled?: boolean 
               })
             }
           >
-            {bookingSources.map((source) => (
-              <option key={source} value={source}>
-                {source}
+            {bookingSources.options(newRow.booking_source).map(({ key, label }) => (
+              <option key={key} value={key}>
+                {label}
               </option>
             ))}
           </select>
@@ -5503,9 +5503,9 @@ const ReservationsPage = ({ reportsEnabled = true }: { reportsEnabled?: boolean 
                                     });
                                   }}
                                 >
-                                  {bookingSources.map((source) => (
-                                    <option key={source} value={source}>
-                                      {source}
+                                  {bookingSources.options(draft.booking_source || normalizedSourceLabel).map(({ key, label }) => (
+                                    <option key={key} value={key}>
+                                      {label}
                                     </option>
                                   ))}
                                 </select>
@@ -5518,7 +5518,7 @@ const ReservationsPage = ({ reportsEnabled = true }: { reportsEnabled?: boolean 
                                 >
                                   <span className="reservations-source-inline-label">
                                     <span className="reservations-source-dot" aria-hidden="true" />
-                                    <span>{normalizedSourceLabel}</span>
+                                    <span>{bookingSources.label(normalizedSourceLabel)}</span>
                                   </span>
                                 </button>
                               )}

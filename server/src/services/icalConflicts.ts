@@ -15,6 +15,7 @@ export type IcalConflictSnapshot = {
   date_entree: string;
   date_sortie: string;
   source_paiement: string | null;
+  booking_source?: string;
   airbnb_url: string | null;
   commentaire: string | null;
   origin_system: string | null;
@@ -71,6 +72,7 @@ const normalizeSnapshot = (value: unknown): IcalConflictSnapshot | null => {
   const dateSortie = toOptionalString((value as IcalConflictSnapshot).date_sortie);
   if (!reservationId || !dateEntree || !dateSortie) return null;
 
+  const bookingSource = toOptionalString((value as IcalConflictSnapshot).booking_source);
   return {
     reservation_id: reservationId,
     gite_id: toOptionalString((value as IcalConflictSnapshot).gite_id),
@@ -79,6 +81,7 @@ const normalizeSnapshot = (value: unknown): IcalConflictSnapshot | null => {
     date_entree: dateEntree,
     date_sortie: dateSortie,
     source_paiement: toOptionalString((value as IcalConflictSnapshot).source_paiement),
+    ...(bookingSource ? { booking_source: bookingSource } : {}),
     airbnb_url: toOptionalString((value as IcalConflictSnapshot).airbnb_url),
     commentaire: toOptionalString((value as IcalConflictSnapshot).commentaire),
     origin_system: toOptionalString((value as IcalConflictSnapshot).origin_system),

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { otaRoundingSchema, otaCommissionScopeSchema } from "./otaPricing.js";
+import { bookingChannelMatchKey } from "./reservationPayments.js";
 
 const date = z
   .string()
@@ -12,7 +13,7 @@ const date = z
   }, "Date invalide.");
 export const otaChannelSchema = z
   .object({
-    name: z.string().trim().min(1).max(60),
+    name: z.string().trim().min(1).max(100),
     automatic: z.boolean(),
     commissionRounding: otaRoundingSchema.optional(),
     commissionScope: otaCommissionScopeSchema.optional(),
@@ -38,6 +39,9 @@ export const otaChannelSchema = z
     "Deux commissions ne peuvent pas commencer à la même date.",
   );
 export type OtaChannel = z.infer<typeof otaChannelSchema>;
+export const findOtaChannel = (channels: OtaChannel[] | undefined, source: string) =>
+  channels?.find((channel) => channel.name === source) ??
+  channels?.find((channel) => bookingChannelMatchKey(channel.name) === bookingChannelMatchKey(source));
 export function otaRate(channel: OtaChannel | undefined, day: string) {
   return channel?.rates
     .filter((rate) => rate.effectiveFrom <= day)

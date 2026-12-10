@@ -1,8 +1,9 @@
+import { useBookingSourceOptions } from "../utils/bookingSourceOptions";
 import MonthTimelineEdge from "./shared/MonthTimelineEdge";
 import { mergeTimelineRows, monthKey, monthKeyForDate, monthParts, monthsInRange, timelineMonthIsValid, timelineToday, type MonthRange } from "../utils/monthTimeline";
 import { useMonthTimeline } from "../utils/useMonthTimeline";
 import { useTimelineSchoolHolidays } from "../utils/useTimelineSchoolHolidays";
-import { BOOKING_SOURCES, getBookingSource, type ReservationPaymentTracking } from "@contrats/shared";
+import { getBookingSource, type ReservationPaymentTracking } from "@contrats/shared";
 import { reservationPaymentChanged } from "./shared/ReservationPaymentsEditor";
 import MobileReservationInfoDrawer from "./shared/MobileReservationInfoDrawer";
 import { GiteTasksButton } from "./shared/GiteTasksDrawer";
@@ -454,6 +455,7 @@ const buildCalendarMonthData = ({
 };
 
 const CalendrierPage = () => {
+  const bookingSources = useBookingSourceOptions();
   const now = timelineToday();
   const location = useLocation();
   const navigate = useNavigate();
@@ -1872,7 +1874,7 @@ const CalendrierPage = () => {
                     )}
                   </strong>
                 </div>
-                <small>{getBookingSource(hoveredReservationDetails.reservation)}</small>
+                <small>{bookingSources.label(getBookingSource(hoveredReservationDetails.reservation))}</small>
                 {hoveredReservationDetails.reservation.commentaire ? (
                   <p className="calendar-stay__note">{hoveredReservationDetails.reservation.commentaire}</p>
                 ) : null}
@@ -1954,7 +1956,7 @@ const CalendrierPage = () => {
               </div>
               <div className="calendar-floating-popover__row">
                 <span>Origine</span>
-                <strong>{getBookingSource(hoveredReservationDetails.reservation)}</strong>
+                <strong>{bookingSources.label(getBookingSource(hoveredReservationDetails.reservation))}</strong>
               </div>
               {hoveredReservationDetails.reservation.commentaire ? (
                 <p className="calendar-floating-popover__note">{hoveredReservationDetails.reservation.commentaire}</p>
@@ -2025,7 +2027,8 @@ const CalendrierPage = () => {
               ? {
                   label: "Origine de la réservation",
                   value: getBookingSource(mobileActionReservation),
-                  options: BOOKING_SOURCES,
+                  options: bookingSources.options(getBookingSource(mobileActionReservation)).map(({ key }) => key),
+                  optionLabel: bookingSources.label,
                   busy: sourceUpdating,
                   error: sourceUpdateError,
                   onChange: (source) => {

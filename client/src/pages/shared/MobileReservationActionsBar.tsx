@@ -47,6 +47,7 @@ type MobileReservationActionsBarProps = {
     label: string;
     value: string;
     options: readonly string[];
+    optionLabel?: (key: string) => string;
     busy?: boolean;
     error?: string | null;
     onChange: (value: string) => void;
@@ -259,7 +260,7 @@ const MobileReservationActionsBar = ({
                 >
                   {sourcePicker.options.map((option) => (
                     <option key={option} value={option}>
-                      {option}
+                      {sourcePicker.optionLabel?.(option) ?? option}
                     </option>
                   ))}
                 </select>

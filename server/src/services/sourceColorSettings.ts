@@ -1,12 +1,10 @@
 import fs from "node:fs";
-import path from "node:path";
-import { env } from "../config/env.js";
+import prisma from "../db/prisma.js";
+import { organizationDataPath } from "./organizationFiles.js";
 
 export type SourceColorSettings = {
   colors: Record<string, string>;
 };
-
-const SETTINGS_FILE = path.join(env.DATA_DIR, "source-color-settings.json");
 
 const DEFAULT_SOURCE_COLORS: Record<string, string> = {
   Airbnb: "#FF1920",
@@ -40,12 +38,6 @@ const normalizeHexColor = (value: string) => {
   return null;
 };
 
-const ensureDataDir = () => {
-  if (!fs.existsSync(env.DATA_DIR)) {
-    fs.mkdirSync(env.DATA_DIR, { recursive: true });
-  }
-};
-
 export const buildDefaultSourceColorSettings = (): SourceColorSettings => ({
   colors: { ...DEFAULT_SOURCE_COLORS },
 });
@@ -74,12 +66,8 @@ const normalizeSettings = (input: Partial<SourceColorSettings>, fallback: Source
 
 export const readSourceColorSettings = (fallback?: SourceColorSettings): SourceColorSettings => {
   const defaults = fallback ?? buildDefaultSourceColorSettings();
-  ensureDataDir();
-
-  if (!fs.existsSync(SETTINGS_FILE)) return defaults;
-
   try {
-    const raw = fs.readFileSync(SETTINGS_FILE, "utf-8");
+    const raw = fs.readFileSync(organizationDataPath("source-color-settings.json"), "utf-8");
     if (!raw.trim()) return defaults;
     const parsed = JSON.parse(raw) as Partial<SourceColorSettings>;
     return normalizeSettings(parsed, defaults);
@@ -89,9 +77,25 @@ export const readSourceColorSettings = (fallback?: SourceColorSettings): SourceC
 };
 
 export const writeSourceColorSettings = (settings: SourceColorSettings) => {
-  ensureDataDir();
-  fs.writeFileSync(SETTINGS_FILE, JSON.stringify(settings, null, 2), "utf-8");
+  fs.writeFileSync(organizationDataPath("source-color-settings.json"), JSON.stringify(settings, null, 2), "utf-8");
 };
 
 export const mergeSourceColorSettings = (current: SourceColorSettings, patch: Partial<SourceColorSettings>) =>
   normalizeSettings(patch, current);
+
+export const listDeclarationSources = async () => {
+  const rows = await prisma.reservation.findMany({
+    select: { source_paiement: true },
+    distinct: ["source_paiement"],
+  });
+
+  return [
+    ...new Set(
+      rows
+        .map((row) => String(row.source_paiement ?? "").trim())
+        .filter(Boolean),
+    ),
+  ].sort((left, right) =>
+    left.localeCompare(right, "fr", { sensitivity: "base" }),
+  );
+};
