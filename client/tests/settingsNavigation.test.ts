@@ -9,6 +9,7 @@ test("les rubriques de paramètres ouvrent directement un réglage utile", () =>
 
   assert.deepEqual(entryPaths, {
     organisation: "organisation",
+    abonnement: "abonnement",
     personnalisation: "widgets",
     hebergements: "reglements",
     canaux: "emails",
@@ -40,7 +41,6 @@ test("les widgets disposent d'une rubrique de personnalisation dédiée", () => 
 
   assert.ok(personalization);
   assert.deepEqual(personalization.tabs, [
-    { label: "Widgets", path: "widgets", navId: "nav-settings-widgets" },
-    { label: "Apparence", path: "apparence", navId: "nav-settings-appearance" },
+    { label: "Widgets", path: "widgets" },
   ]);
 });

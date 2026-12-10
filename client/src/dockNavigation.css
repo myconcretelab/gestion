@@ -29,6 +29,13 @@ html[data-template] .app .topbar.topbar--dock {
   scrollbar-width: none;
 }
 .nav-dock__rail::-webkit-scrollbar { display: none; }
+.nav-dock__separator {
+  flex: none;
+  align-self: center;
+  width: 24px;
+  height: 1px;
+  background: #ffffff40;
+}
 .nav-dock__button {
   position: relative;
   display: grid;
@@ -44,10 +51,11 @@ html[data-template] .app .topbar.topbar--dock {
   box-shadow: none;
   color: #f7f7f7;
   cursor: pointer;
+  text-decoration: none;
   transition: background 160ms ease, color 160ms ease, transform 160ms ease;
 }
 .nav-dock__button svg { width: 22px; height: 22px; }
-.nav-dock__button:hover { background: #ffffff20; transform: translateX(2px); }
+.nav-dock__button:hover { background: #ffffff20; color: #f7f7f7; transform: translateX(2px); }
 .nav-dock__button--active,
 .nav-dock__button[aria-expanded="true"] { background: var(--primary); color: #fff; }
 .nav-dock__button--active:hover,
@@ -106,33 +114,12 @@ html[data-template] .app .topbar.topbar--dock {
 }
 .nav-dock__close svg { width: 17px; height: 17px; }
 .nav-dock__close:hover { background: var(--primary-soft); color: var(--primary-ink); }
-.nav-dock__section { margin-top: 5px; }
-.nav-dock__section-trigger {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  min-height: 37px;
-  padding: 7px 9px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  box-shadow: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: .79rem;
-  font-weight: 750;
-  text-align: left;
-  cursor: pointer;
-}
-.nav-dock__section-trigger:hover { background: var(--primary-soft); color: var(--primary-ink); }
-.nav-dock__section-trigger svg { width: 15px; height: 15px; transition: transform 160ms ease; }
-.nav-dock__section-trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
-.nav-dock__section-links[hidden] { display: none; }
-.nav-dock__section-links { display: grid; gap: 2px; padding: 0 0 3px; }
+.nav-dock__links { display: grid; gap: 2px; }
+.nav-dock__heading + .nav-dock__links { margin-top: 5px; }
 .nav-dock__link {
   display: flex;
   align-items: center;
+  gap: 8px;
   width: 100%;
   min-height: 40px;
   padding: 8px 10px;
@@ -148,6 +135,7 @@ html[data-template] .app .topbar.topbar--dock {
   text-decoration: none;
   cursor: pointer;
 }
+.nav-dock__link > svg { flex: none; width: 17px; height: 17px; }
 .nav-dock__link:hover,
 .nav-dock__link--active { background: var(--primary-soft); color: var(--primary-ink); }
 .nav-dock__link .nav-item-label { width: 100%; justify-content: space-between; }
@@ -161,8 +149,7 @@ html[data-template] .app .topbar.topbar--dock {
 @keyframes nav-dock-enter { from { opacity: 0; transform: translateY(5px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @media (prefers-reduced-motion: reduce) {
   .nav-dock__flyout { animation: none; }
-  .nav-dock__button,
-  .nav-dock__section-trigger svg { transition: none; }
+  .nav-dock__button { transition: none; }
 }
 @media (max-width: 600px) {
   .app .topbar.topbar--dock,
@@ -176,8 +163,9 @@ html[data-template] .app .topbar.topbar--dock {
     max-width: calc(100vw - 16px);
     margin-inline: auto;
   }
-  .nav-dock__rail { flex-direction: row; width: auto; max-width: 100%; max-height: none; overflow-x: auto; }
-  .nav-dock__button { width: 42px; }
+  .nav-dock__rail { flex-direction: row; gap: 3px; width: auto; max-width: 100%; max-height: none; padding: 5px; overflow-x: auto; }
+  .nav-dock__separator { width: 1px; height: 24px; }
+  .nav-dock__button { width: clamp(38px, calc((100vw - 50px) / 7), 42px); }
   .nav-dock__button:hover { transform: none; }
   .app > .content { padding-bottom: calc(90px + var(--safe-area-bottom)); }
 }

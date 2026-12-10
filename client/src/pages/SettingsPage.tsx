@@ -33,7 +33,6 @@ import type {
   IcalSource,
 } from "../utils/types";
 
-import AppearanceSettings from "./AppearanceSettings";
 import TodayWidgetsSettings from "./settings/TodayWidgetsSettings";
 import TaskReminderSettings from "./settings/TaskReminderSettings";
 import ReservationPaymentSettings from "./settings/ReservationPaymentSettings";
@@ -318,7 +317,6 @@ type PumpSessionRenewalResult = {
 };
 
 const SETTINGS_SECTIONS = [
-  { id: "settings-appearance", label: "Templates d’apparence" },
   { id: "settings-widgets", label: "Widgets" },
   { id: "settings-tasks", label: "Tâches" },
   { id: "settings-payments", label: "Règlements" },
@@ -343,7 +341,6 @@ type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]["id"];
 const DEFAULT_SETTINGS_SECTION: SettingsSectionId = "settings-security";
 
 const SETTINGS_SECTION_PATHS: Record<SettingsSectionId, string> = {
-  "settings-appearance": "apparence",
   "settings-widgets": "widgets",
   "settings-tasks": "taches",
   "settings-payments": "reglements",
@@ -4889,7 +4886,6 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
 
   return (
     <SettingsShell>
-          {activeSettingsSection === "settings-appearance" ? <AppearanceSettings /> : null}
           {activeSettingsSection === "settings-widgets" ? <TodayWidgetsSettings currentUser={currentUser} /> : null}
           {activeSettingsSection === "settings-tasks" ? <TaskReminderSettings /> : null}
           {activeSettingsSection === "settings-payments" ? <ReservationPaymentSettings /> : null}

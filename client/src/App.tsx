@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useState, type ReactNode } from "react";
 import { Route, Routes, Navigate, useLocation } from "react-router-dom";
 import { DockNavigation } from "./DockNavigation";
+import SettingsShell from "./pages/settings/SettingsShell";
 import { apiFetch, ApiError, isAbortError } from "./utils/api";
 import { AUTH_REQUIRED_EVENT, setCurrentAuthUser, type AppPageId, type AppUser, type ServerAuthSession } from "./utils/auth";
 import { APP_NOTICE_EVENT, type AppNotice } from "./utils/appNotices";
@@ -31,6 +32,7 @@ const PurchaseInvoicesPage = lazy(() => import("./pages/PurchaseInvoicesPage"));
 const SandboxWorkshopPage = lazy(() => import("./pages/SandboxWorkshopPage"));
 const SeasonRatesPage = lazy(() => import("./pages/SeasonRatesPage"));
 const SettingsPage = lazy(() => import("./features/settings"));
+const AppearanceSettings = lazy(() => import("./pages/AppearanceSettings"));
 const NotificationSettings = lazy(() => import("./pages/settings/NotificationSettings"));
 const IntervenantsPage = lazy(() => import("./pages/IntervenantsPage"));
 const TodayPage = lazy(() => import("./pages/TodayPage"));
@@ -413,7 +415,7 @@ const App = () => {
     {
       to: "/taches",
       pageId: "planning_relay" as const,
-      label: "Tâches & plannings",
+      label: "Tâches et plannings",
       isActive: isTasksSection,
       module: "worker_planning" as const,
     },
@@ -491,16 +493,10 @@ const App = () => {
     {
       to: "/interventions",
       pageId: "settings" as const,
-      label: "Interventions",
+      label: "Suivi des interventions",
       isActive: isInterventionsSection,
       requiresAmounts: true,
       module: "worker_planning" as const,
-    },
-    {
-      to: "/abonnement",
-      pageId: "settings" as const,
-      label: "Abonnement",
-      isActive: location.pathname.startsWith("/abonnement"),
     },
     {
       to: "/parametres",
@@ -951,7 +947,11 @@ const App = () => {
             aria-label={`Statut Pump: ${pumpHealthNotice.label}`}
           ><span className={`pump-indicator__dot pump-indicator__dot--${pumpHealthNotice.tone}`} aria-hidden="true" /></span> : null}
         </div>}
-        items={visibleNavItems}
+        items={[...visibleNavItems, {
+          to: "/compte/apparence",
+          label: "Apparence",
+          isActive: location.pathname === "/compte/apparence",
+        }]}
         renderLabel={renderNavLabel}
         userName={currentUser?.displayName}
         userTitle={currentUser?.status === "owner" ? "Propriétaire" : currentUser?.status === "worker" ? "Intervenant" : currentUser ? "Utilisateur personnalisé" : undefined}
@@ -1001,6 +1001,8 @@ const App = () => {
             <Route path="/parametres/intervenants" element={<Navigate to="/interventions" replace />} />
             <Route path="/parametres/equipe" element={<Navigate to="/parametres/utilisateurs" replace />} />
             <Route path="/parametres" element={<Navigate to="/parametres/organisation" replace />} />
+            <Route path="/parametres/apparence" element={<Navigate to="/compte/apparence" replace />} />
+            <Route path="/compte/apparence" element={<div className="settings-page"><div className="settings-content"><AppearanceSettings /></div></div>} />
             <Route path="/parametres/widgets" element={<PageAccess allowed={canAccessPage("today")}><SettingsPage currentUser={currentUser} onAuthSessionUpdated={(session) => { setCurrentAuthUser(session.user); setAuthSession(session); }} /></PageAccess>} />
             {(["organisation", "entreprises", "hebergements", "documents", "canaux", "connexions", "equipe-acces", "donnees", "systeme"] as const).map((section) => (
               <Route key={section} path={`/parametres/${section}`} element={<PageAccess allowed={canAccessPage("settings")}><ProductSettingsPage /></PageAccess>} />
@@ -1008,7 +1010,8 @@ const App = () => {
             <Route path="/parametres/telegram" element={<Navigate to="/parametres/notifications?onglet=canaux" replace />} />
             <Route path="/parametres/notifications" element={<PageAccess allowed={canAccessPage("settings")}><NotificationSettings currentUser={currentUser} /></PageAccess>} />
             <Route path="/parametres/*" element={<PageAccess allowed={canAccessPage("settings")}><SettingsPage currentUser={currentUser} onAuthSessionUpdated={(session) => { setCurrentAuthUser(session.user); setAuthSession(session); }} /></PageAccess>} />
-            <Route path="/abonnement" element={<PageAccess allowed={canAccessPage("settings")}><BillingPage /></PageAccess>} />
+            <Route path="/parametres/abonnement" element={<PageAccess allowed={canAccessSettings}><SettingsShell><BillingPage /></SettingsShell></PageAccess>} />
+            <Route path="/abonnement" element={<Navigate to={{ pathname: "/parametres/abonnement", search: location.search, hash: location.hash }} replace />} />
             <Route path="/administration/facturation" element={<Navigate to="/admin" replace />} />
           </Routes>
         </Suspense>

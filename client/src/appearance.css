@@ -1,6 +1,6 @@
 /* Keep appearance separate from document/PDF styles and public pages. */
 .template-manager { --wood-texture: url('/textures/retro-wood.webp'); --brushed-copper: repeating-linear-gradient(0deg, #ffffff12 0px, #ffffff12 1px, #4623090a 1px, #4623090a 3px), linear-gradient(115deg, #a96e48, hsl(28 46% var(--copper-light, 65%)) 38%, #c28a62 70%, #95603d); }
-.template-manager h2 { margin: 0; font-size: clamp(1.5rem, 3vw, 2rem); }
+.template-manager h1 { margin: 0; font-size: clamp(1.5rem, 3vw, 2rem); }
 .template-manager p { line-height: 1.65; margin: 4px 0; }
 .template-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 button.template-option { display: flex; flex-direction: column; gap: 14px; padding: 12px; border: 2px solid var(--border); border-radius: 14px; background: var(--card); color: var(--ink); text-align: left; box-shadow: none; }

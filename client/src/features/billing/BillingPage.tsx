@@ -44,10 +44,10 @@ export default function BillingPage() {
       window.location.assign(result.url);
     } catch (reason) { setError(reason instanceof Error ? reason.message : "Action impossible."); setBusy(false); }
   };
-  if (error && !snapshot) return <main className="page"><h1>Abonnement</h1><p role="alert">{error}</p></main>;
-  if (!snapshot) return <main className="page"><h1>Abonnement</h1><p>Chargement…</p></main>;
+  if (error && !snapshot) return <div className="page"><h1>Abonnement</h1><p role="alert">{error}</p></div>;
+  if (!snapshot) return <div className="page"><h1>Abonnement</h1><p>Chargement…</p></div>;
   const status = snapshot.subscription?.status ?? "active";
-  return <main className="page">
+  return <div className="page">
     <header className="page-header"><div><h1>Abonnement</h1><p>{snapshot.plan?.description || "Aucun forfait commercial configuré."}</p></div>{platformAdmin ? <Link className="button" to="/admin">Administration commerciale</Link> : null}</header>
     {error ? <p role="alert">{error}</p> : null}
     <section className="card"><h2>{snapshot.plan?.name ?? "Installation autonome"}</h2><p>Statut : <strong>{statusLabels[status] ?? "État inconnu"}</strong></p>
@@ -67,5 +67,5 @@ export default function BillingPage() {
     <section className="card"><h2>Fonctionnalités</h2><ul>{Object.entries(snapshot.features).map(([key, value]) => <li key={key}>{featureLabels[key] ?? "Fonctionnalité"} — {value.effective ? "Disponible" : value.organizationEnabled ? "Non incluse dans le forfait" : "Désactivée dans vos réglages"}</li>)}</ul></section>
     <section className="card"><h2>Limites et usages</h2>{snapshot.limits.length ? <ul>{snapshot.limits.map((item) => <li key={item.metricKey}>{metricLabels[item.metricKey] ?? "Usage"} : {formatUsage(item.metricKey, item.usage)} / {item.limit === null ? "illimité" : formatUsage(item.metricKey, item.limit)} — quota {item.limitType === "hard" ? "bloquant" : "avec avertissement"}{item.exceeded ? " (dépassé)" : ""}</li>)}</ul> : <p>Aucune limite sur ce forfait.</p>}</section>
     <section className="card"><h2>Historique de facturation</h2>{events.length ? <ul>{events.map((event) => <li key={event.id}>{new Date(event.received_at).toLocaleDateString("fr-FR")} — {event.result === "applied" ? "Mise à jour appliquée" : event.result === "ignored_out_of_order" ? "Événement ancien ignoré" : "Événement traité"}</li>)}</ul> : <p>Aucun événement de facturation.</p>}</section>
-  </main>;
+  </div>;
 }

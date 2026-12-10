@@ -25,13 +25,16 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
     ],
   },
   {
+    id: "abonnement",
+    label: "Abonnement",
+    path: "abonnement",
+    tabs: [{ label: "Abonnement", path: "abonnement" }],
+  },
+  {
     id: "personnalisation",
     label: "Personnalisation",
     path: "widgets",
-    tabs: [
-      { label: "Widgets", path: "widgets", navId: "nav-settings-widgets" },
-      { label: "Apparence", path: "apparence", navId: "nav-settings-appearance" },
-    ],
+    tabs: [{ label: "Widgets", path: "widgets" }],
   },
   {
     id: "hebergements",
