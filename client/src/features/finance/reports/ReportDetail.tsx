@@ -1,3 +1,5 @@
+import HelpPopover from "../../../pages/shared/HelpPopover";
+import helpDocumentation from "../../../pages/shared/helpDocumentation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import type { ReportWorkspace } from "./ReportsPage";
@@ -1101,11 +1103,19 @@ function OperationDialog({
       canOverride &&
       row.issues.every((issue) => issue.kind === "correction") ? (
         <form onSubmit={save} className="rp-correction-form">
-          <h3>Corriger pour cette période</h3>
-          <p className="rp-muted">
-            Cette correction concerne uniquement cette opération dans ce
-            rapport. Les règles générales restent identiques.
-          </p>
+          <h3>
+            Corriger pour cette période
+            <HelpPopover
+              label="Corriger pour cette période"
+              documentationHref={helpDocumentation(
+                "docs/reports.md",
+                "historique-et-conservation",
+              )}
+            >
+              Cette correction concerne uniquement cette opération dans ce rapport. Les règles
+              générales restent identiques.
+            </HelpPopover>
+          </h3>
           <label className="rp-field">
             Traitement
             <select

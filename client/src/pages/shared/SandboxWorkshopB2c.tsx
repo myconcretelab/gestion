@@ -1,3 +1,5 @@
+import HelpPopover from "./HelpPopover";
+import helpDocumentation from "./helpDocumentation";
 import { useState } from "react";
 import type { WorkshopRun } from "./sandboxWorkshopState";
 
@@ -182,7 +184,19 @@ export function WorkshopB2c({
           dans SuperPDP.
         </p>
       )}
-      <h4>Déclarations et retours administratifs</h4>
+      <h4>
+        Déclarations et retours administratifs
+        <HelpPopover
+          label="Déclarations et retours administratifs"
+          documentationHref={helpDocumentation(
+            "docs/superpdp-b2c-workshop.md",
+            "parcours-et-preuves",
+          )}
+        >
+          Les retours viennent du bac à sable. Le dépôt et les accusés techniques ne valent
+          pas acceptation administrative.
+        </HelpPopover>
+      </h4>
       {proof?.declarations.length ? (
         proof.declarations.map((d) => (
           <div key={d.id}>
@@ -212,11 +226,6 @@ export function WorkshopB2c({
           renvoyer.
         </p>
       )}
-      <p className="field-hint">
-        Un dépôt, un message 212 ou un accusé technique ne vaut pas acceptation
-        administrative. Les retours affichés sont ceux du bac à sable, pas une
-        déclaration fiscale réelle.
-      </p>
     </section>
   );
 }

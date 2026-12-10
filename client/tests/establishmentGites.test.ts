@@ -125,5 +125,5 @@ test("le SIRET de la fiche gîte est repris de son établissement, sans seconde 
   assert.match(html, /value="73282932000074"/);
   assert.match(html, /readonly/);
   assert.match(html, /gite=gite%20%26%20test/);
-  assert.match(html, /une seule valeur/);
+  assert.match(html, /aria-label="Aide · SIRET de l’établissement facturant" aria-expanded="false"/);
 });

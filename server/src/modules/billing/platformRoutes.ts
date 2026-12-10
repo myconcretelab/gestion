@@ -14,6 +14,8 @@ import { HISTORICAL_ORGANIZATION_ID } from "../organizations/context.js";
 import { getStripeTestConfiguration, syncPlanCatalogToStripe } from "./stripeCatalog.js";
 import { createPlatformClient, createPlatformClientUser, newClientSchema, newClientUserSchema, setPlatformClientUserActive, updatePlatformClient } from "./platformProvisioning.js";
 
+import { metricLabels, moduleLabels } from "./catalogLabels.js";
+
 const router = Router();
 
 router.use(async (req, res, next) => {
@@ -34,33 +36,6 @@ router.use(async (req, res, next) => {
 router.get("/session", (_req, res) =>
   res.json({ platformAdministrator: true }),
 );
-
-const metricLabels: Record<(typeof USAGE_METRICS)[number], string> = {
-  active_properties: "Hébergements actifs",
-  manager_members: "Membres gestionnaires",
-  worker_members: "Intervenants actifs",
-  reservations_created: "Réservations créées",
-  documents_generated: "Documents générés",
-  storage_bytes: "Stockage utilisé",
-  sms_sent: "SMS envoyés",
-  automations_executed: "Automatisations exécutées",
-};
-
-const moduleLabels: Record<(typeof MODULE_KEYS)[number], string> = {
-  reservations: "Réservations et demandes",
-  contracts: "Contrats",
-  invoices: "Factures",
-  finances: "Finances et statistiques",
-  personal_expenses: "Frais personnels",
-  worker_planning: "Planning des intervenants",
-  web_publication: "Publication web / WordPress",
-  ical: "Calendriers iCal",
-  pump_airbnb: "Import Airbnb",
-  smart_life: "Automatisations Smart Life",
-  sms: "SMS",
-  telegram: "Notifications Telegram",
-  daily_email: "E-mail quotidien",
-};
 
 const planEntitlementSchema = z.object({
   featureKey: z.string().min(1).max(100),

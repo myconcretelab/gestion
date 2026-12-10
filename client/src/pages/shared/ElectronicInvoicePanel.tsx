@@ -1,3 +1,5 @@
+import HelpPopover from "./HelpPopover";
+import helpDocumentation from "./helpDocumentation";
 import { useEffect, useState, type FormEvent } from "react";
 import { apiFetch, isAbortError } from "../../utils/api";
 import "./electronicInvoice.css";
@@ -203,12 +205,17 @@ export default function ElectronicInvoicePanel({
       <h3>
         SuperPDP — émission {data?.processing_rule === "B2C" ? "B2C" : "B2B"} de
         test
+        <HelpPopover
+          label="Émission électronique de test"
+          documentationHref={helpDocumentation(
+            "README.md",
+            "émission-électronique-superpdp-b2b-de-test-étape-5",
+          )}
+        >
+          Le PDF original et la facture émise sont conservés. La préparation produit une
+          archive Factur-X distincte et un rapport de validation ; elle ne dépose rien.
+        </HelpPopover>
       </h3>
-      <p>
-        Le PDF original et la facture émise sont conservés. La préparation
-        produit une archive Factur-X distincte et un rapport de validation ;
-        elle ne dépose rien.
-      </p>
       <p className="note">
         Utiliser uniquement une installation de test et des données fictives
         cohérentes avec les entreprises SuperPDP. Aucun SIREN, nom ou montant
@@ -235,7 +242,16 @@ export default function ElectronicInvoicePanel({
               disabled={busy || !data.available || (!!row && !row.can_prepare)}
               style={{ border: 0, padding: 0, margin: 0 }}
             >
-              <legend>Adresses électroniques de test</legend>
+              <legend>
+                Adresses électroniques de test
+                <HelpPopover
+                  label="Adresses d’annuaire SuperPDP"
+                  documentationHref={helpDocumentation("README.md", "parcours-manuel")}
+                >
+                  Copiez l’adresse complète depuis l’annuaire SuperPDP de test. Elle commence
+                  par un code à quatre chiffres, suivi de deux-points et de l’identifiant.
+                </HelpPopover>
+              </legend>
               <div className="grid-2">
                 <label className="field">
                   Adresse de réponse du vendeur
@@ -335,16 +351,6 @@ export default function ElectronicInvoicePanel({
                   </label>
                 </>
               )}
-              <p className="field-hint">
-                Copier les adresses complètes depuis les annuaires SuperPDP de
-                test (schéma numérique sur quatre chiffres, puis deux-points et
-                identifiant). L’adresse du vendeur est contrôlée dans son
-                annuaire
-                {data.processing_rule !== "B2C"
-                  ? " ; le destinataire B2B est contrôlé lors du dépôt"
-                  : " ; aucun annuaire n’est demandé au particulier"}
-                . Aucun annuaire ni mandat n’est créé.
-              </p>
               <button type="submit" disabled={!confirmed}>
                 {row
                   ? "Repréparer et valider"

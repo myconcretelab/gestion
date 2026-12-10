@@ -4,10 +4,13 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 type ReservationDetailsDrawerProps = {
   open: boolean;
   className?: string;
+  variant?: "drawer" | "dialog";
   title: string;
   eyebrow?: string;
   summary?: string[];
   headerAside?: ReactNode;
+  headerDetails?: ReactNode;
+  navigation?: ReactNode;
   footer?: ReactNode;
   busy?: boolean;
   onClose: () => void;
@@ -15,6 +18,13 @@ type ReservationDetailsDrawerProps = {
 };
 
 const APP_SCROLL_LOCK_CLASS = "app-scroll-locked";
+let openDrawers = 0;
+let previousBodyOverflow = "";
+
+const isTopDrawer = (panel: HTMLElement | null) => {
+  const drawers = document.querySelectorAll(".reservation-details-drawer");
+  return panel === drawers.item(drawers.length - 1);
+};
 
 const CloseIcon = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -31,10 +41,13 @@ const CloseIcon = () => (
 const ReservationDetailsDrawer = ({
   open,
   className,
+  variant = "drawer",
   title,
   eyebrow = "Réservation",
   summary = [],
   headerAside,
+  headerDetails,
+  navigation,
   footer,
   busy = false,
   onClose,
@@ -42,6 +55,8 @@ const ReservationDetailsDrawer = ({
 }: ReservationDetailsDrawerProps) => {
   const titleId = useId();
   const panelRef = useRef<HTMLElement>(null);
+  const closeState = useRef({ busy, onClose });
+  useEffect(() => { closeState.current = { busy, onClose }; }, [busy, onClose]);
   useEffect(() => {
     if (!open) return;
     const previous = document.activeElement as HTMLElement | null;
@@ -53,12 +68,12 @@ const ReservationDetailsDrawer = ({
       first?.focus();
     });
     const trapFocus = (event: KeyboardEvent) => {
-      if (event.key !== "Tab") return;
+      if (event.key !== "Tab" || !isTopDrawer(panelRef.current)) return;
       const elements = Array.from(
         panelRef.current?.querySelectorAll<HTMLElement>(
           'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex="0"]',
         ) ?? [],
-      ).filter((element) => element.getClientRects().length > 0);
+      ).filter((element) => element.tabIndex >= 0 && !element.matches(":disabled") && element.getClientRects().length > 0);
       const first = elements[0],
         last = elements[elements.length - 1];
       if (event.shiftKey && document.activeElement === first) {
@@ -80,29 +95,36 @@ const ReservationDetailsDrawer = ({
   useEffect(() => {
     if (!open) return;
 
-    const previousOverflow = document.body.style.overflow;
-    document.body.classList.add(APP_SCROLL_LOCK_CLASS);
-    document.documentElement.classList.add(APP_SCROLL_LOCK_CLASS);
-    document.body.style.overflow = "hidden";
+    if (openDrawers++ === 0) {
+      previousBodyOverflow = document.body.style.overflow;
+      document.body.classList.add(APP_SCROLL_LOCK_CLASS);
+      document.documentElement.classList.add(APP_SCROLL_LOCK_CLASS);
+      document.body.style.overflow = "hidden";
+    }
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) onClose();
+      if (event.key === "Escape" && !event.defaultPrevented && !closeState.current.busy && isTopDrawer(panelRef.current)) {
+        event.preventDefault();
+        closeState.current.onClose();
+      }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
-      document.body.classList.remove(APP_SCROLL_LOCK_CLASS);
-      document.documentElement.classList.remove(APP_SCROLL_LOCK_CLASS);
-      document.body.style.overflow = previousOverflow;
+      if (--openDrawers === 0) {
+        document.body.classList.remove(APP_SCROLL_LOCK_CLASS);
+        document.documentElement.classList.remove(APP_SCROLL_LOCK_CLASS);
+        document.body.style.overflow = previousBodyOverflow;
+      }
     };
-  }, [busy, onClose, open]);
+  }, [open]);
 
   if (!open || typeof document === "undefined") return null;
 
   return createPortal(
     <div
-      className="contract-return-drawer-backdrop reservation-details-drawer-backdrop"
+      className={`contract-return-drawer-backdrop reservation-details-drawer-backdrop${variant === "dialog" ? " reservation-details-drawer-backdrop--centered" : ""}`}
       role="presentation"
       onClick={() => !busy && onClose()}
     >
@@ -116,7 +138,7 @@ const ReservationDetailsDrawer = ({
       >
         <div className="contract-return-drawer__header reservation-details-drawer__header">
           <div className="reservation-details-drawer__header-copy">
-            <p className="contract-return-drawer__eyebrow">{eyebrow}</p>
+            {eyebrow ? <p className="contract-return-drawer__eyebrow">{eyebrow}</p> : null}
             <h2 id={titleId}>{title}</h2>
             {summary.length ? (
               <div className="contract-return-drawer__summary">
@@ -125,6 +147,7 @@ const ReservationDetailsDrawer = ({
                 ))}
               </div>
             ) : null}
+            {headerDetails}
           </div>
           <div className="reservation-details-drawer__header-side">
             {headerAside}
@@ -139,6 +162,8 @@ const ReservationDetailsDrawer = ({
             </button>
           </div>
         </div>
+
+        {navigation}
 
         <div className="contract-return-drawer__body reservation-details-drawer__body">
           {children}

@@ -75,6 +75,28 @@ export const CONTRACT_CONFIRMATION_SMS_JOB =
 export const CONTRACT_CONFIRMATION_OWNER_JOB =
   "booking.contract_confirmation.owner";
 
+export async function getContractConfirmationEmailStatus(contractId: string) {
+  const contract = await prisma.contrat.findUnique({
+    where: { id: contractId },
+    select: { booking_request_id: true, reservation_id: true },
+  });
+  if (!contract) return null;
+  if (!contract.booking_request_id || !contract.reservation_id) {
+    throw optionConflict("La réservation n’a pas encore été confirmée.");
+  }
+  const job = await prisma.organizationJob.findFirst({
+    where: {
+      type: CONTRACT_CONFIRMATION_EMAIL_JOB,
+      idempotency_key: `${CONTRACT_CONFIRMATION_EMAIL_JOB}:${contract.booking_request_id}`,
+    },
+    select: { status: true },
+  });
+  if (!job) return "not_applicable";
+  if (job.status === "completed") return "sent";
+  if (job.status === "failed") return "failed";
+  return "pending";
+}
+
 export const confirmContractOption = async (
   tx: TenantTransactionClient,
   input: {

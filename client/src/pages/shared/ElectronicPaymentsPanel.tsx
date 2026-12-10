@@ -1,3 +1,5 @@
+import HelpPopover from "./HelpPopover";
+import helpDocumentation from "./helpDocumentation";
 import { useEffect, useState, type FormEvent } from "react";
 import { apiFetch, isAbortError } from "../../utils/api";
 import { normalizeReceiptAmount } from "../../utils/electronicPayments";
@@ -147,13 +149,20 @@ export default function ElectronicPaymentsPanel({
       aria-label="Encaissements B2C de test"
       className="electronic-payments-panel"
     >
-      <h4>Encaissements B2C — test uniquement</h4>
-      <p>
-        Ce journal est indépendant du bouton « réglée ». Aucun montant ni date
-        n’est déduit des arrhes, de l’émission ou du séjour. Il ne modifie ni
-        les comptes ni le PDF. Ne ressaisissez pas un encaissement déjà déclaré
-        ailleurs.
-      </p>
+      <h4>
+        Encaissements B2C — test uniquement
+        <HelpPopover
+          label="Journal des encaissements B2C"
+          documentationHref={helpDocumentation(
+            "README.md",
+            "journal-dencaissements-et-message-212",
+          )}
+        >
+          Ce journal est indépendant du bouton « réglée ». Aucun montant ni date n’est déduit
+          des arrhes, de l’émission ou du séjour. Il ne modifie ni les comptes ni le PDF. Ne
+          ressaisissez pas un encaissement déjà déclaré ailleurs.
+        </HelpPopover>
+      </h4>
       <p className="note">
         Les corrections, annulations et remboursements ne sont pas encore pris
         en charge. Vérifiez soigneusement avant d’enregistrer. Un reçu de

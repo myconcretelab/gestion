@@ -14,6 +14,7 @@ import {
 } from "../utils/documentEmail";
 import DocumentEmailComposerDialog from "./shared/DocumentEmailComposerDialog";
 import ContractReturnDrawer from "./shared/ContractReturnDrawer";
+import { useContractConfirmationEmailNotice } from "./shared/useContractConfirmationEmailNotice";
 import ReservationContractIcon from "./shared/ReservationContractIcon";
 import SignedDocumentLightbox from "./shared/SignedDocumentLightbox";
 import { useDebouncedValue } from "./shared/useDebouncedValue";
@@ -182,6 +183,7 @@ const ContratsListPage = () => {
   const [to, setTo] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const confirmationEmail = useContractConfirmationEmailNotice();
   const [receptionUpdating, setReceptionUpdating] = useState<
     Record<string, boolean>
   >({});
@@ -569,9 +571,13 @@ const ContratsListPage = () => {
         onClose={() => setReturnDrawerContractId(null)}
         onUpdated={(updated) => {
           setError(null);
-          setNotice(updated.reservation_id && selectedReturnDrawerContract?.booking_request_id && !selectedReturnDrawerContract.reservation_id
-            ? "Réservation confirmée. Les notifications sont en cours d’envoi."
-            : returnDrawerMode === "signed-document" ? "Le contrat signé a été enregistré." : null);
+          if (updated.reservation_id && selectedReturnDrawerContract?.booking_request_id && !selectedReturnDrawerContract.reservation_id) {
+            setNotice(null);
+            confirmationEmail.start(updated.id);
+          } else {
+            confirmationEmail.clear();
+            setNotice(returnDrawerMode === "signed-document" ? "Le contrat signé a été enregistré." : null);
+          }
           setContrats((prev) => prev.map((item) => (item.id === updated.id ? updated : item)));
         }}
       />
@@ -591,6 +597,7 @@ const ContratsListPage = () => {
         <div className="section-title">Recherche</div>
         {error && <div className="note">{error}</div>}
         {notice && <div className="note note--success">{notice}</div>}
+        {confirmationEmail.notice && <div className={`note${confirmationEmail.notice.error ? "" : " note--success"}`}>{confirmationEmail.notice.message}</div>}
         <div className="grid-2">
           <label className="field">
             Nom locataire / N° contrat

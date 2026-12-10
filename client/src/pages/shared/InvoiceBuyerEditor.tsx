@@ -1,3 +1,5 @@
+import HelpPopover from "./HelpPopover";
+import helpDocumentation from "./helpDocumentation";
 import { countryOptions } from "./countryOptions";
 import type { InvoiceFiscalInput } from "@contrats/shared";
 import InvoiceAddressField from "./InvoiceAddressField";
@@ -36,10 +38,16 @@ export default function InvoiceBuyerEditor({
     >
       <div className="section-title" id="invoice-buyer-title">
         Identité du client facturé
+        <HelpPopover
+          label="Identité du client facturé"
+          documentationHref={helpDocumentation(
+            "README.md",
+            "données-fiscales-structurées-des-factures-étape-3",
+          )}
+        >
+          Ces coordonnées sont utilisées directement sur votre facture.
+        </HelpPopover>
       </div>
-      <p className="field-hint">
-        Ces coordonnées sont utilisées directement sur votre facture.
-      </p>
       <div
         className="invoice-buyer__switch"
         id="buyer-kind"

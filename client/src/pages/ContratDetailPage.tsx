@@ -14,6 +14,7 @@ import {
 import DocumentEmailComposerDialog from "./shared/DocumentEmailComposerDialog";
 import SignedDocumentLightbox from "./shared/SignedDocumentLightbox";
 import ContractReturnDrawer from "./shared/ContractReturnDrawer";
+import { useContractConfirmationEmailNotice } from "./shared/useContractConfirmationEmailNotice";
 import { toDateInputValue } from "./shared/rentalForm";
 import { reservationPaymentsHref } from "../utils/reservationNavigation";
 
@@ -46,6 +47,7 @@ const ContratDetailPage = () => {
   const [arrhesPaymentDateInput, setArrhesPaymentDateInput] = useState("");
   const [emailSending, setEmailSending] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const confirmationEmail = useContractConfirmationEmailNotice();
   const [emailComposer, setEmailComposer] = useState<EmailComposerState | null>(
     null,
   );
@@ -336,6 +338,7 @@ const ContratDetailPage = () => {
     <div>
       {error ? <div className="note">{error}</div> : null}
       {notice ? <div className="note note--success">{notice}</div> : null}
+      {confirmationEmail.notice ? <div className={`note${confirmationEmail.notice.error ? "" : " note--success"}`}>{confirmationEmail.notice.message}</div> : null}
       <DocumentEmailComposerDialog
         open={Boolean(emailComposer)}
         title={`Email du contrat ${contrat.numero_contrat}`}
@@ -398,6 +401,7 @@ const ContratDetailPage = () => {
         onUpdated={(updated) => {
           setContrat(updated);
           setError(null);
+          confirmationEmail.clear();
           setNotice("Le contrat signé a été enregistré.");
         }}
       />
@@ -408,9 +412,13 @@ const ContratDetailPage = () => {
         onUpdated={(updated) => {
           setContrat(updated);
           setError(null);
-          setNotice(updated.reservation_id && pendingOption
-            ? "Réservation confirmée. Les notifications sont en cours d’envoi."
-            : "Le retour du contrat a été enregistré.");
+          if (updated.reservation_id && pendingOption) {
+            setNotice(null);
+            confirmationEmail.start(updated.id);
+          } else {
+            confirmationEmail.clear();
+            setNotice("Le retour du contrat a été enregistré.");
+          }
         }}
       />
       <Link to={contrat.booking_request_id ? `/demandes/${contrat.booking_request_id}` : "/contrats"} className="back-link">

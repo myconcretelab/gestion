@@ -4,14 +4,20 @@ Ce dossier contient le thème à blocs natifs `naho-blocks`, les quatre pages Gu
 
 ## Pages
 
-- **Accueil** : message principal, aperçu du tableau de bord, introduction et appel à la démo.
-- **Le logiciel** : séjours, documents, tâches et étapes du séjour.
-- **L’esprit Naho** : identité et signe de marque.
+- **Accueil** : import des calendriers iCal et suivi des réservations.
+- **Le logiciel** : synchronisation, options, documents, paiements et interventions.
+- **Tarifs** : prix, modules et quotas issus du catalogue de l’application.
 - **Démo** : présentation de la démo et lien vers `https://app.naho-app.fr/demo`, qui reste interactive dans l'application existante.
 
 ## Installation locale
 
 Créer dans Local un site WordPress vierge nommé « Naho Presentation ». Copier ou lier `naho-blocks` dans `wp-content/themes/`, puis activer le thème. Exécuter `wp eval-file /chemin/absolu/vers/wordpress/install-content.php` dans le contexte du site. L'importeur crée les pages, définit l'accueil, importe le logo et configure les permaliens. Les textes, colonnes, boutons et mises en page sont ensuite modifiables dans l'éditeur Gutenberg. Une seconde exécution ne remplace pas une page modifiée dans l'éditeur.
+
+## Catalogue des forfaits
+
+Le bloc Gutenberg **Forfaits Naho** lit `https://app.naho-app.fr/api/public/plans` côté serveur, sans identifiant. Le catalogue affiche les forfaits actifs ayant au moins un prix renseigné sur une périodicité active. Les forfaits historiques et pilotes provisoires sont exclus. Les prix, les modules et les quotas se modifient dans **Admin → Forfaits et quotas** de l’application. WordPress garde la réponse une minute en cache.
+
+Pour tester avec une instance locale de l’application, définir `NAHO_PLANS_API_URL` dans le `wp-config.php` local, par exemple `define( 'NAHO_PLANS_API_URL', 'http://127.0.0.1:4000/api/public/plans' );`. Si WordPress utilise un cache de pages, exclure `/tarifs/` ou limiter sa durée pour que les modifications restent visibles rapidement.
 
 ## Publication
 

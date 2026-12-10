@@ -1,3 +1,5 @@
+import HelpPopover from "./shared/HelpPopover";
+import helpDocumentation from "./shared/helpDocumentation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch } from "../utils/api";
@@ -238,7 +240,15 @@ export default function CleaningPage({ embedded = false, rulesOnly = false, rang
     </section>
 
     {data?.can_manage && currentRule && (!embedded || rulesOnly) ? <section className="card cleaning-page__section" aria-label="Règles automatiques">
-      <h2>Règles automatiques</h2><p className="field-hint">Choisissez comment les prochains ménages seront créés pour chaque gîte.</p>
+      <h2>
+        Règles automatiques
+        <HelpPopover
+          label="Règles automatiques"
+          documentationHref={helpDocumentation("README.md", "ménages")}
+        >
+          Choisissez comment les prochains ménages seront créés pour chaque gîte.
+        </HelpPopover>
+      </h2>
       <div className="cleaning-page__rules">
         <label className="field">Gîte<select value={selectedGite} onChange={(event) => setSelectedGite(event.target.value)}>
           {data.gites.map((gite) => <option key={gite.id} value={gite.id}>{gite.nom}</option>)}

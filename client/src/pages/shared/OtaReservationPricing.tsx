@@ -1,3 +1,5 @@
+import HelpPopover from "./HelpPopover";
+import helpDocumentation from "./helpDocumentation";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   calculateOtaPrice,
@@ -15,16 +17,19 @@ import { formatEuro } from "../../utils/format";
 type Props = {
   reservationId: string;
   disabled: boolean;
+  openRequest?: number;
   onBusyChange: (busy: boolean) => void;
   onSaved: (tracking: ReservationPaymentTracking) => void;
 };
 export default function OtaReservationPricing({
   reservationId,
   disabled,
+  openRequest,
   onBusyChange,
   onSaved,
 }: Props) {
   const [open, setOpen] = useState(false);
+  useEffect(() => { if (openRequest) setOpen(true); }, [openRequest]);
   const [context, setContext] = useState<OtaPricingContext | null>(null);
   const [basis, setBasis] = useState<OtaPriceInput["basis"]>("gross");
   const [amount, setAmount] = useState("");
@@ -281,35 +286,40 @@ export default function OtaReservationPricing({
                     <option value="net">Net propriétaire</option>
                   </select>
                 </label>
-                <label>
-                  {basis === "net"
-                    ? "Net propriétaire (€)"
-                    : basis === "rental"
-                      ? "Prix de location brut (€)"
-                      : "Brut hors taxes (€)"}
-                  <input
-                    aria-label="Montant plateforme"
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    required
-                    value={amount}
-                    onChange={(event) => {
-                      setAmount(event.target.value);
-                      setNotice("");
-                    }}
-                  />
-                </label>
+                <div className="help-field">
+                  <label>
+                    {basis === "net"
+                      ? "Net propriétaire (€)"
+                      : basis === "rental"
+                        ? "Prix de location brut (€)"
+                        : "Brut hors taxes (€)"}
+                    <input
+                      aria-label="Montant plateforme"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      required
+                      value={amount}
+                      onChange={(event) => {
+                        setAmount(event.target.value);
+                        setNotice("");
+                      }}
+                    />
+                  </label>
+                  <HelpPopover
+                    label="Montant plateforme"
+                    documentationHref={helpDocumentation("docs/ota-pricing.md")}
+                  >
+                    {basis === "rental"
+                      ? "Reprenez le « Prix location » du relevé. Les options cochées s’ajoutent à ce brut."
+                      : "Reprenez le montant hors taxe de séjour et caution. Les options cochées sont déjà comprises dans ce montant."}
+                  </HelpPopover>
+                </div>
                 {context.importedNet && !context.saved && (
                   <small>
                     Net propriétaire repris automatiquement de Pump.
                   </small>
                 )}
-                <p className="field-hint">
-                  {basis === "rental"
-                    ? "Reprenez le « Prix location » du relevé. Les options cochées s’ajoutent à ce brut."
-                    : "Reprenez le montant hors taxe de séjour et caution. Les options cochées sont déjà comprises dans ce montant."}
-                </p>
                 <div className="ota-reservation-pricing__options">
                   <p>Options comprises dans le versement</p>
                   <small>

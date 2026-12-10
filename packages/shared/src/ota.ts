@@ -11,6 +11,11 @@ const date = z
       Number.isFinite(+parsed) && parsed.toISOString().slice(0, 10) === value
     );
   }, "Date invalide.");
+export const otaCommissionRateSchema = z.object({
+  effectiveFrom: date,
+  percent: z.number().min(0).max(99.99),
+}).strict();
+
 export const otaChannelSchema = z
   .object({
     name: z.string().trim().min(1).max(100),
@@ -21,14 +26,7 @@ export const otaChannelSchema = z
     storedPriceBasis: z.enum(["unknown", "net", "gross"]).default("unknown"),
     rateDateBasis: z.enum(["booking", "arrival", "payment"]).default("payment"),
     rates: z
-      .array(
-        z
-          .object({
-            effectiveFrom: date,
-            percent: z.number().min(0).max(99.99),
-          })
-          .strict(),
-      )
+      .array(otaCommissionRateSchema)
       .max(100),
   })
   .strict()

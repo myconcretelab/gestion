@@ -1,3 +1,5 @@
+import HelpPopover from "../shared/HelpPopover";
+import helpDocumentation from "../shared/helpDocumentation";
 import type { FiscalInventoryGite } from "./establishmentGites";
 
 export default function EstablishmentGitePicker({
@@ -15,11 +17,19 @@ export default function EstablishmentGitePicker({
 }) {
   return (
     <fieldset className="fiscal-gite-picker" disabled={disabled}>
-      <legend>Gîtes facturés par cet établissement</legend>
-      <p className="fiscal-hint">
-        Sélectionnez les gîtes existants. Ils partageront le SIRET indiqué
-        ci-dessous. Aucun nouveau gîte ne sera créé.
-      </p>
+      <legend>
+        Gîtes facturés par cet établissement
+        <HelpPopover
+          label="Gîtes facturés"
+          documentationHref={helpDocumentation(
+            "docs/fiscal-establishments-gites.md",
+            "utilisation",
+          )}
+        >
+          Les gîtes sélectionnés partagent le SIRET de l’établissement. Décocher un gîte le
+          détache à l’enregistrement.
+        </HelpPopover>
+      </legend>
       {!gites.length && (
         <p>
           Aucun gîte enregistré. <a href="/gites">Créer une fiche gîte</a>.
@@ -60,10 +70,6 @@ export default function EstablishmentGitePicker({
           </label>
         ))}
       </div>
-      <p className="fiscal-hint">
-        Décocher un gîte déjà lié à cet établissement le détachera à
-        l’enregistrement, sans le supprimer.
-      </p>
     </fieldset>
   );
 }

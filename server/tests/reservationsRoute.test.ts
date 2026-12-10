@@ -4,6 +4,7 @@ import test from "node:test";
 type MockResponse = {
   statusCode: number;
   body: unknown;
+  locals?: Record<string, unknown>;
   status: (code: number) => MockResponse;
   json: (payload: unknown) => MockResponse;
   end: () => MockResponse;
@@ -52,12 +53,16 @@ test("GET /reservations/:id expose le moyen des arrhes et conserve le total d'un
     statut_paiement_arrhes: "recu", statut_paiement_solde: "regle",
     mode_paiement_arrhes: "Chèque", date_paiement_arrhes: new Date("2026-10-13T12:00:00Z"),
   };
+  let includeGroup = false;
   try {
     prisma.reservation.findUnique = async () => ({
       id: "r", date_entree: new Date("2026-10-26"), date_sortie: new Date("2026-10-30"),
       nb_nuits: 4, prix_total: 1400, options: "{}", energy_tracking: "[]",
+      stay_group_id: includeGroup ? "stay" : null,
     });
-    prisma.reservation.findMany = async () => [];
+    prisma.reservation.findMany = async ({ select }: any) => includeGroup && select?.stay_group_id
+      ? [{ id: "r", stay_group_id: "stay" }, { id: "sibling", stay_group_id: "stay" }]
+      : [];
     prisma.contrat.findMany = async ({ select }: any) => {
       assert.equal(select.mode_paiement_arrhes, true);
       assert.equal(select.date_paiement_arrhes, true);
@@ -65,12 +70,15 @@ test("GET /reservations/:id expose le moyen des arrhes et conserve le total d'un
     };
     prisma.facture.findMany = async ({ where }: any) => {
       assert.equal(where.document_kind, "invoice");
-      assert.deepEqual(where.OR[0].reservation_id.in, ["r"]);
+      assert.deepEqual(where.OR[0].reservation_id.in, includeGroup ? ["r", "sibling"] : ["r"]);
       return [{
         id: "f", numero_facture: "FACT-TEST",
         reservation_id: process.env.DATABASE_URL?.startsWith("file:") ? null : "r",
         reservation_items: process.env.DATABASE_URL?.startsWith("file:") ? '[{"reservation_id":"r"}]' : "[]",
-      }];
+      }, ...(includeGroup ? [
+        { id: "split", numero_facture: "FACT-SPLIT", reservation_id: "sibling", reservation_items: '[{"reservation_id":"r"},{"reservation_id":"sibling"}]' },
+        { id: "unrelated", numero_facture: "FACT-OTHER", reservation_id: null, reservation_items: '[{"reservation_id":"other"}]' },
+      ] : [])];
     };
     prisma.bookingPayment.findMany = async () => [];
     prisma.$queryRaw = async (query: any) => {
@@ -81,6 +89,7 @@ test("GET /reservations/:id expose le moyen des arrhes et conserve le total d'un
     const router = (await import("../src/routes/reservations.ts")).default;
     for (const url of ["postgresql://fixture", "file:fixture.db"]) {
       process.env.DATABASE_URL = url;
+      includeGroup = false;
       const response = createMockResponse();
       let nextError: unknown = null;
       await getRouteHandler(router, "get", "/:id")({ params: { id: "r" } }, response, (error) => { nextError = error; });
@@ -91,6 +100,20 @@ test("GET /reservations/:id expose le moyen des arrhes et conserve le total d'un
       assert.equal(linked.mode_paiement_arrhes, "Chèque");
       assert.equal(linked.date_paiement_arrhes.toISOString(), "2026-10-13T12:00:00.000Z");
       assert.deepEqual((response.body as any).linked_invoice, { id: "f", numero_facture: "FACT-TEST" });
+
+      includeGroup = true;
+      await getRouteHandler(router, "get", "/:id")({ params: { id: "r" }, query: { documents: "1" }, headers: {} }, response, (error) => { nextError = error; });
+      assert.equal(nextError, null);
+      assert.deepEqual((response.body as any).linked_documents, {
+        contracts: [{ id: "c", numero_contrat: "TEST" }],
+        invoices: [{ id: "f", numero_facture: "FACT-TEST" }, { id: "split", numero_facture: "FACT-SPLIT" }],
+      });
+
+      response.locals = { authenticatedAppUser: { pageAccess: ["reservations", "invoices"], permissions: { canViewAmounts: true, isOwner: false } } };
+      await getRouteHandler(router, "get", "/:id")({ params: { id: "r" }, query: { documents: "1" } }, response, (error) => { nextError = error; });
+      assert.equal(nextError, null);
+      assert.deepEqual((response.body as any).linked_documents.contracts, []);
+      assert.equal((response.body as any).linked_documents.invoices.length, 2);
     }
   } finally {
     prisma.reservation.findUnique = original.reservationFindUnique;

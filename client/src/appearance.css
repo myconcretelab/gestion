@@ -1,6 +1,6 @@
 /* Keep appearance separate from document/PDF styles and public pages. */
 .template-manager { --wood-texture: url('/textures/retro-wood.webp'); --brushed-copper: repeating-linear-gradient(0deg, #ffffff12 0px, #ffffff12 1px, #4623090a 1px, #4623090a 3px), linear-gradient(115deg, #a96e48, hsl(28 46% var(--copper-light, 65%)) 38%, #c28a62 70%, #95603d); }
-.template-manager h2 { margin: 0; font-size: clamp(1.5rem, 3vw, 2rem); }
+.template-manager h1 { margin: 0; font-size: clamp(1.5rem, 3vw, 2rem); }
 .template-manager p { line-height: 1.65; margin: 4px 0; }
 .template-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
 button.template-option { display: flex; flex-direction: column; gap: 14px; padding: 12px; border: 2px solid var(--border); border-radius: 14px; background: var(--card); color: var(--ink); text-align: left; box-shadow: none; }
@@ -56,7 +56,7 @@ html[data-template=retro] .app {
 html[data-template=retro] .app .topbar { background: var(--brushed-copper); border-bottom: 3px solid #684128; box-shadow: 0 4px 12px #1f110855; }
 html[data-template=retro] .app .content { background: #f6efe3; border-inline: 1px solid #a88765; box-shadow: 0 0 25px #1b100b66; width: calc(100% - 40px); margin-block: 24px; border-radius: 10px; }
 html[data-template=retro] .app .card { background: var(--card); border-color: var(--border); }
-html[data-template=retro] .app :is(.nav a.active, .overflow-nav a.active, .settings-sidebar__link--active, .topbar-mobile-links__item--active) { color: var(--primary); background: var(--primary-soft); border-radius: 6px; }
+html[data-template=retro] .app :is(.nav a.active, .overflow-nav a.active, .topbar-mobile-links__item--active) { color: var(--primary); background: var(--primary-soft); border-radius: 6px; }
 html[data-template=retro] .app :is(input, select, textarea) { border-color: var(--field-border); }
 html[data-template=retro] .app .calendar-page { --calendar-accent: var(--primary); --calendar-accent-soft: var(--primary-soft); --calendar-accent-strong: var(--primary-strong); }
 @media (max-width: 680px) {
@@ -73,7 +73,6 @@ html[data-template=retro] .app .calendar-page { --calendar-accent: var(--primary
   html[data-template=retro] .app { background: white; }
   html[data-template=retro] .app .content { background: white; border: 0; box-shadow: none; width: 100%; margin: 0; }
 }
-html[data-template=retro] .app .settings-sidebar__link--active { border-color: var(--primary); }
 html[data-template=retro] .app .brand-logo { background: #fff8ed; border-radius: 5px; padding: 4px 8px; }
 
 /* New collections use a dark or botanical frame around legible light workspaces. */
@@ -138,7 +137,7 @@ html:is([data-template=midnight], [data-template=garden]) .app .content {
   box-shadow: var(--shadow);
 }
 html:is([data-template=midnight], [data-template=garden]) .app .card { background: var(--card); border-color: var(--border); }
-html:is([data-template=midnight], [data-template=garden]) .app :is(.nav a.active, .overflow-nav a.active, .settings-sidebar__link--active, .topbar-mobile-links__item--active, .topbar-menu-button--active) {
+html:is([data-template=midnight], [data-template=garden]) .app :is(.nav a.active, .overflow-nav a.active, .topbar-mobile-links__item--active, .topbar-menu-button--active) {
   color: var(--primary); background: var(--primary-soft); border-color: var(--primary); border-radius: 6px;
 }
 html:is([data-template=midnight], [data-template=garden]) .app :is(input, select, textarea) { border-color: var(--field-border); }
@@ -200,7 +199,7 @@ html[data-template=retro] .app .nav a {
   text-transform: uppercase;
 }
 
-html[data-template=retro] .app :is(.nav a.active, .overflow-nav a.active, .settings-sidebar__link--active, .topbar-mobile-links__item--active) {
+html[data-template=retro] .app :is(.nav a.active, .overflow-nav a.active, .topbar-mobile-links__item--active) {
   color: var(--primary-ink);
   background: var(--primary-soft);
   border: 1px solid var(--primary);
@@ -604,14 +603,6 @@ html[data-template=retro] .app .today-activity__action-label {
   color: #39281d;
 }
 
-html[data-template=retro] .app .settings-sidebar__panel {
-  padding: 16px;
-  background: var(--retro-copper);
-  border: 1px solid #e7b98d;
-  border-radius: 5px;
-  box-shadow: inset 0 0 0 2px #70442b66, 0 5px 12px #1a0d0770;
-}
-
 html[data-template=retro] .app .settings-content {
   box-sizing: border-box;
   padding: 22px;
@@ -622,7 +613,7 @@ html[data-template=retro] .app .settings-content {
   box-shadow: inset 0 0 0 2px #70442b66, inset 0 1px #fff5, 0 5px 12px #1a0d0770;
 }
 
-html[data-template=retro] .app :is(.settings-content, .settings-sidebar__panel) :is(h1, h2, h3, .section-title) {
+html[data-template=retro] .app .settings-content :is(h1, h2, h3, .section-title) {
   color: var(--retro-ink);
   text-shadow: none;
 }
@@ -644,14 +635,6 @@ html[data-template=retro] .app button.template-option.is-selected {
 
 html[data-template=retro] .app .template-option__description { color: #c9bba5; }
 html[data-template=retro] .app .template-status { color: var(--primary-ink); background: var(--primary-soft); }
-
-html[data-template=retro] .app .settings-sidebar__link {
-  padding-inline: 10px;
-  color: #493326;
-  border-bottom: 1px solid #74472d3d;
-}
-
-html[data-template=retro] .app .settings-sidebar__link--active { color: var(--primary-ink); }
 
 /* Keep the monthly calendar on one continuous inset surface. */
 html[data-template=retro] .app :is(.calendar-page, .calendar-layout, .calendar-board, .calendar-board__scroll, .calendar-months, .calendar-month-section) {
@@ -875,7 +858,7 @@ html:is([data-template=midnight], [data-template=garden]) .app :is(.nav a, .topb
 html[data-template=midnight] .app :is(.nav a, .topbar-mobile-links__item, .topbar-menu-button) { color: #dce9ff; }
 html[data-template=garden] .app :is(.nav a, .topbar-mobile-links__item, .topbar-menu-button) { color: #304936; }
 
-html:is([data-template=midnight], [data-template=garden]) .app :is(.nav a.active, .overflow-nav a.active, .settings-sidebar__link--active, .topbar-mobile-links__item--active, .topbar-menu-button--active) {
+html:is([data-template=midnight], [data-template=garden]) .app :is(.nav a.active, .overflow-nav a.active, .topbar-mobile-links__item--active, .topbar-menu-button--active) {
   color: var(--primary-ink);
   background: var(--primary-soft);
   border: 1px solid var(--primary);
@@ -1061,7 +1044,7 @@ html:is([data-template=midnight], [data-template=garden]) .app :is(.today-notifi
 
 html[data-template=garden] .app :is(.today-notification-card, .today-event-card, .today-conflict-card, .today-activity-compact__card) { border-radius: 18px 6px; }
 
-html:is([data-template=midnight], [data-template=garden]) .app :is(.settings-sidebar__panel, .settings-content) {
+html:is([data-template=midnight], [data-template=garden]) .app .settings-content {
   box-sizing: border-box;
   padding: 20px;
   color: var(--theme-text);
@@ -1071,7 +1054,6 @@ html:is([data-template=midnight], [data-template=garden]) .app :is(.settings-sid
   box-shadow: var(--theme-glow);
 }
 
-html:is([data-template=midnight], [data-template=garden]) .app .settings-sidebar__link { padding-inline: 10px; border-bottom: 1px solid var(--theme-border-soft); }
 html:is([data-template=midnight], [data-template=garden]) .app button.template-option { color: var(--theme-text); background: var(--theme-surface-alt); border-color: var(--theme-border-soft); box-shadow: var(--theme-glow); }
 html:is([data-template=midnight], [data-template=garden]) .app .template-option__description { color: var(--theme-muted); }
 
@@ -1172,7 +1154,7 @@ html:is([data-template=midnight], [data-template=garden]) .app .calendar-day--to
   html:is([data-template=midnight], [data-template=garden]) .app .today-calendar-card { padding: 14px 10px; }
   html:is([data-template=midnight], [data-template=garden]) .app .today-timeline__viewport { padding-inline: 10px; }
   html:is([data-template=midnight], [data-template=garden]) .app .today-utility-strip { padding: 8px; }
-  html:is([data-template=midnight], [data-template=garden]) .app :is(.settings-sidebar__panel, .settings-content) { padding: 14px; }
+  html:is([data-template=midnight], [data-template=garden]) .app .settings-content { padding: 14px; }
   html:is([data-template=midnight], [data-template=garden]) .app .calendar-board { padding: 7px; }
   html:is([data-template=midnight], [data-template=garden]) .app .calendar-board__scroll { overflow: visible; }
 }

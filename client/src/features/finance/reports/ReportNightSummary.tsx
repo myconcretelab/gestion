@@ -1,3 +1,5 @@
+import HelpPopover from "../../../pages/shared/HelpPopover";
+import helpDocumentation from "../../../pages/shared/helpDocumentation";
 import { summarizeNightRegister, type NightRegister } from "@contrats/shared";
 
 const count = (value: number | null) =>
@@ -14,11 +16,22 @@ export default function ReportNightSummary({ data }: { data: NightRegister }) {
   const summary = data.summary ?? summarizeNightRegister(data);
   return (
     <div className="rp-night-summary">
-      <h2>Synthèse pour la déclaration</h2>
+      <h2>
+        Synthèse pour la déclaration
+        <HelpPopover
+          label="Synthèse pour la déclaration"
+          documentationHref={helpDocumentation(
+            "docs/reports.md",
+            "registre-des-séjours-à-télécharger",
+          )}
+        >
+          Une nuitée correspond à une personne pendant une nuit. Le séjour est compté une
+          seule fois. La taxe présentée correspond aux montants perçus et affectés à cette
+          période. « À compléter » signale une donnée inconnue.
+        </HelpPopover>
+      </h2>
       <p className="rp-muted">
-        {data.period.label} · Une nuitée correspond à une personne pendant une
-        nuit. Chaque séjour est compté une seule fois, même avec plusieurs
-        perceptions.
+        {data.period.label}
       </p>
       <div
         className="rp-night-summary-scroll"
@@ -67,11 +80,6 @@ export default function ReportNightSummary({ data }: { data: NightRegister }) {
           </tbody>
         </table>
       </div>
-      <p className="rp-muted">
-        Les montants correspondent aux perceptions identifiées et affectées à
-        cette période. « À compléter » signale une donnée inconnue ; une taxe
-        calculée ne constitue pas une perception.
-      </p>
     </div>
   );
 }

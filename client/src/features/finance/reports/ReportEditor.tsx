@@ -1,3 +1,5 @@
+import HelpPopover from "../../../pages/shared/HelpPopover";
+import helpDocumentation from "../../../pages/shared/helpDocumentation";
 import { useId, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import type { ReportWorkspace } from "./ReportsPage";
@@ -407,58 +409,66 @@ export default function ReportEditor({
                   </small>
                 </label>
               )}
-              <label className="rp-field">
-                Gestionnaire
-                <select
-                  id="rp-report-manager"
-                  value={draft.managerId ?? ""}
-                  onChange={(event) => {
-                    const managerId = event.target.value || null;
-                    const manager = state.managers?.find(
-                      (row) => row.id === managerId,
-                    );
-                    update({
-                      managerId,
-                      ...(draft.kind !== "social" && manager
-                        ? { recipient: manager.name }
-                        : {}),
-                      propertyIds: state.properties
-                        .filter(
-                          (property) =>
-                            !managerId || property.managerId === managerId,
-                        )
-                        .filter(
-                          (property) =>
-                            draft.kind !== "social" ||
-                            !draft.operatorId ||
-                            !property.operatorId ||
-                            property.operatorId === draft.operatorId,
-                        )
-                        .map((property) => property.id),
-                    });
-                  }}
-                >
-                  <option value="">Tous les gestionnaires</option>
-                  {draft.managerId &&
-                    !state.managers?.some(
-                      (manager) => manager.id === draft.managerId,
-                    ) && (
-                      <option value={draft.managerId}>
-                        Gestionnaire à vérifier
+              <div className="help-field">
+                <label className="rp-field">
+                  Gestionnaire
+                  <select
+                    id="rp-report-manager"
+                    value={draft.managerId ?? ""}
+                    onChange={(event) => {
+                      const managerId = event.target.value || null;
+                      const manager = state.managers?.find(
+                        (row) => row.id === managerId,
+                      );
+                      update({
+                        managerId,
+                        ...(draft.kind !== "social" && manager
+                          ? { recipient: manager.name }
+                          : {}),
+                        propertyIds: state.properties
+                          .filter(
+                            (property) =>
+                              !managerId || property.managerId === managerId,
+                          )
+                          .filter(
+                            (property) =>
+                              draft.kind !== "social" ||
+                              !draft.operatorId ||
+                              !property.operatorId ||
+                              property.operatorId === draft.operatorId,
+                          )
+                          .map((property) => property.id),
+                      });
+                    }}
+                  >
+                    <option value="">Tous les gestionnaires</option>
+                    {draft.managerId &&
+                      !state.managers?.some(
+                        (manager) => manager.id === draft.managerId,
+                      ) && (
+                        <option value={draft.managerId}>
+                          Gestionnaire à vérifier
+                        </option>
+                      )}
+                    {state.managers?.map((manager) => (
+                      <option key={manager.id} value={manager.id}>
+                        {manager.name}
                       </option>
-                    )}
-                  {state.managers?.map((manager) => (
-                    <option key={manager.id} value={manager.id}>
-                      {manager.name}
-                    </option>
-                  ))}
-                </select>
-                <small>
+                    ))}
+                  </select>
+                </label>
+                <HelpPopover
+                  label="Gestionnaire"
+                  documentationHref={helpDocumentation(
+                    "docs/reports.md",
+                    "sources-et-calculs",
+                  )}
+                >
                   {draft.kind === "social"
                     ? "Filtre facultatif parmi les logements de l’exploitant. Avec « Tous les gestionnaires », aucun filtre supplémentaire n’est appliqué."
                     : "Le choix d’un gestionnaire sélectionne ses logements. Vous pouvez ensuite affiner la sélection."}
-                </small>
-              </label>
+                </HelpPopover>
+              </div>
               <fieldset
                 className="rp-choice-fieldset"
                 id="rp-report-properties"
@@ -505,7 +515,20 @@ export default function ReportEditor({
                 id="rp-report-sources"
                 tabIndex={-1}
               >
-                <legend>Sources de réservation</legend>
+                <legend>
+                  Sources de réservation
+                  <HelpPopover
+                    label="Sources de réservation"
+                    documentationHref={helpDocumentation(
+                      "docs/reports.md",
+                      "sources-et-calculs",
+                    )}
+                  >
+                    {draft.kind === "tourist"
+                      ? "Sélectionnez les sources dont vous déclarez les nuitées. Décochez les plateformes qui les déclarent pour vous."
+                      : "Seules les réservations des sources cochées alimentent le rapport, quel que soit leur moyen de paiement."}
+                  </HelpPopover>
+                </legend>
                 <div className="rp-source-shortcuts">
                   <button
                     type="button"
@@ -563,15 +586,23 @@ export default function ReportEditor({
                     );
                   })}
                 </div>
-                <p className="rp-field-help">
-                  {draft.kind === "tourist"
-                    ? "Sélectionnez les sources dont vous déclarez les nuitées. Décochez les plateformes qui les déclarent pour vous."
-                    : "Seules les réservations des sources cochées alimentent le rapport, quel que soit leur moyen de paiement."}
-                </p>
               </fieldset>
               {draft.kind === "tourist" && (
                 <fieldset className="rp-choice-fieldset">
-                  <legend>Occupants à compter</legend>
+                  <legend>
+                    Occupants à compter
+                    <HelpPopover
+                      label="Occupants à compter"
+                      documentationHref={helpDocumentation(
+                        "docs/reports.md",
+                        "nuitées--règles-communes-et-macarons-légers",
+                      )}
+                    >
+                      {draft.nightDeclaration
+                        ? "Le total à déclarer compte les adultes taxables, après exonérations. La synthèse détaille aussi les enfants, les bébés et les autres exonérations."
+                        : "Par défaut, seuls les adultes sont comptés. Les enfants et les bébés restent exclus tant que vous ne les sélectionnez pas."}
+                    </HelpPopover>
+                  </legend>
                   <div className="rp-category-choices">
                     {NIGHT_GUEST_GROUPS.map((group) => {
                       const selected = draft.nightGuests ?? ["adults"];
@@ -603,31 +634,34 @@ export default function ReportEditor({
                       );
                     })}
                   </div>
-                  <p className="rp-field-help">
-                    {draft.nightDeclaration
-                      ? "Le total à déclarer compte les adultes taxables, après exonérations. La synthèse détaille aussi les enfants, les bébés et les autres exonérations."
-                      : "Par défaut, seuls les adultes sont comptés. Les enfants et les bébés restent exclus tant que vous ne les sélectionnez pas."}
-                  </p>
-                  <label className="rp-reference-choice">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(draft.nightDeclaration)}
-                      onChange={(event) =>
-                        update({
-                          nightDeclaration: event.target.checked,
-                          ...(event.target.checked
-                            ? { nightGuests: ["adults"] }
-                            : {}),
-                        })
-                      }
-                    />
-                    Déclaration de taxe de séjour
-                  </label>
-                  <p className="rp-field-help">
-                    La synthèse distingue les nuitées taxables et exonérées. En
-                    activant cette option, le registre doit être complet avant
-                    de marquer le rapport prêt ou de confirmer sa transmission.
-                  </p>
+                  <div className="help-field">
+                    <label className="rp-reference-choice">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(draft.nightDeclaration)}
+                        onChange={(event) =>
+                          update({
+                            nightDeclaration: event.target.checked,
+                            ...(event.target.checked
+                              ? { nightGuests: ["adults"] }
+                              : {}),
+                          })
+                        }
+                      />
+                      Déclaration de taxe de séjour
+                    </label>
+                    <HelpPopover
+                      label="Registre de déclaration"
+                      documentationHref={helpDocumentation(
+                        "docs/reports.md",
+                        "registre-des-séjours-à-télécharger",
+                      )}
+                    >
+                      La synthèse distingue les nuitées taxables et exonérées. En activant
+                      cette option, le registre doit être complet avant de marquer le rapport
+                      prêt ou de confirmer sa transmission.
+                    </HelpPopover>
+                  </div>
                   {draft.nightDeclaration && (
                     <ReportNightRegistrationSettings
                       properties={state.properties.filter((property) =>
@@ -641,22 +675,29 @@ export default function ReportEditor({
                       refresh={workspace.refresh}
                     />
                   )}
-                  <label className="rp-reference-choice">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(draft.nightReference)}
-                      disabled={Boolean(base?.nightReference)}
-                      onChange={(event) =>
-                        update({ nightReference: event.target.checked })
-                      }
-                    />
-                    Rapport de référence dans Réservations
-                  </label>
-                  <p className="rp-field-help">
-                    Ce rapport alimente le macaron « À déclarer ». Pour changer
-                    de référence, sélectionnez cette option dans un autre
-                    rapport de nuitées.
-                  </p>
+                  <div className="help-field">
+                    <label className="rp-reference-choice">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(draft.nightReference)}
+                        disabled={Boolean(base?.nightReference)}
+                        onChange={(event) =>
+                          update({ nightReference: event.target.checked })
+                        }
+                      />
+                      Rapport de référence dans Réservations
+                    </label>
+                    <HelpPopover
+                      label="Rapport de référence"
+                      documentationHref={helpDocumentation(
+                        "docs/reports.md",
+                        "rappels-dans-réservations",
+                      )}
+                    >
+                      Ce rapport alimente le macaron « À déclarer ». Pour changer de
+                      référence, sélectionnez cette option dans un autre rapport de nuitées.
+                    </HelpPopover>
+                  </div>
                   {state.nightSettingsWarnings?.length ? (
                     <p className="rp-field-help">
                       Anciennes exclusions à vérifier :{" "}
@@ -676,6 +717,19 @@ export default function ReportEditor({
                   {draft.kind === "tourist"
                     ? "Données retenues"
                     : "Catégories de recettes"}
+                  <HelpPopover
+                    label="Données retenues"
+                    documentationHref={helpDocumentation(
+                      "docs/reports.md",
+                      "sources-et-calculs",
+                    )}
+                  >
+                    {draft.kind === "tourist"
+                      ? draft.nightDeclaration
+                        ? "Le rapport compte les adultes taxables par nuit, après les exonérations enregistrées. La synthèse détaille les autres occupants et la taxe collectée."
+                        : `Le rapport compte les occupants sélectionnés par nuit : ${nightGuestGroupsLabel(draft.nightGuests).toLocaleLowerCase("fr")}. Il ne calcule pas un montant de taxe.`
+                      : "Une même recette peut alimenter plusieurs rapports."}
+                  </HelpPopover>
                 </legend>
                 <div className="rp-category-choices">
                   {REPORT_CATEGORIES.filter(
@@ -710,13 +764,6 @@ export default function ReportEditor({
                     </label>
                   ))}
                 </div>
-                <p className="rp-field-help">
-                  {draft.kind === "tourist"
-                    ? draft.nightDeclaration
-                      ? "Le rapport compte les adultes taxables par nuit, après les exonérations enregistrées. La synthèse détaille les autres occupants et la taxe collectée."
-                      : `Le rapport compte les occupants sélectionnés par nuit : ${nightGuestGroupsLabel(draft.nightGuests).toLocaleLowerCase("fr")}. Il ne calcule pas un montant de taxe.`
-                    : "Une même recette peut alimenter plusieurs rapports."}
-                </p>
               </fieldset>
             </section>
             <section className="rp-panel rp-editor-section">
@@ -746,44 +793,63 @@ export default function ReportEditor({
                 </select>
               </label>
               {draft.kind !== "tourist" && draft.dateBasis === "payment" && (
-                <label className="rp-field">
-                  Base des recettes de plateformes
-                  <select
-                    aria-label="Base OTA"
-                    value={draft.otaAmountBasis ?? "gross"}
-                    onChange={(event) =>
-                      update({
-                        otaAmountBasis: event.target.value as "gross" | "net",
-                      })
-                    }
-                  >
-                    <option value="gross">Brut, avant commissions</option>
-                    <option value="net">
-                      Net plateforme, après commissions
-                    </option>
-                  </select>
-                  <span className="rp-field-help">
-                    Exemple : 100 € bruts − 15 € de commission = 85 € nets. Ce
-                    choix s’applique aux versements dont la commission est
-                    connue. Les montants sans détail restent repris tels quels.
-                  </span>
-                  {base &&
-                    (base.otaAmountBasis ?? "gross") !==
-                      (draft.otaAmountBasis ?? "gross") && (
-                      <span className="rp-field-help rp-basis-pending">
-                        Actuellement enregistré : {reportAmountBasisLabel(base)}
-                        . L’aperçu utilise votre nouveau choix. Cliquez sur «
-                        Appliquer les règles » pour l’enregistrer dans le
-                        rapport.
-                      </span>
+                <div className="help-field">
+                  <label className="rp-field">
+                    Base des recettes de plateformes
+                    <select
+                      aria-label="Base OTA"
+                      value={draft.otaAmountBasis ?? "gross"}
+                      onChange={(event) =>
+                        update({
+                          otaAmountBasis: event.target.value as "gross" | "net",
+                        })
+                      }
+                    >
+                      <option value="gross">Brut, avant commissions</option>
+                      <option value="net">
+                        Net plateforme, après commissions
+                      </option>
+                    </select>
+                    {base &&
+                      (base.otaAmountBasis ?? "gross") !==
+                        (draft.otaAmountBasis ?? "gross") && (
+                        <span className="rp-field-help rp-basis-pending">
+                          Actuellement enregistré : {reportAmountBasisLabel(base)}
+                          . L’aperçu utilise votre nouveau choix. Cliquez sur «
+                          Appliquer les règles » pour l’enregistrer dans le
+                          rapport.
+                        </span>
+                      )}
+                  </label>
+                  <HelpPopover
+                    label="Base des recettes des plateformes"
+                    documentationHref={helpDocumentation(
+                      "docs/reports.md",
+                      "plateformes-brutnet-et-import-airbnb",
                     )}
-                </label>
+                  >
+                    Exemple : 100 € bruts − 15 € de commission = 85 € nets. Ce choix
+                    s’applique aux versements dont la commission est connue. Les montants sans
+                    détail restent repris tels quels.
+                  </HelpPopover>
+                </div>
               )}
               <fieldset className="rp-choice-fieldset">
                 <legend>
                   {fixedDate
                     ? "Date de référence"
                     : "Quelle date détermine la période ?"}
+                  <HelpPopover
+                    label="Date de référence du rapport"
+                    documentationHref={helpDocumentation(
+                      "docs/reports.md",
+                      "sources-et-calculs",
+                    )}
+                  >
+                    {draft.kind === "tourist"
+                      ? "Une nuitée correspond à un occupant sélectionné hébergé pendant une nuit. Les séjours à cheval sur deux mois sont répartis entre ces mois."
+                      : "Ce rapport utilise la période d’encaissement de chaque règlement. Les rapports internes proposent aussi la date d’arrivée du séjour."}
+                  </HelpPopover>
                 </legend>
                 {fixedDate ? (
                   <p className="rp-date-fixed">
@@ -868,13 +934,7 @@ export default function ReportEditor({
                       reçu » utilise uniquement les règlements enregistrés.
                     </p>
                   </div>
-                ) : (
-                  <p className="rp-muted">
-                    {draft.kind === "tourist"
-                      ? "Une nuitée correspond à un occupant sélectionné hébergé pendant une nuit. Les séjours à cheval sur deux mois sont répartis entre ces mois."
-                      : "Ce rapport utilise la période d’encaissement de chaque règlement. Les rapports internes proposent aussi la date d’arrivée du séjour."}
-                  </p>
-                )}
+                ) : null}
               </fieldset>
             </section>
           </div>

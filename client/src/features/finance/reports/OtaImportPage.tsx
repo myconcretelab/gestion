@@ -1,3 +1,5 @@
+import HelpPopover from "../../../pages/shared/HelpPopover";
+import helpDocumentation from "../../../pages/shared/helpDocumentation";
 import { useEffect, useState } from "react";
 import type {
   OtaImportChoice,
@@ -180,32 +182,40 @@ export default function OtaImportPage({
         </p>
       ) : (
         <section className="rp-panel ota-upload">
-          <label className="rp-field">
-            Relevé CSV des transactions effectuées
-            <input
-              aria-label="Relevé Airbnb"
-              type="file"
-              accept=".csv,text/csv"
-              disabled={busy}
-              onChange={async (event) => {
-                const file = event.target.files?.[0];
-                if (!file) return;
-                if (file.size > 5_000_000) {
-                  setError("Le fichier dépasse 5 Mo.");
-                  return;
-                }
-                setFileName(file.name);
-                const text = await file.text();
-                setContent(text);
-                await analyze(text);
-              }}
-            />
-          </label>
-          <p className="rp-muted">
-            Brut, commissions et net sont conservés séparément. La date est
-            celle du versement Airbnb ; l’échéance d’arrivée en banque reste une
-            information distincte. Un relevé réimporté ne crée aucun doublon.
-          </p>
+          <div className="help-field">
+            <label className="rp-field">
+              Relevé CSV des transactions effectuées
+              <input
+                aria-label="Relevé Airbnb"
+                type="file"
+                accept=".csv,text/csv"
+                disabled={busy}
+                onChange={async (event) => {
+                  const file = event.target.files?.[0];
+                  if (!file) return;
+                  if (file.size > 5_000_000) {
+                    setError("Le fichier dépasse 5 Mo.");
+                    return;
+                  }
+                  setFileName(file.name);
+                  const text = await file.text();
+                  setContent(text);
+                  await analyze(text);
+                }}
+              />
+            </label>
+            <HelpPopover
+              label="Relevé de transactions Airbnb"
+              documentationHref={helpDocumentation(
+                "docs/reports.md",
+                "plateformes-brutnet-et-import-airbnb",
+              )}
+            >
+              Brut, commissions et net sont conservés séparément. La date est celle du
+              versement Airbnb ; l’échéance d’arrivée en banque reste une information
+              distincte. Un relevé réimporté ne crée aucun doublon.
+            </HelpPopover>
+          </div>
           <a
             href="https://www.airbnb.fr/help/article/3632"
             target="_blank"
@@ -246,7 +256,19 @@ export default function OtaImportPage({
           aria-label="Aperçu de l’import"
         >
           <div className="rp-panel-heading">
-            <h2>{fileName}</h2>
+            <h2>
+              {fileName}
+              <HelpPopover
+                label="Aperçu du relevé"
+                documentationHref={helpDocumentation(
+                  "docs/reports.md",
+                  "plateformes-brutnet-et-import-airbnb",
+                )}
+              >
+                En cas d’écart, choisissez le montant affecté au suivi du séjour. Le brut et
+                le net du relevé, ainsi que les prix des réservations, sont conservés.
+              </HelpPopover>
+            </h2>
             <span>
               {preview.totals.reservations} réservation
               {preview.totals.reservations > 1 ? "s" : ""} ·{" "}
@@ -270,30 +292,32 @@ export default function OtaImportPage({
               <dd>{formatEuro(preview.totals.netCents / 100)}</dd>
             </div>
           </dl>
-          <p className="rp-muted">
-            Le total des virements correspond au détail du relevé. Les prix
-            enregistrés dans les réservations ne seront pas remplacés. En cas
-            d’écart, le montant affecté au suivi du séjour se choisit ci-dessous
-            ; le brut et le net du relevé restent inchangés.
-          </p>
           {roundingCandidates.length > 0 && (
             <div className="ota-rounding">
-              <label>
-                <input
-                  type="checkbox"
-                  checked={autoRegularize}
-                  disabled={busy || !allowed}
-                  onChange={(event) => setAutoRegularize(event.target.checked)}
-                />
-                Régulariser automatiquement les écarts de 0,01 € (
-                {roundingCandidates.length} réservation
-                {roundingCandidates.length > 1 ? "s" : ""})
-              </label>
-              <p>
-                Le suivi du séjour est soldé au prix enregistré. Les prix et les
-                montants bruts, frais et nets du relevé sont conservés. Les
-                écarts plus importants restent à traiter.
-              </p>
+              <div className="help-field">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={autoRegularize}
+                    disabled={busy || !allowed}
+                    onChange={(event) => setAutoRegularize(event.target.checked)}
+                  />
+                  Régulariser automatiquement les écarts de 0,01 € (
+                  {roundingCandidates.length} réservation
+                  {roundingCandidates.length > 1 ? "s" : ""})
+                </label>
+                <HelpPopover
+                  label="Régularisation des écarts d’arrondi"
+                  documentationHref={helpDocumentation(
+                    "docs/reports.md",
+                    "plateformes-brutnet-et-import-airbnb",
+                  )}
+                >
+                  Le suivi du séjour est soldé au prix enregistré. Les prix et les montants
+                  bruts, frais et nets du relevé sont conservés. Les écarts plus importants
+                  restent à traiter.
+                </HelpPopover>
+              </div>
             </div>
           )}
           <details className="ota-payouts">

@@ -1,3 +1,5 @@
+import HelpPopover from "../shared/HelpPopover";
+import helpDocumentation from "../shared/helpDocumentation";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { type TouristTaxReapplyPreview } from "@contrats/shared";
@@ -59,16 +61,27 @@ export default function TouristTaxCollectionSettings() {
   return (
     <section
       className="settings-cluster tourist-tax-collection"
-      aria-labelledby="nav-settings-tourist-tax"
+      aria-labelledby="settings-title-tourist-tax"
     >
       <div className="settings-cluster__header">
         <div>
           <div className="settings-cluster__eyebrow">Hébergements</div>
-          <h2 className="settings-cluster__title">Taxe de séjour</h2>
+          <h1
+            id="settings-title-tourist-tax"
+            className="settings-cluster__title"
+          >
+            Taxe de séjour
+            <HelpPopover
+              label="Taxe de séjour"
+              documentationHref={helpDocumentation(
+                "docs/tourist-tax.md",
+                "séjours-et-documents",
+              )}
+            >
+              Préremplissez la collecte selon l’origine de chaque réservation.
+            </HelpPopover>
+          </h1>
         </div>
-        <p className="settings-cluster__text">
-          Préremplissez la collecte selon l’origine de chaque réservation.
-        </p>
       </div>
       <div className="card settings-card">
         <h3>Les barèmes restent propres à chaque gîte</h3>

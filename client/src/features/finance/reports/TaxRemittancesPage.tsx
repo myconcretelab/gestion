@@ -1,3 +1,5 @@
+import HelpPopover from "../../../pages/shared/HelpPopover";
+import helpDocumentation from "../../../pages/shared/helpDocumentation";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
@@ -32,13 +34,17 @@ export default function TaxRemittancesPage({
     <>
       <ReportPageHeader
         title="Reversements de taxe de séjour"
+        help={
+          <HelpPopover
+            label="Reversements de taxe de séjour"
+            documentationHref={helpDocumentation("docs/reports.md", "suivi-des-reversements-à-la-collectivité")}
+          >
+            Enregistrez ici les sommes déclarées et payées. Les déclarations
+            et paiements à la collectivité se font sur votre portail habituel.
+          </HelpPopover>
+        }
         back={{ to: href(), label: "Revenir aux rapports" }}
       />
-      <p className="rp-muted">
-        Suivez les sommes déclarées et les paiements effectués à la
-        collectivité. Les déclarations et les règlements se font sur votre
-        portail habituel.
-      </p>
       {!accounts.length && (
         <section className="rp-panel">
           <h2>Suivi par propriétaire</h2>

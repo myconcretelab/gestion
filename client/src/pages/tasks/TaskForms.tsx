@@ -1,3 +1,5 @@
+import HelpPopover from "../shared/HelpPopover";
+import helpDocumentation from "../shared/helpDocumentation";
 import { useState } from "react";
 import ReservationDetailsDrawer from "../shared/ReservationDetailsDrawer";
 import { CategoryChoice, TaskIcon } from "./TaskIcons";
@@ -67,24 +69,32 @@ function CompensationFields({
         </label>
       ) : null}
       {mode === "time" ? (
-        <label>
-          Durée prévue (minutes)
-          <input
-            type="number"
-            required
-            min="1"
-            max="1440"
-            value={minutes ?? ""}
-            onChange={(event) =>
-              onChange({
-                minutes: event.target.value ? Number(event.target.value) : null,
-              })
-            }
-          />
-          <span className="tw-help">
+        <div className="help-field">
+          <label>
+            Durée prévue (minutes)
+            <input
+              type="number"
+              required
+              min="1"
+              max="1440"
+              value={minutes ?? ""}
+              onChange={(event) =>
+                onChange({
+                  minutes: event.target.value ? Number(event.target.value) : null,
+                })
+              }
+            />
+          </label>
+          <HelpPopover
+            label="Durée prévue"
+            documentationHref={helpDocumentation(
+              "docs/intervenant-hours.md",
+              "enregistrement",
+            )}
+          >
             Le temps réellement passé sera confirmé à la réalisation.
-          </span>
-        </label>
+          </HelpPopover>
+        </div>
       ) : null}
     </>
   );
@@ -406,11 +416,6 @@ export function TaskAutomationDrawer({
               {error}
             </p>
           ) : null}
-          <p className="tw-help">
-            Crée une tâche à chaque arrivée ou départ du gîte choisi. Pour un
-            simple raccourci à utiliser à la demande, utilisez l’onglet
-            Préenregistrées.
-          </p>
           <label>
             Nom de la tâche
             <input
@@ -463,10 +468,13 @@ export function TaskAutomationDrawer({
             </label>
           </div>
           <div className="tw-form-block">
-            <h3>Quand ?</h3>
-            <p className="tw-help">
-              0 = le jour du séjour, −1 = la veille, +1 = le lendemain.
-            </p>
+            <h3>
+              Quand ?
+              <HelpPopover label="Création automatique">
+                Une tâche est créée à chaque arrivée ou départ du gîte choisi. Pour un
+                raccourci à utiliser à la demande, ouvrez l’onglet Préenregistrées.
+              </HelpPopover>
+            </h3>
             <div className="tw-form-grid">
               <label>
                 Début (jours de décalage)
@@ -493,31 +501,36 @@ export function TaskAutomationDrawer({
                   }
                 />
               </label>
-              <label>
-                Échéance (jours de décalage)
-                <input
-                  required
-                  type="number"
-                  min={-30}
-                  max={30}
-                  value={draft.due_offset_days}
-                  onChange={(event) =>
-                    setDraft({
-                      ...draft,
-                      due_offset_days: Number(event.target.value),
-                    })
-                  }
-                />
-                <input
-                  required
-                  type="time"
-                  aria-label="Heure d’échéance"
-                  value={draft.due_time}
-                  onChange={(event) =>
-                    setDraft({ ...draft, due_time: event.target.value })
-                  }
-                />
-              </label>
+              <div className="help-field">
+                <label>
+                  Échéance (jours de décalage)
+                  <input
+                    required
+                    type="number"
+                    min={-30}
+                    max={30}
+                    value={draft.due_offset_days}
+                    onChange={(event) =>
+                      setDraft({
+                        ...draft,
+                        due_offset_days: Number(event.target.value),
+                      })
+                    }
+                  />
+                  <input
+                    required
+                    type="time"
+                    aria-label="Heure d’échéance"
+                    value={draft.due_time}
+                    onChange={(event) =>
+                      setDraft({ ...draft, due_time: event.target.value })
+                    }
+                  />
+                </label>
+                <HelpPopover label="Décalage de l’échéance">
+                  0 = le jour du séjour, −1 = la veille, +1 = le lendemain.
+                </HelpPopover>
+              </div>
             </div>
           </div>
           <label>
@@ -561,10 +574,12 @@ export function TaskAutomationDrawer({
           ) : null}
           {draft.assignment_mode === "rotation" ? (
             <fieldset className="tw-rotation">
-              <legend>Tour de rôle</legend>
-              <p className="tw-help">
-                Sélectionnez les personnes dans l’ordre souhaité.
-              </p>
+              <legend>
+                Tour de rôle
+                <HelpPopover label="Tour de rôle">
+                  Sélectionnez les personnes dans l’ordre souhaité.
+                </HelpPopover>
+              </legend>
               {data.assignees.map((person) => (
                 <label className="tw-check-label" key={person.id}>
                   <input

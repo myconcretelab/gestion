@@ -1,4 +1,6 @@
 import { useBookingSourceOptions } from "../../utils/bookingSourceOptions";
+import HelpPopover from "./HelpPopover";
+import helpDocumentation from "./helpDocumentation";
 import { dispatchBookingRequestsChanged } from "../../utils/bookingRequestsBadge";
 import { getBookingSource } from "@contrats/shared";
 import { createPortal } from "react-dom";
@@ -400,7 +402,20 @@ const ContractReturnDrawer = ({ open, contract, mode = "return", onClose, onUpda
         <div className="contract-return-drawer__header">
           <div>
             <p className="contract-return-drawer__eyebrow">{documentOnly ? "Contrat signé" : "Traitement du retour"}</p>
-            <h2 id={titleId}>Contrat {contract.numero_contrat}</h2>
+            <h2 id={titleId}>
+              Contrat {contract.numero_contrat}
+              <HelpPopover
+                label="Retour du contrat"
+                documentationHref={helpDocumentation(
+                  "docs/booking-payments.md",
+                  "demandes-confirmées-après-retour-du-contrat",
+                )}
+              >
+                {documentOnly
+                  ? "Ajoutez le contrat signé, scanné ou photographié, même après validation du retour."
+                  : "Le contrat envoyé reste figé. Les modifications ci-dessous mettent à jour le suivi du retour et la réservation liée."}
+              </HelpPopover>
+            </h2>
             <div className="contract-return-drawer__summary">
               <span>{contract.locataire_nom}</span>
               <span>{contract.gite?.nom ?? "Gîte non renseigné"}</span>
@@ -421,11 +436,6 @@ const ContractReturnDrawer = ({ open, contract, mode = "return", onClose, onUpda
         </div>
 
         <div className={`contract-return-drawer__body${documentOnly ? " contract-return-drawer__body--document" : ""}`}>
-          <p className="contract-return-drawer__intro">
-            {documentOnly
-              ? "Ajoutez le contrat signé, scanné ou photographié, même après validation du retour."
-              : "Le contrat envoyé reste figé. Les modifications ci-dessous mettent à jour le suivi du retour et la réservation liée."}
-          </p>
           {error ? <div className="note note--error">{error}</div> : null}
 
           {!documentOnly ? <>

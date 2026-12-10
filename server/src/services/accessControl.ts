@@ -57,6 +57,7 @@ const familyPermission = (family: string, method: string): BusinessPermission =>
 
 /** Operations that also write to another business area require both permissions. */
 export const getAdditionalBusinessPermissions = (method: string, path: string, body: unknown): BusinessPermission[] => {
+  if (isWriteMethod(method) && /^\/reservations\/[^/]+\/payments\/pricing\/commission-rate\/?$/i.test(path)) return ["settings:write"];
   if (isWriteMethod(method) && /^\/settings\/tourist-tax-collection\/(?:apply|preview)$/.test(path)) return ["reservations:write"];
   if (isWriteMethod(method) && /^\/reports\/ota(?:\/|$)/i.test(path)) return ["reservations:write"];
   if (method.toUpperCase() === "PATCH" && /^\/invoices\/[^/]+\/payment\/?$/i.test(path) &&

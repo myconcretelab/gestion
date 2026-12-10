@@ -1,3 +1,4 @@
+import HelpPopover from "./shared/HelpPopover";
 import { useEffect, useState, type CSSProperties } from "react";
 import { APPEARANCE_KEY, DEFAULT_APPEARANCE, TEMPLATES, applyAppearance, readAppearance, saveAppearance, type Appearance } from "../utils/appearance";
 
@@ -25,7 +26,12 @@ export default function AppearanceSettings() {
   const selectedTemplate = TEMPLATES.find(template => template.id === draft.template)!;
   const changed = JSON.stringify(draft) !== JSON.stringify(saved);
   return <section className="settings-cluster template-manager" aria-labelledby="template-title">
-    <div className="settings-cluster__header"><div className="settings-cluster__eyebrow">Votre espace, votre style</div><h2 id="template-title">Templates d’apparence</h2><p>Choisissez une ambiance et réglez ses finitions. Ce choix est enregistré uniquement dans ce navigateur.</p></div>
+    <div className="settings-cluster__header"><div className="settings-cluster__eyebrow">Votre espace, votre style</div><h1 id="template-title">
+      Apparence
+      <HelpPopover label="Apparence">
+        Les réglages d’apparence sont enregistrés dans ce navigateur.
+      </HelpPopover>
+    </h1></div>
     <div className="template-grid" role="group" aria-label="Choisir un template">
       {TEMPLATES.map(template => <button type="button" key={template.id} className={`template-option${draft.template === template.id ? " is-selected" : ""}`} aria-pressed={draft.template === template.id} onClick={() => update({ template: template.id })}>
         <span className={`template-swatch template-swatch--${template.id}`} aria-hidden="true"><span className="template-swatch__panel"><span className="template-swatch__line" /><span className="template-swatch__knobs"><i /><i /><i /></span></span></span>

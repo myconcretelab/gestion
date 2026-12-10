@@ -1,4 +1,5 @@
 import HelpPopover from "./shared/HelpPopover";
+import helpDocumentation from "./shared/helpDocumentation";
 import EmailTextPreview, { EmailTextPreviewProvider } from "./shared/EmailTextPreview";
 import BookingEmailTemplatesEditor from "./shared/BookingEmailTemplatesEditor";
 import { bookingChannelMatchKey, bookingEmailTemplateKeys, defaultBookingEmailTextSettings, type BookingEmailTemplateKey } from "@contrats/shared";
@@ -35,7 +36,6 @@ import type {
   IcalSource,
 } from "../utils/types";
 
-import AppearanceSettings from "./AppearanceSettings";
 import TodayWidgetsSettings from "./settings/TodayWidgetsSettings";
 import TaskReminderSettings from "./settings/TaskReminderSettings";
 import ReservationPaymentSettings from "./settings/ReservationPaymentSettings";
@@ -320,7 +320,6 @@ type PumpSessionRenewalResult = {
 };
 
 const SETTINGS_SECTIONS = [
-  { id: "settings-appearance", label: "Templates d’apparence" },
   { id: "settings-widgets", label: "Widgets" },
   { id: "settings-tasks", label: "Tâches" },
   { id: "settings-payments", label: "Règlements" },
@@ -345,7 +344,6 @@ type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]["id"];
 const DEFAULT_SETTINGS_SECTION: SettingsSectionId = "settings-security";
 
 const SETTINGS_SECTION_PATHS: Record<SettingsSectionId, string> = {
-  "settings-appearance": "apparence",
   "settings-widgets": "widgets",
   "settings-tasks": "taches",
   "settings-payments": "reglements",
@@ -4892,7 +4890,6 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
 
   return (
     <SettingsShell>
-          {activeSettingsSection === "settings-appearance" ? <AppearanceSettings /> : null}
           {activeSettingsSection === "settings-widgets" ? <TodayWidgetsSettings currentUser={currentUser} /> : null}
           {activeSettingsSection === "settings-tasks" ? <TaskReminderSettings /> : null}
           {activeSettingsSection === "settings-payments" ? <ReservationPaymentSettings /> : null}
@@ -4906,17 +4903,19 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
             <section
               id="settings-security"
               className="settings-cluster"
-              aria-labelledby="nav-settings-security"
+              aria-labelledby="settings-title-security"
             >
             <div className="settings-cluster__header">
               <div>
                 <div className="settings-cluster__eyebrow">Sécurité</div>
-                <h2 className="settings-cluster__title">Accès serveur</h2>
+                <h1 id="settings-title-security" className="settings-cluster__title">
+                  Accès serveur
+                  <HelpPopover label="Accès serveur">
+                    Le mot de passe administrateur est hashé côté serveur et la session est
+                    portée par un cookie HTTP-only.
+                  </HelpPopover>
+                </h1>
               </div>
-              <p className="settings-cluster__text">
-                Le mot de passe administrateur est hashé côté serveur et la
-                session est portée par un cookie HTTP-only.
-              </p>
             </div>
             <div className="settings-cluster__grid">
               <div className="card settings-card settings-card--sand settings-card--span-12">
@@ -4941,32 +4940,34 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
                 ) : (
                   <>
                     <div className="grid-2" style={{ marginTop: 16 }}>
-                      <label className="field">
-                        Expiration de session (heures)
-                        <input
-                          type="number"
-                          min={1}
-                          max={24 * 90}
-                          value={serverSecurityDurationDraft}
-                          onChange={(event) => {
-                            setServerSecurityError(null);
-                            setServerSecurityNotice(null);
-                            setServerSecurityDurationDraft(
-                              Math.max(
-                                1,
-                                Math.min(
-                                  24 * 90,
-                                  Number(event.target.value || 1),
+                      <div className="help-field">
+                        <label className="field">
+                          Expiration de session (heures)
+                          <input
+                            type="number"
+                            min={1}
+                            max={24 * 90}
+                            value={serverSecurityDurationDraft}
+                            onChange={(event) => {
+                              setServerSecurityError(null);
+                              setServerSecurityNotice(null);
+                              setServerSecurityDurationDraft(
+                                Math.max(
+                                  1,
+                                  Math.min(
+                                    24 * 90,
+                                    Number(event.target.value || 1),
+                                  ),
                                 ),
-                              ),
-                            );
-                          }}
-                          disabled={savingServerSecurity}
-                        />
-                      </label>
-                      <div className="field-hint" style={{ alignSelf: "end" }}>
-                        La durée s'applique aux nouvelles connexions et
-                        renouvelle la session courante après enregistrement.
+                              );
+                            }}
+                            disabled={savingServerSecurity}
+                          />
+                        </label>
+                        <HelpPopover label="Expiration de session">
+                          La durée s'applique aux nouvelles connexions et renouvelle la
+                          session courante après enregistrement.
+                        </HelpPopover>
                       </div>
                       {serverSecuritySettings.passwordConfigured ? (
                         <label className="field">
@@ -5071,17 +5072,19 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
             <section
               id="settings-import-log"
               className="settings-cluster"
-              aria-labelledby="nav-settings-import-log"
+              aria-labelledby="settings-title-import-log"
             >
             <div className="settings-cluster__header">
               <div>
                 <div className="settings-cluster__eyebrow">Traçabilité</div>
-                <h2 className="settings-cluster__title">Journal des imports</h2>
+                <h1 id="settings-title-import-log" className="settings-cluster__title">
+                  Journal des imports
+                  <HelpPopover label="Journal des imports">
+                    Gardez une trace claire des imports réellement appliqués et de leurs
+                    effets sur les réservations.
+                  </HelpPopover>
+                </h1>
               </div>
-              <p className="settings-cluster__text">
-                Gardez une trace claire des imports réellement appliqués et de
-                leurs effets sur les réservations.
-              </p>
             </div>
             <div className="settings-cluster__grid">
               <div className="card settings-card settings-card--neutral settings-card--span-12">
@@ -5292,17 +5295,19 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
             <section
               id="settings-sms"
               className="settings-cluster"
-              aria-labelledby="nav-settings-sms"
+              aria-labelledby="settings-title-sms"
             >
             <div className="settings-cluster__header">
               <div>
                 <div className="settings-cluster__eyebrow">Communication</div>
-                <h2 className="settings-cluster__title">SMS</h2>
+                <h1 id="settings-title-sms" className="settings-cluster__title">
+                  SMS
+                  <HelpPopover label="Textes SMS">
+                    Les textes de ce réglage sont proposés pendant la saisie mobile d’une
+                    réservation.
+                  </HelpPopover>
+                </h1>
               </div>
-              <p className="settings-cluster__text">
-                Gérez les textes optionnels utilisés dans la prise de
-                réservation mobile.
-              </p>
             </div>
             <div className="settings-cluster__grid">
               <div className="card settings-card settings-card--blue settings-card--span-12">
@@ -5312,19 +5317,17 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
                     {smsTextCount} texte(s)
                   </span>
                 </div>
-                <div className="section-title">Textes optionnels</div>
-                <div className="field-hint">
-                  Ces textes alimentent les switches du bloc SMS dans la prise
-                  de réservation mobile.
+                <div className="section-title">
+                  Textes optionnels
+                  <HelpPopover label="Variables des SMS">
+                    Variables disponibles: {"{nom}"}, {"{gite}"}, {"{adresse}"},{" "}
+                    {"{dateDebut}"}, {"{dateFin}"}, {"{nbNuits}"}, {"{heureArrivee}"},{" "}
+                    {"{heureDepart}"}
+                  </HelpPopover>
                 </div>
                 <div className="field-hint" style={{ marginTop: 8 }}>
                   {smsTextSettings.texts.length} texte(s) actuellement
                   enregistrés.
-                </div>
-                <div className="field-hint" style={{ marginTop: 8 }}>
-                  Variables disponibles: {"{nom}"}, {"{gite}"}, {"{adresse}"},{" "}
-                  {"{dateDebut}"}, {"{dateFin}"}, {"{nbNuits}"},{" "}
-                  {"{heureArrivee}"}, {"{heureDepart}"}
                 </div>
                 {loadingSmsTexts ? (
                   <div className="field-hint" style={{ marginTop: 12 }}>
@@ -5445,18 +5448,26 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
             <section
               id="settings-email-texts"
               className="settings-cluster"
-              aria-labelledby="nav-settings-email-texts"
+              aria-labelledby="settings-title-email-texts"
             >
             <EmailTextPreviewProvider>
             <div className="settings-cluster__header">
               <div>
                 <div className="settings-cluster__eyebrow">Communication</div>
-                <h2 className="settings-cluster__title">Emails</h2>
+                <h1 id="settings-title-email-texts" className="settings-cluster__title">
+                  Emails
+                  <HelpPopover
+                    label="Modèles d’e-mails"
+                    documentationHref={helpDocumentation(
+                      "docs/booking-payments.md",
+                      "textes-et-présentation-des-emails",
+                    )}
+                  >
+                    Définissez les sujets et textes par défaut utilisés pour les e-mails de
+                    réservation, de contrat et de facture.
+                  </HelpPopover>
+                </h1>
               </div>
-              <p className="settings-cluster__text">
-                Définissez les sujets et textes par défaut utilisés pour les
-                e-mails de réservation, de contrat et de facture.
-              </p>
             </div>
             <div className="settings-cluster__grid">
               <EmailTextPreview />
@@ -5464,8 +5475,19 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
                 <div className="settings-card__topline">
                   <span className="settings-card__tag">Modèles email</span>
                 </div>
-                <div className="section-title">Textes d'emails</div>
-                <p className="field-hint">Personnalisez chaque modèle ci-dessous. Retrouvez toutes les variables et leurs exemples dans la zone de test ci-dessus.</p>
+                <div className="section-title">
+                  Textes d'emails
+                  <HelpPopover
+                    label="Personnaliser un modèle"
+                    documentationHref={helpDocumentation(
+                      "docs/booking-payments.md",
+                      "textes-et-présentation-des-emails",
+                    )}
+                  >
+                    Personnalisez chaque modèle ci-dessous. Retrouvez toutes les variables et
+                    leurs exemples dans la zone de test ci-dessus.
+                  </HelpPopover>
+                </div>
                 {loadingDocumentEmailTexts ? (
                   <div className="field-hint" style={{ marginTop: 12 }}>
                     Chargement...
@@ -5837,16 +5859,11 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
                 </div>
                 <div className="section-title">
                   Email quotidien des nouvelles réservations
-                </div>
-                <div className="field-hint">
-                  Envoie un email stylé récapitulant les réservations créées
-                  sur les dernières 24h, avec les totaux actuels par gîte et
-                  le total global.
-                </div>
-                <div className="field-hint" style={{ marginTop: 8 }}>
-                  Le bouton <strong>Envoyer maintenant</strong> force un envoi
-                  immédiat pour vérifier le rendu, même sans nouvelle
-                  réservation.
+                  <HelpPopover label="E-mail quotidien">
+                    Le récapitulatif couvre les réservations créées dans les dernières 24
+                    heures et les totaux du mois. « Envoyer maintenant » permet de vérifier le
+                    rendu à tout moment.
+                  </HelpPopover>
                 </div>
                 {loadingDailyReservationEmail ? (
                   <div className="field-hint" style={{ marginTop: 12 }}>
@@ -6280,17 +6297,25 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
             <section
               id="settings-smartlife"
               className="settings-cluster"
-              aria-labelledby="nav-settings-smartlife"
+              aria-labelledby="settings-title-smartlife"
             >
             <div className="settings-cluster__header">
               <div>
                 <div className="settings-cluster__eyebrow">Domotique</div>
-                <h2 className="settings-cluster__title">Smart Life</h2>
+                <h1 id="settings-title-smartlife" className="settings-cluster__title">
+                  Smart Life
+                  <HelpPopover
+                    label="Automatisations Smart Life"
+                    documentationHref={helpDocumentation(
+                      "README.md",
+                      "tâche-smart-life-sur-alwaysdata",
+                    )}
+                  >
+                    Chaque règle choisit les gîtes, l’appareil, la commande et son heure par
+                    rapport à l’arrivée ou au départ. L’heure de référence est celle du gîte.
+                  </HelpPopover>
+                </h1>
               </div>
-              <p className="settings-cluster__text">
-                Activez ou coupez certains interrupteurs avant l'arrivée ou le
-                départ, en vous basant sur l'heure par défaut du gîte.
-              </p>
             </div>
             <div className="settings-cluster__grid">
               <div className="card settings-card settings-card--green settings-card--span-12">
@@ -6387,11 +6412,6 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
                     ) : null}
 
                     <div style={{ marginTop: 18 }}>
-                      <div className="field-hint">
-                        Chaque règle cible un ou plusieurs gîtes, un appareil,
-                        une commande booléenne, et un décalage horaire avant ou
-                        après l'arrivée ou le départ.
-                      </div>
                       <input
                         ref={importSmartlifeRulesInputRef}
                         type="file"
@@ -7367,16 +7387,12 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
                       ).length} appareil(s)
                     </span>
                   </div>
-                  <div className="section-title">Compteurs d&apos;énergie cumulée</div>
-                  <div className="field-hint">
-                    Chaque gîte doit avoir au plus un <strong>compteur de référence</strong>.
-                    C&apos;est ce compteur unique qui sert à la fois au suivi de
-                    consommation des réservations et au calcul mensuel. Les
-                    <strong> sous-compteurs informatifs</strong> restent visibles
-                    mais ne sont pas utilisés pour la facturation. Les appareils
-                    compatibles peuvent remonter `total_ele` ou `add_ele`.
-                    `add_ele` est additionné depuis les logs Tuya récents, pas
-                    lu comme un total instantané.
+                  <div className="section-title">
+                    Compteurs d&apos;énergie cumulée
+                    <HelpPopover label="Compteurs d’énergie">
+                      Le compteur de référence alimente le suivi des réservations et le calcul
+                      mensuel du gîte. Les sous-compteurs servent à la consultation.
+                    </HelpPopover>
                   </div>
                   {loadingSmartlifeDevices ? (
                     <div className="field-hint" style={{ marginTop: 12 }}>
@@ -7538,10 +7554,12 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
                       {smartlifeDevices.length} chargé(s)
                     </span>
                   </div>
-                  <div className="section-title">Appareils disponibles</div>
-                  <div className="field-hint">
-                    Clique sur <strong>Créer une règle</strong> pour
-                    préremplir une automatisation à partir d'un appareil.
+                  <div className="section-title">
+                    Appareils disponibles
+                    <HelpPopover label="Créer une règle à partir d’un appareil">
+                      Clique sur <strong>Créer une règle</strong> pour préremplir une
+                      automatisation à partir d'un appareil.
+                    </HelpPopover>
                   </div>
                   <div className="grid-2" style={{ marginTop: 12 }}>
                     <label className="field">
@@ -7652,9 +7670,17 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
                         : "Identifiants requis"}
                     </span>
                   </div>
-                  <div className="section-title">Connexion Tuya</div>
-                  <div className="field-hint">
-                    Région, identifiants et activation de l'automatisation.
+                  <div className="section-title">
+                    Connexion Tuya
+                    <HelpPopover
+                      label="Connexion Tuya"
+                      documentationHref={helpDocumentation(
+                        "README.md",
+                        "tâche-smart-life-sur-alwaysdata",
+                      )}
+                    >
+                      Région, identifiants et activation de l'automatisation.
+                    </HelpPopover>
                   </div>
                   <div
                     style={{
@@ -7825,18 +7851,18 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
             <section
               id="settings-source-colors"
               className="settings-cluster"
-              aria-labelledby="nav-settings-source-colors"
+              aria-labelledby="settings-title-source-colors"
             >
             <div className="settings-cluster__header">
               <div>
                 <div className="settings-cluster__eyebrow">Palette</div>
-                <h2 className="settings-cluster__title">
+                <h1 id="settings-title-source-colors" className="settings-cluster__title">
                   Couleurs des paiements
                   <HelpPopover label="Couleurs des paiements">
                     Les couleurs des plateformes se règlent dans{" "}
                     <Link to="/parametres/canaux-reservation">Canaux de réservation</Link>.
                   </HelpPopover>
-                </h2>
+                </h1>
               </div>
             </div>
             <div className="settings-cluster__grid">
@@ -8010,19 +8036,19 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
             <section
               id="settings-team"
               className="settings-cluster"
-              aria-labelledby="nav-settings-team"
+              aria-labelledby="settings-title-team"
             >
             <div className="settings-cluster__header">
               <div>
                 <div className="settings-cluster__eyebrow">Équipe</div>
-                <h2 className="settings-cluster__title">
+                <h1 id="settings-title-team" className="settings-cluster__title">
                   Gestionnaires et répartition
-                </h2>
+                  <HelpPopover label="Gestionnaires">
+                    Ajoutez rapidement des gestionnaires et gardez une lecture claire de leur
+                    couverture sur les gîtes.
+                  </HelpPopover>
+                </h1>
               </div>
-              <p className="settings-cluster__text">
-                Ajoutez rapidement des gestionnaires et gardez une lecture
-                claire de leur couverture sur les gîtes.
-              </p>
             </div>
             <div className="settings-cluster__grid">
               <div className="card settings-card settings-card--sand settings-card--span-4">
@@ -8128,16 +8154,18 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
             <section
               id="settings-ical-sources"
               className="settings-cluster"
-              aria-labelledby="nav-settings-ical-sources"
+              aria-labelledby="settings-title-ical-sources"
             >
             <div className="settings-cluster__header">
               <div>
                 <div className="settings-cluster__eyebrow">Distribution</div>
-                <h2 className="settings-cluster__title">Sources iCal</h2>
+                <h1 id="settings-title-ical-sources" className="settings-cluster__title">
+                  Sources iCal
+                  <HelpPopover label="Sources iCal">
+                    Centralisez les sources entrantes et leur configuration.
+                  </HelpPopover>
+                </h1>
               </div>
-              <p className="settings-cluster__text">
-                Centralisez les sources entrantes et leur configuration.
-              </p>
             </div>
             <div className="settings-cluster__grid">
               <div className="card settings-card settings-card--blue settings-card--span-4">
@@ -8700,16 +8728,18 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
             <section
               id="settings-ical-exports"
               className="settings-cluster"
-              aria-labelledby="nav-settings-ical-exports"
+              aria-labelledby="settings-title-ical-exports"
             >
             <div className="settings-cluster__header">
               <div>
                 <div className="settings-cluster__eyebrow">Publication OTA</div>
-                <h2 className="settings-cluster__title">Exports iCal OTA</h2>
+                <h1 id="settings-title-ical-exports" className="settings-cluster__title">
+                  Exports iCal OTA
+                  <HelpPopover label="Exports iCal OTA">
+                    Gérez les flux iCal publics publiés pour les OTA.
+                  </HelpPopover>
+                </h1>
               </div>
-              <p className="settings-cluster__text">
-                Gérez les flux iCal publics publiés pour les OTA.
-              </p>
             </div>
             {icalExportsNotice && (
               <div className="note note--success">{icalExportsNotice}</div>
@@ -8721,11 +8751,13 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
                   <span className="settings-card__tag">Alexa et calendrier</span>
                   <span className="settings-card__badge">2 événements par séjour</span>
                 </div>
-                <div className="section-title">Programme des arrivées et départs</div>
-                <div className="field-hint">
-                  Ce flux réunit tous les gîtes. Chaque réservation crée un événement
-                  « Arrivée » et un événement « Départ », à l'heure du contrat ou à
-                  l'heure par défaut du gîte.
+                <div className="section-title">
+                  Programme des arrivées et départs
+                  <HelpPopover label="Programme des arrivées et départs">
+                    Le flux crée un événement d’arrivée et un de départ pour chaque
+                    réservation. Pour Alexa, ajoutez l’URL par « Autres agendas » dans Google
+                    Calendar, puis associez ce compte dans l’application Alexa.
+                  </HelpPopover>
                 </div>
                 <label className="field" style={{ marginTop: 12 }}>
                   URL iCalendar privée
@@ -8752,12 +8784,6 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
                     {resettingOperationsCalendarToken ? "Régénération..." : "Régénérer le token"}
                   </button>
                 </div>
-                <div className="field-hint" style={{ marginTop: 12 }}>
-                  Pour Alexa : ajoutez cette URL dans Google Calendar via « Autres agendas »
-                  puis « À partir de l'URL ». Associez ensuite ce compte Google dans les
-                  réglages Calendrier de l'application Alexa. Vous pourrez demander :
-                  « Alexa, quel est mon programme aujourd'hui ? »
-                </div>
                 <div className="field-hint" style={{ marginTop: 6 }}>
                   L'URL est privée : conservez-la confidentielle.
                 </div>
@@ -8769,11 +8795,13 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
                     {readyIcalExportsCount} prêt(s)
                   </span>
                 </div>
-                <div className="section-title">Exports iCal OTA</div>
-                <div className="field-hint">
-                  Publie les réservations locales et celles insérées par{" "}
-                  <code>what-today</code>. Les réservations importées depuis
-                  iCal, Pump ou CSV ne sont pas réémises.
+                <div className="section-title">
+                  Exports iCal OTA
+                  <HelpPopover label="Réservations publiées">
+                    Publie les réservations locales et celles insérées par{" "}
+                    <code>what-today</code>. Les réservations importées depuis iCal, Pump ou
+                    CSV ne sont pas réémises.
+                  </HelpPopover>
                 </div>
                 {loadingIcalExports ? (
                   <div className="field-hint" style={{ marginTop: 10 }}>
@@ -8870,19 +8898,20 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
             <section
               id="settings-ical-sync"
               className="settings-cluster"
-              aria-labelledby="nav-settings-ical-sync"
+              aria-labelledby="settings-title-ical-sync"
             >
             <div className="settings-cluster__header">
               <div>
                 <div className="settings-cluster__eyebrow">Automatisation</div>
-                <h2 className="settings-cluster__title">
+                <h1 id="settings-title-ical-sync" className="settings-cluster__title">
                   Synchronisation iCal
-                </h2>
+                  <HelpPopover label="Synchronisation iCal">
+                    Le cron iCal externe se déclenche par POST sur{" "}
+                    <code>/api/settings/ical/cron/run</code> avec un jeton Bearer. Vous pouvez
+                    aussi lancer la synchronisation depuis cet écran.
+                  </HelpPopover>
+                </h1>
               </div>
-              <p className="settings-cluster__text">
-                Pilotez le cron iCal, les imports automatiques et la
-                synchronisation immédiate.
-              </p>
             </div>
             <div className="settings-cluster__grid">
               <div className="card settings-card settings-card--blue settings-card--span-12">
@@ -8954,11 +8983,6 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
                     Dernière erreur cron: {icalCronState.last_error}
                   </div>
                 ) : null}
-                <div className="field-hint" style={{ marginTop: 8 }}>
-                  Déclenchement externe par requête POST sur{" "}
-                  <code>/api/settings/ical/cron/run</code> avec le jeton dans
-                  l’en-tête <code>Authorization: Bearer</code>.
-                </div>
                 <div className="grid-2" style={{ marginTop: 12 }}>
                   <label className="field">
                     Cron externe actif
@@ -9110,19 +9134,21 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
             <section
               id="settings-imports"
               className="settings-cluster"
-              aria-labelledby="nav-settings-imports"
+              aria-labelledby="settings-title-imports"
             >
             <div className="settings-cluster__header">
               <div>
                 <div className="settings-cluster__eyebrow">
                   Imports externes
                 </div>
-                <h2 className="settings-cluster__title">Pump</h2>
+                <h1 id="settings-title-imports" className="settings-cluster__title">
+                  Pump
+                  <HelpPopover label="Import Pump">
+                    Pump actualise son extraction avant de créer ou compléter des
+                    réservations. L’import manuel et le cron suivent les mêmes étapes.
+                  </HelpPopover>
+                </h1>
               </div>
-              <p className="settings-cluster__text">
-                Déclenchement, contrôle de session et import des réservations
-                Pump depuis un seul espace.
-              </p>
             </div>
             <div className="settings-cluster__grid">
               <div className="card settings-card settings-card--green settings-card--span-12">
@@ -9133,11 +9159,6 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
                   </span>
                 </div>
                 <div className="section-title">Import Pump</div>
-                <div className="field-hint">
-                  Déclenche un refresh dans l'automatisation Pump locale, attend
-                  une extraction exploitable, puis crée ou complète les
-                  réservations. Le cron utilise le même enchaînement.
-                </div>
                 <div className="field-hint" style={{ marginTop: 8 }}>
                   Configuration:{" "}
                   {pumpConfigDraft.baseUrl
@@ -9692,30 +9713,36 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
                       <option value="1">Oui</option>
                     </select>
                   </label>
-                  <label className="field">
-                    Durée scroll manuel (ms)
-                    <input
-                      type="number"
-                      min={0}
-                      max={600000}
-                      value={pumpConfigDraft.manualScrollDuration}
-                      onChange={(event) =>
-                        setPumpConfigDraft((previous) => ({
-                          ...previous,
-                          manualScrollDuration: Math.min(
-                            600000,
-                            Math.max(0, Number(event.target.value || 0)),
-                          ),
-                        }))
-                      }
-                      disabled={
-                        savingPumpConfig ||
-                        testingPumpConnection ||
-                        testingPumpScrollTarget ||
-                        !pumpConfigDraft.manualScrollMode
-                      }
-                    />
-                  </label>
+                  <div className="help-field">
+                    <label className="field">
+                      Durée scroll manuel (ms)
+                      <input
+                        type="number"
+                        min={0}
+                        max={600000}
+                        value={pumpConfigDraft.manualScrollDuration}
+                        onChange={(event) =>
+                          setPumpConfigDraft((previous) => ({
+                            ...previous,
+                            manualScrollDuration: Math.min(
+                              600000,
+                              Math.max(0, Number(event.target.value || 0)),
+                            ),
+                          }))
+                        }
+                        disabled={
+                          savingPumpConfig ||
+                          testingPumpConnection ||
+                          testingPumpScrollTarget ||
+                          !pumpConfigDraft.manualScrollMode
+                        }
+                      />
+                    </label>
+                    <HelpPopover label="Mode de connexion Pump">
+                      Le mode <code>persisted-only</code> réutilise une session Playwright
+                      importée. Le mot de passe n’est utilisé qu’en mode legacy.
+                    </HelpPopover>
+                  </div>
                   <label className="field">
                     Dossier de sortie optionnel
                     <input
@@ -9735,15 +9762,6 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
                       placeholder="/chemin/vers/un/dossier"
                     />
                   </label>
-                </div>
-                <div className="field-hint" style={{ marginTop: 8 }}>
-                  Le mode recommandé est <code>persisted-only</code>: le serveur
-                  réutilise une session Playwright existante et n'essaie plus de
-                  reconstruire la connexion via les boutons de la source.
-                </div>
-                <div className="field-hint" style={{ marginTop: 8 }}>
-                  Le mot de passe n'est utilisé que pour le mode legacy. En
-                  phase 1, privilégiez l'import/export de session persistée.
                 </div>
                 <details
                   className="settings-sources-accordion"

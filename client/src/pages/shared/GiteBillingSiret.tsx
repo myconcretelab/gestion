@@ -1,3 +1,5 @@
+import HelpPopover from "./HelpPopover";
+import helpDocumentation from "./helpDocumentation";
 import type { FiscalEstablishmentOption } from "../../utils/types";
 
 export default function GiteBillingSiret({
@@ -9,19 +11,24 @@ export default function GiteBillingSiret({
 }) {
   return (
     <div className="field">
-      <label htmlFor="gite-billing-siret">
-        SIRET de l’établissement facturant
-      </label>
+      <div>
+        <label htmlFor="gite-billing-siret">SIRET de l’établissement facturant</label>
+        <HelpPopover
+          label="SIRET de l’établissement facturant"
+          documentationHref={helpDocumentation(
+            "docs/fiscal-establishments-gites.md",
+            "utilisation",
+          )}
+        >
+          Le SIRET est partagé par les gîtes rattachés au même établissement.
+        </HelpPopover>
+      </div>
       <input
         id="gite-billing-siret"
         value={establishment?.siret ?? ""}
         readOnly
         placeholder="À renseigner dans l’établissement"
       />
-      <span className="field-hint">
-        Repris de l’établissement sélectionné : une seule valeur partagée par
-        les gîtes qui en dépendent.
-      </span>
       <a
         href={`/parametres/entreprises${giteId ? `?gite=${encodeURIComponent(giteId)}` : ""}`}
         target="_blank"

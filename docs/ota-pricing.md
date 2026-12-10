@@ -9,6 +9,10 @@ Les relevés fournis correspondent aux règles suivantes :
 
 Aucun taux ni date d’effet n’est imposé automatiquement aux réglages existants.
 
+La fiche de réservation affiche le brut de la plateforme, sa commission et son net quand le calcul est disponible. Un montant déduit du taux daté est indiqué comme estimé. Si la base du prix reste inconnue, ouvrez la saisie brut/net depuis la ligne de commission. Pour un prix importé en net, le décompte distingue le total saisi du brut de la plateforme.
+
+Si aucun taux ne s’applique, **Définir un taux** ajoute une commission datée dans les paramètres du canal, avec les droits de modification des paramètres. Les taux existants et les montants enregistrés sur les réservations sont conservés.
+
 Dans le détail des règlements d’une réservation de plateforme, **Saisir un prix brut ou un net propriétaire** présente deux choix : **Brut** et **Net propriétaire**. Un seul montant est obligatoire. Cocher ensuite les options comprises dans le versement : leurs tarifs proviennent de l’application, avec la quantité existante ou une quantité initiale de un. Les quantités de lits, de personnes ou d’animaux peuvent être ajustées ; le tarif des animaux tient compte du nombre de nuits. Il est possible de cocher une prestation directement dans ce formulaire, sans l’activer au préalable ailleurs.
 
 Pour Gîtes de France, saisir 1 750 € en brut (la ligne « Prix location ») ou 1 830 € en net et cocher 120 € de ménage et neuf lits à 15 €. Les deux saisies donnent 1 750 € d’hébergement, 255 € d’options, 175 € de commission et 1 830 € nets.

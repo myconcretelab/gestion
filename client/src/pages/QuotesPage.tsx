@@ -1,3 +1,4 @@
+import HelpPopover from "./shared/HelpPopover";
 import {
   calculateQuoteProposal,
   quoteDocumentSchema,
@@ -533,10 +534,10 @@ function Catalog({
       <summary>
         Catalogue d’articles et prestations{" "}
         <span>{catalog.filter((item) => item.active).length} actifs</span>
+        <HelpPopover label="Catalogue d’articles et prestations">
+          Les prix copiés dans un devis restent ceux proposés à ce client.
+        </HelpPopover>
       </summary>
-      <p className="field-hint">
-        Les prix copiés dans un devis restent ceux proposés à ce client.
-      </p>
       <div className="quote-form-grid">
         <label>
           Nom

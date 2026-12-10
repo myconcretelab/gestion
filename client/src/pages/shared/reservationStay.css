@@ -1,0 +1,216 @@
+.desktop-reservation-dialog {
+  --reservation-label: color-mix(in srgb, var(--muted) 76%, var(--card));
+}
+
+.desktop-reservation-dialog :is(label, legend, .field, .reservation-dialog__summary-item small) {
+  color: var(--reservation-label);
+  font-weight: 400;
+}
+
+.desktop-reservation-dialog .tourist-tax-switch strong {
+  font-weight: 400;
+}
+
+.desktop-reservation-dialog :is(input, select, textarea, .field > strong) {
+  color: var(--ink);
+}
+
+@media (prefers-contrast: more) {
+  .desktop-reservation-dialog {
+    --reservation-label: var(--ink);
+  }
+}
+
+.reservation-stay__facts .field :is(input, select) {
+  min-height: 34px;
+  padding: 4px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.reservation-stay__facts .field :is(input, select):focus {
+  border-bottom-color: var(--primary);
+  outline: 2px solid var(--primary-soft);
+  outline-offset: 2px;
+}
+
+.table.reservation-price__table,
+.table.reservation-options-table {
+  margin-top: 0;
+}
+
+.reservation-price__table :is(th, td),
+.reservation-options-table :is(th, td) {
+  border-color: var(--border);
+}
+
+.reservation-price__table th {
+  font-weight: 600;
+}
+.reservation-price__table tbody th {
+  color: var(--reservation-label);
+  font-weight: 400;
+}
+.reservation-price__table .reservation-price__amount,
+.reservation-options-table .reservation-options-table__amount {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.reservation-price__table .reservation-price__calculation {
+  color: var(--muted);
+  font-size: 0.79rem;
+}
+.reservation-price__calculation small {
+  display: block;
+  margin-top: 2px;
+}
+.reservation-price__table tfoot {
+  background: var(--primary-soft);
+}
+.reservation-price__table tfoot :is(th, td) {
+  font-weight: 700;
+}
+.reservation-price__table .reservation-price__commission {
+  background: var(--subtle);
+}
+.reservation-price__table .reservation-price__commission :is(th, td) {
+  font-weight: 400;
+}
+.reservation-price__table .reservation-price__commission-start :is(th, td) {
+  border-top: 2px solid var(--border);
+}
+.reservation-price__commission-editor {
+  display: grid;
+  gap: 8px;
+}
+.reservation-price__commission-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.reservation-price__table .reservation-price__commission-fields input {
+  width: 100%;
+}
+.reservation-price__subtotal {
+  background: var(--subtle);
+}
+.reservation-price__subtotal .reservation-price__amount {
+  font-weight: 600;
+}
+.reservation-price__table .reservation-price__edit {
+  padding: 2px 3px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink);
+  box-shadow: none;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+}
+.reservation-price__table .reservation-price__edit:hover {
+  color: var(--primary-ink);
+}
+.reservation-price__tax summary {
+  width: fit-content;
+  color: var(--muted);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.reservation-price__tax[open] summary {
+  margin-bottom: 8px;
+}
+
+.reservation-options-table-wrap {
+  min-width: 0;
+}
+.reservation-options-table {
+  min-width: 580px;
+}
+.reservation-options-table thead th {
+  background: var(--subtle);
+  color: var(--reservation-label);
+  font-size: 0.76rem;
+  font-weight: 400;
+}
+.reservation-options-table tbody th {
+  font-weight: 600;
+}
+.reservation-options-table tbody tr:hover {
+  background: var(--subtle);
+}
+.reservation-options-table .reservation-options-table__inactive :is(th, td) {
+  color: var(--muted);
+}
+.reservation-options-table__rate {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 3px 6px;
+}
+.reservation-options-table__rate small {
+  color: var(--muted);
+}
+.reservation-options-table input[type="checkbox"] {
+  accent-color: var(--primary);
+}
+.reservation-options-table :is(input:not([type="checkbox"]), select),
+.reservation-price__table input {
+  max-width: 100%;
+  min-height: 30px;
+  padding: 3px 6px;
+  border: 1px solid var(--field-border);
+  border-radius: 6px;
+  background: var(--field-bg);
+  box-shadow: none;
+  font: inherit;
+}
+.reservation-options-table__quantity {
+  width: 4rem;
+}
+.reservation-options-table__price,
+.reservation-price__table input {
+  width: 6rem;
+  text-align: right;
+}
+.reservation-options-table tfoot th,
+.reservation-options-table tfoot td {
+  font-weight: 700;
+}
+
+@media (max-width: 740px) {
+  .reservation-options-table-wrap {
+    overflow-x: auto;
+  }
+}
+
+@media (min-width: 850px) {
+  .reservation-stay--priced {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  .reservation-stay--priced > fieldset:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .reservation-stay--priced .reservation-stay__contacts > h3 {
+    display: flex;
+    min-height: 26px;
+    align-items: center;
+  }
+
+  .desktop-reservation-dialog .reservation-stay--priced .reservation-stay__facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 10px;
+  }
+
+  .desktop-reservation-dialog .reservation-stay--priced .reservation-dialog__date-picker {
+    inset-inline: 0 auto;
+  }
+}

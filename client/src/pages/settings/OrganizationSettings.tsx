@@ -1,3 +1,4 @@
+import HelpPopover from "../shared/HelpPopover";
 import { useEffect, useState } from "react";
 import { apiFetch } from "../../utils/api";
 import type { OrganizationProfile } from "../../utils/installation";
@@ -27,7 +28,12 @@ export default function OrganizationSettings() {
     catch (e) { setError(e instanceof Error ? e.message : "Enregistrement impossible."); }
     finally { setSaving(false); }
   };
-  return <section className="settings-cluster"><div className="settings-cluster__header"><div><div className="settings-cluster__eyebrow">Identité centrale</div><h2>Organisation</h2></div><p>Ces valeurs alimentent les impressions, les pages publiques et les communications.</p></div>
+  return <section className="settings-cluster"><div className="settings-cluster__header"><div><div className="settings-cluster__eyebrow">Identité centrale</div><h2>
+    Organisation
+    <HelpPopover label="Organisation">
+      Ces valeurs alimentent les impressions, les pages publiques et les communications.
+    </HelpPopover>
+  </h2></div></div>
     <div className="card form-grid">{fields.map(([key, label, type]) => <label className="field" key={key}>{label}<input type={type ?? "text"} value={value[key]} onChange={(e) => setValue({ ...value, [key]: e.target.value })} /></label>)}</div>
     {error ? <div className="note">{error}</div> : null}<div className="actions"><button type="button" disabled={saving} onClick={() => void save()}>{saving ? "Enregistrement…" : "Enregistrer"}</button></div>
   </section>;

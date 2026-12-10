@@ -1,3 +1,5 @@
+import HelpPopover from "../../../pages/shared/HelpPopover";
+import helpDocumentation from "../../../pages/shared/helpDocumentation";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   Link,
@@ -107,6 +109,15 @@ export default function ReportAllocationEditor({
     <>
       <ReportPageHeader
         title="Ventiler les prestations"
+        help={
+          <HelpPopover
+            label="Ventilation des prestations"
+            documentationHref={helpDocumentation("docs/reports.md", "sources-et-calculs")}
+          >
+            Répartissez ce montant entre les catégories. Cette ventilation s’applique aux
+            rapports de la réservation ; le prix total reste identique.
+          </HelpPopover>
+        }
         back={{ to: back, label: "Revenir au rapport" }}
         meta={
           source ? (
@@ -129,11 +140,6 @@ export default function ReportAllocationEditor({
           <p>
             Prestations enregistrées sur la réservation :{" "}
             <strong>{format(source.totalCents)}</strong>
-          </p>
-          <p className="rp-muted">
-            Répartissez ce montant entre les catégories. Cette ventilation
-            s’applique aux rapports de la réservation ; le prix total reste
-            identique.
           </p>
           {categories.map((category) => (
             <label className="rp-field" key={category.id}>

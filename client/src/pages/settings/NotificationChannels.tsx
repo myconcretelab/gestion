@@ -1,3 +1,5 @@
+import HelpPopover from "../shared/HelpPopover";
+import helpDocumentation from "../shared/helpDocumentation";
 import { useEffect, useState, type FormEvent } from "react";
 import type { AppUser } from "../../utils/auth";
 import { Link } from "react-router-dom";
@@ -212,29 +214,44 @@ function TelegramChannel() {
                 </div>
               </fieldset>
             )}
-            <label className="field">
-              Autres identifiants de chat
-              <textarea
-                rows={2}
-                value={chatIds}
-                onChange={(event) => setChatIds(event.target.value)}
-              />
-              <span className="field-hint">
-                Un identifiant par ligne. Pour un groupe, utilisez l’identifiant
-                de son chat.
-              </span>
-            </label>
-            <label className="field">
-              Mentions pour un gîte vérifié
-              <input
-                value={mentions}
-                onChange={(event) => setMentions(event.target.value)}
-                placeholder="@pseudo"
-              />
-              <span className="field-hint">
+            <div className="help-field">
+              <label className="field">
+                Autres identifiants de chat
+                <textarea
+                  rows={2}
+                  value={chatIds}
+                  onChange={(event) => setChatIds(event.target.value)}
+                />
+              </label>
+              <HelpPopover
+                label="Autres identifiants de chat"
+                documentationHref={helpDocumentation(
+                  "README.md",
+                  "notifications-sur-téléphone-et-ordinateur",
+                )}
+              >
+                Un identifiant par ligne. Pour un groupe, utilisez l’identifiant de son chat.
+              </HelpPopover>
+            </div>
+            <div className="help-field">
+              <label className="field">
+                Mentions pour un gîte vérifié
+                <input
+                  value={mentions}
+                  onChange={(event) => setMentions(event.target.value)}
+                  placeholder="@pseudo"
+                />
+              </label>
+              <HelpPopover
+                label="Mentions Telegram"
+                documentationHref={helpDocumentation(
+                  "README.md",
+                  "notifications-sur-téléphone-et-ordinateur",
+                )}
+              >
                 Séparez les pseudos Telegram par des virgules.
-              </span>
-            </label>
+              </HelpPopover>
+            </div>
             <div className="actions">
               <button type="submit" disabled={!dirty}>
                 Enregistrer
@@ -353,20 +370,28 @@ function EmailChannel() {
       {state && (
         <form onSubmit={save}>
           <fieldset disabled={busy} className="owner-notification-fields">
-            <label className="field">
-              Adresses des destinataires
-              <textarea
-                rows={3}
-                value={emails}
-                onChange={(event) => setEmails(event.target.value)}
-                placeholder="Une adresse par ligne"
-              />
-              <span className="field-hint">
-                Laissez vide pour utiliser les adresses habituelles des gîtes ou
-                des comptes propriétaires. Le test utilise les adresses
-                enregistrées ici ou celles des comptes propriétaires.
-              </span>
-            </label>
+            <div className="help-field">
+              <label className="field">
+                Adresses des destinataires
+                <textarea
+                  rows={3}
+                  value={emails}
+                  onChange={(event) => setEmails(event.target.value)}
+                  placeholder="Une adresse par ligne"
+                />
+              </label>
+              <HelpPopover
+                label="Adresses des destinataires"
+                documentationHref={helpDocumentation(
+                  "README.md",
+                  "notifications-sur-téléphone-et-ordinateur",
+                )}
+              >
+                Laissez vide pour utiliser les adresses habituelles des gîtes ou des comptes
+                propriétaires. Le test utilise les adresses enregistrées ici ou celles des
+                comptes propriétaires.
+              </HelpPopover>
+            </div>
             <div className="actions">
               <button type="submit" disabled={!dirty}>
                 Enregistrer

@@ -6,7 +6,7 @@ import { loadReservationPaymentTracking, setReservationBookingSource, hasRecorde
 import { reservationPaymentsForIds } from "../modules/bookingPayments/contracts.js";
 import { createTouristTaxStayForSource, applyTouristTaxCollection, parseTouristTaxSettings } from "@contrats/shared";
 import { newReservationTouristTax, readTouristTaxCollectionSettings } from "../services/touristTaxCollection.js";
-import { Router } from "express";
+import { Router, type Request } from "express";
 import crypto from "node:crypto";
 import { addDays, format } from "date-fns";
 import { Prisma } from "@prisma/client";
@@ -47,6 +47,8 @@ import {
 } from "../utils/reservationOrigin.js";
 import { notifyGiteChecked } from "../services/ownerNotificationEvents.js";
 import { getAuthenticatedAppUser } from "../services/serverAuth.js";
+import { hasBusinessPermission } from "../services/accessControl.js";
+import type { AppUserSummary } from "../services/appUsers.js";
 import { verifyScopedApiToken } from "../services/apiTokens.js";
 import { recordCleaningCheckIntervention, removeUnpaidCleaningCheckIntervention } from "../services/userInterventions.js";
 import { sendSmtpMail } from "../services/mailer.js";
@@ -1058,8 +1060,17 @@ const loadLinkedContracts = async (reservationIds: string[]) => {
   });
 };
 
+const reservationDocumentAccess = (req: Request, user?: AppUserSummary) => {
+  if (req.query?.documents !== "1") return undefined;
+  return {
+    contracts: !user || (user.permissions.canViewAmounts && hasBusinessPermission(user, "contracts:read")),
+    invoices: !user || (user.permissions.canViewAmounts && hasBusinessPermission(user, "invoices:read")),
+  };
+};
+
 const attachLinkedContractsToReservations = async <T extends { id: string; stay_group_id?: string | null }>(
   reservations: T[],
+  documentAccess?: ReturnType<typeof reservationDocumentAccess>,
 ) => {
   if (reservations.length === 0) {
     return reservations.map((reservation) => ({
@@ -1143,6 +1154,7 @@ const attachLinkedContractsToReservations = async <T extends { id: string; stay_
 
   const linkedInvoiceByReservationId = new Map<string, { id: string; numero_facture: string }>();
   const linkedInvoiceByGroupId = new Map<string, { id: string; numero_facture: string }>();
+  const invoiceLinks: Array<{ ids: Set<string>; invoice: { id: string; numero_facture: string } }> = [];
   for (const invoice of invoices) {
     const linkedIds = new Set([
       ...(invoice.reservation_id ? [invoice.reservation_id] : []),
@@ -1150,6 +1162,7 @@ const attachLinkedContractsToReservations = async <T extends { id: string; stay_
         .map((item) => item.reservation_id),
     ]);
     const linkedInvoice = { id: invoice.id, numero_facture: invoice.numero_facture };
+    if (documentAccess?.invoices) invoiceLinks.push({ ids: linkedIds, invoice: linkedInvoice });
     for (const reservationId of linkedIds) {
       if (!linkedInvoiceByReservationId.has(reservationId)) {
         linkedInvoiceByReservationId.set(reservationId, linkedInvoice);
@@ -1173,13 +1186,23 @@ const attachLinkedContractsToReservations = async <T extends { id: string; stay_
       linkedInvoiceByReservationId.get(reservation.id) ??
       (reservation.stay_group_id ? linkedInvoiceByGroupId.get(reservation.stay_group_id) : null) ??
       null,
+    ...(documentAccess ? {
+      linked_documents: {
+        contracts: documentAccess.contracts ? contracts.filter((contract) => contract.reservation_id === reservation.id || (
+          reservation.stay_group_id && contract.reservation_id && reservationGroupById.get(contract.reservation_id) === reservation.stay_group_id
+        )).map(({ id, numero_contrat }) => ({ id, numero_contrat })) : [],
+        invoices: invoiceLinks.filter(({ ids }) => ids.has(reservation.id) || (
+          reservation.stay_group_id && groupedReservationRows.some((row) => row.stay_group_id === reservation.stay_group_id && ids.has(row.id))
+        )).map(({ invoice }) => invoice),
+      },
+    } : {}),
   }));
 };
 
-const hydrateReservationWithLinkedContract = async (reservation: any) => {
+const hydrateReservationWithLinkedContract = async (reservation: any, documentAccess?: ReturnType<typeof reservationDocumentAccess>) => {
   const [hydrated] = await attachLinkedContractsToReservations([
     hydrateReservation(reservation),
-  ]);
+  ], documentAccess);
   return hydrated;
 };
 
@@ -2246,7 +2269,7 @@ router.get("/:id", async (req, res, next) => {
       return res.status(404).json({ error: "Réservation introuvable" });
     }
 
-    return res.json(await hydrateReservationWithLinkedContract(reservation));
+    return res.json(await hydrateReservationWithLinkedContract(reservation, reservationDocumentAccess(req, res.locals?.authenticatedAppUser)));
   } catch (err) {
     next(err);
   }
@@ -2611,6 +2634,7 @@ router.post("/:id/split", async (req, res, next) => {
 
 router.put("/:id", async (req, res, next) => {
   try {
+    const documentAccess = reservationDocumentAccess(req, res.locals?.authenticatedAppUser);
     const existing = await prisma.reservation.findUnique({ where: { id: req.params.id } });
     if (!existing) return res.status(404).json({ error: "Réservation introuvable" });
 
@@ -2721,7 +2745,7 @@ router.put("/:id", async (req, res, next) => {
     });
 
     if (outcome.conflicts) return res.status(409).json(buildConflictPayload(outcome.conflicts));
-    return res.json(await hydrateReservationWithLinkedContract(outcome.reservation));
+    return res.json(await hydrateReservationWithLinkedContract(outcome.reservation, documentAccess));
   } catch (err) {
     next(err);
   }

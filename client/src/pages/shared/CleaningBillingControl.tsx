@@ -1,3 +1,5 @@
+import HelpPopover from "./HelpPopover";
+import helpDocumentation from "./helpDocumentation";
 import type { CleaningBillingMode } from "@contrats/shared";
 
 type Props = {
@@ -14,7 +16,16 @@ const choices: { value: CleaningBillingMode; label: string }[] = [
 export default function CleaningBillingControl({ value, onChange }: Props) {
   return (
     <div className="cleaning-billing">
-      <span className="cleaning-billing__label">Facturation du ménage</span>
+      <span className="cleaning-billing__label">
+        Facturation du ménage
+        <HelpPopover
+          label="Facturation du ménage"
+          documentationHref={helpDocumentation("README.md", "ménages")}
+        >
+          En supplément ajoute le forfait au séjour. « Inclus » indique que le prix saisi
+          comprend déjà le ménage. « Offert » indique que la prestation est gratuite.
+        </HelpPopover>
+      </span>
       <div
         className="cleaning-billing__choices"
         role="group"
@@ -31,13 +42,6 @@ export default function CleaningBillingControl({ value, onChange }: Props) {
           </button>
         ))}
       </div>
-      <span className="field-hint" aria-live="polite">
-        {value === "included"
-          ? "Déjà compris dans le prix saisi, notamment via l’OTA. Aucun supplément."
-          : value === "gift"
-            ? "Prestation offerte au client. Aucun supplément."
-            : "Le forfait ménage s’ajoute au prix du séjour."}
-      </span>
     </div>
   );
 }

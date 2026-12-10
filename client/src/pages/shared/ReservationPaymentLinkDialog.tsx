@@ -1,3 +1,5 @@
+import HelpPopover from "./HelpPopover";
+import helpDocumentation from "./helpDocumentation";
 import "./ReservationPaymentLinkDialog.css";
 import { useEffect, useRef, useState } from "react";
 import { apiFetch, isAbortError } from "../../utils/api";
@@ -224,8 +226,15 @@ export default function ReservationPaymentLinkDialog({
                 </p>
               ) : null}
               <p className="field-hint">
-                Valable jusqu’au {formatDate(link.expires_at)}. Le paiement sera
-                enregistré automatiquement sur cette réservation.
+                Valable jusqu’au {formatDate(link.expires_at)}.
+                <HelpPopover
+                  label="Partage du lien de paiement"
+                  documentationHref={helpDocumentation("docs/booking-payments.md", "liens-courts-depuis-une-réservation")}
+                >
+                  Le règlement est enregistré automatiquement sur cette
+                  réservation. Vous pouvez modifier le message prérempli avant
+                  de l’envoyer.
+                </HelpPopover>
               </p>
               {local ? (
                 <p className="note">
@@ -234,10 +243,9 @@ export default function ReservationPaymentLinkDialog({
                   activé sur le site en ligne.
                 </p>
               ) : null}
-              {link.status === "active" && !busy ? <>
+              {link.status === "active" && !busy ? (
                 <ReservationPaymentLinkShareActions reservation={reservation} link={link} />
-                <p className="field-hint">Le message est prérempli dans votre application. Vous pouvez le modifier avant de l’envoyer.</p>
-              </> : null}
+              ) : null}
               <div className="actions">
                 <button
                   type="button"

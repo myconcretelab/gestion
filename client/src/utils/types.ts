@@ -429,6 +429,10 @@ export type Reservation = {
   linked_contract?: ReservationLinkedContract | null;
   movement_hours?: { arrival?: string | null; departure?: string | null };
   linked_invoice?: { id: string; numero_facture: string } | null;
+  linked_documents?: {
+    contracts: Array<Pick<ReservationLinkedContract, "id" | "numero_contrat">>;
+    invoices: Array<{ id: string; numero_facture: string }>;
+  };
 };
 
 export type SeasonRate = {

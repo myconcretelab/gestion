@@ -1,3 +1,5 @@
+import HelpPopover from "./shared/HelpPopover";
+import helpDocumentation from "./shared/helpDocumentation";
 import { useEffect, useState } from "react";
 import { apiFetch } from "../utils/api";
 import { APP_PAGES, type AppPageId, type AppUser, type AppUserRole, type AppUserStatus, type ServerAuthSession } from "../utils/auth";
@@ -94,8 +96,12 @@ function StatusPresetEditor({ preset, disabled, onChange }: {
     ...preset, pageAccess: checked ? [...new Set([...preset.pageAccess, page])] : preset.pageAccess.filter((item) => item !== page),
   });
   return <div className="user-editor status-preset-editor">
-    <p className="contract-return-drawer__intro">L’enregistrement applique ces droits à tous les utilisateurs ayant ce statut.</p>
-    <fieldset className="user-editor__fieldset contract-return-drawer__section"><legend>Droits</legend><div className="user-permissions">
+    <fieldset className="user-editor__fieldset contract-return-drawer__section"><legend>
+      Droits
+      <HelpPopover label="Droits associés au statut">
+        L’enregistrement applique ces droits à tous les utilisateurs ayant ce statut.
+      </HelpPopover>
+    </legend><div className="user-permissions">
       <SwitchRow title="Écriture" description="Créer, modifier et supprimer." checked={preset.canWrite} disabled={disabled} onChange={(checked) => onChange({ ...preset, canWrite: checked })} />
       <SwitchRow title="Montants en euros" description="Afficher tous les chiffres financiers." checked={preset.canViewAmounts} disabled={disabled} onChange={(checked) => onChange({ ...preset, canViewAmounts: checked })} />
     </div></fieldset>
@@ -125,20 +131,39 @@ function UserEditor({ draft, statusPresets, cleaningRateGites, disabled, onChang
       <label className="field">Adresse<textarea rows={2} value={draft.adresse} disabled={disabled} onChange={(e) => onChange({ ...draft, adresse: e.target.value })} /></label>
     </div>
     </fieldset>
-    <fieldset className="user-editor__fieldset"><legend>Connexion personnelle</legend><div className="grid-2 user-settings-form">
+    <fieldset className="user-editor__fieldset"><legend>
+      Connexion personnelle
+      <HelpPopover label="Connexion personnelle">
+        Les propriétaires / administrateurs peuvent définir un nouveau mot de passe pour
+        n’importe quel utilisateur. Le changement révoque toutes les sessions de ce compte.
+      </HelpPopover>
+    </legend><div className="grid-2 user-settings-form">
       <label className="field">Identifiant de connexion<input autoComplete="off" value={draft.loginId} disabled={disabled} onChange={(e) => onChange({ ...draft, loginId: e.target.value })} /></label>
       <label className="field">{draft.loginId ? "Nouveau mot de passe (facultatif)" : "Mot de passe initial"}<input type="password" autoComplete="new-password" value={draft.password} disabled={disabled} onChange={(e) => onChange({ ...draft, password: e.target.value })} placeholder="12 caractères minimum" /></label>
-    </div><p className="field-hint">Les propriétaires / administrateurs peuvent définir un nouveau mot de passe pour n’importe quel utilisateur. Le changement révoque toutes les sessions de ce compte.</p></fieldset>
-    <fieldset className="user-editor__fieldset"><legend>Statuts</legend><div className="user-role-grid">
+    </div></fieldset>
+    <fieldset className="user-editor__fieldset"><legend>
+      Statuts
+      <HelpPopover label="Statuts">
+        Sans statut métier, l’utilisateur conserve des droits personnalisés.
+      </HelpPopover>
+    </legend><div className="user-role-grid">
       <SwitchRow title="Propriétaire / administrateur" description="Accès complet, gestion des comptes et réinitialisation de tous les mots de passe." checked={owner} disabled={disabled} onChange={(checked) => onChange(applyRole(draft, "owner", checked, statusPresets))} />
       <SwitchRow title="Intervenant" description="Ménages attribués, saisie des heures et taux horaire." checked={worker} disabled={disabled} onChange={(checked) => onChange(applyRole(draft, "worker", checked, statusPresets))} />
-    </div>{draft.roles.length === 0 ? <p className="field-hint">Sans statut métier, cet utilisateur conserve des droits personnalisés.</p> : null}</fieldset>
-    {worker ? <fieldset className="user-editor__fieldset"><legend>Paramètres intervenant</legend><div className="grid-2">
+    </div></fieldset>
+    {worker ? <fieldset className="user-editor__fieldset"><legend>
+      Paramètres intervenant
+      <HelpPopover
+        label="Paramètres intervenant"
+        documentationHref={helpDocumentation("README.md", "ménages")}
+      >
+        Ménage complet : le forfait de la fiche du gîte s’applique. Renseignez un montant
+        uniquement pour le remplacer pour cet intervenant.
+      </HelpPopover>
+    </legend><div className="grid-2">
       <label className="field">Taux horaire (€)<input inputMode="decimal" value={draft.hourlyRate} disabled={disabled} onChange={(e) => onChange({ ...draft, hourlyRate: e.target.value })} /></label>
       <label className="field">Forfait par contrôle ménage (€)<input inputMode="decimal" value={draft.cleaningCheckRate} disabled={disabled} onChange={(e) => onChange({ ...draft, cleaningCheckRate: e.target.value })} /></label>
       <SwitchRow title="Afficher sur Aujourd’hui" description="Permettre la saisie rapide des heures." checked={draft.showOnToday} disabled={disabled} onChange={(checked) => onChange({ ...draft, showOnToday: checked })} />
     </div>
-    <p className="field-hint">Ménage complet : le forfait de la fiche du gîte s’applique. Renseignez un montant uniquement pour le remplacer pour cet intervenant.</p>
     <div className="grid-2 user-settings-form">
       {cleaningRateGites.map((gite) => <label className="field" key={gite.id}>Ménage complet · {gite.nom} (€)
         <input inputMode="decimal" value={draft.fullCleaningRates[gite.id] ?? ""} disabled={disabled}
@@ -154,9 +179,14 @@ function UserEditor({ draft, statusPresets, cleaningRateGites, disabled, onChang
       <SwitchRow title="Montants en euros" description="Afficher tous les chiffres financiers." checked={owner || draft.canViewAmounts} disabled={disabled || owner} onChange={(checked) => onChange({ ...draft, canViewAmounts: checked })} />
       <SwitchRow title="Compte actif" description="Disponible sur l’écran de connexion." checked={draft.isActive} disabled={disabled} onChange={(checked) => onChange({ ...draft, isActive: checked })} />
     </div></fieldset>
-    <fieldset className="user-editor__fieldset"><legend>Pages visibles</legend><div className="user-page-access">
+    <fieldset className="user-editor__fieldset"><legend>
+      Pages visibles
+      <HelpPopover label="Pages visibles">
+        Les propriétaires ont toujours accès à toutes les pages.
+      </HelpPopover>
+    </legend><div className="user-page-access">
       {APP_PAGES.map((page) => <SwitchRow key={page.id} title={page.label} checked={owner || draft.pageAccess.includes(page.id)} disabled={disabled || owner} onChange={(checked) => togglePage(page.id, checked)} />)}
-    </div>{owner ? <p className="field-hint">Les propriétaires ont toujours accès à toutes les pages.</p> : null}</fieldset>
+    </div></fieldset>
   </div>;
 }
 
@@ -238,10 +268,21 @@ const UserSettings = ({ currentUserId, onAuthSessionUpdated }: {
     catch (reason) { setError(reason instanceof Error ? reason.message : "Impossible de supprimer l’utilisateur."); } finally { setBusyId(null); }
   };
   const selected = users.find((user) => user.id === selectedId) ?? null;
-  return <section id="settings-users" className="settings-cluster" aria-labelledby="nav-settings-users">
-    <div className="settings-cluster__header"><div><div className="settings-cluster__eyebrow">Accès</div><h2 className="settings-cluster__title">Utilisateurs et privilèges</h2></div><p className="settings-cluster__text">Toutes les informations des personnes, leurs statuts et leurs droits sont gérés ici. Les utilisateurs propriétaires sont ensuite proposés dans les fiches des gîtes.</p></div>
+  return <section id="settings-users" className="settings-cluster" aria-labelledby="settings-title-users">
+    <div className="settings-cluster__header"><div><div className="settings-cluster__eyebrow">Accès</div><h1 id="settings-title-users" className="settings-cluster__title">
+      Utilisateurs et privilèges
+      <HelpPopover label="Utilisateurs et privilèges">
+        Les utilisateurs propriétaires sont proposés dans les fiches des gîtes.
+      </HelpPopover>
+    </h1></div></div>
     {notice ? <div className="note note--success">{notice}</div> : null}{error ? <div className="note">{error}</div> : null}
-    <div className="card user-list-card"><div className="user-list-toolbar"><div><div className="section-title">Droits par statut</div><span className="field-hint">Les propriétaires / administrateurs ont tous les droits et peuvent gérer les accès des autres utilisateurs.</span></div></div>
+    <div className="card user-list-card"><div className="user-list-toolbar"><div><div className="section-title">
+      Droits par statut
+      <HelpPopover label="Droits par statut">
+        Les propriétaires / administrateurs ont tous les droits et peuvent gérer les accès des
+        autres utilisateurs.
+      </HelpPopover>
+    </div></div></div>
       <div className="table-wrap"><table className="table user-list-table status-preset-table"><thead><tr><th>Statut</th><th>Droits</th><th>Pages</th><th className="table-actions-cell">Actions</th></tr></thead><tbody>
         {(["owner", "worker", "custom"] as AppUserStatus[]).map((status) => { const preset = statusPresets[status]; return <tr key={status} className={selectedStatus === status ? "is-selected" : ""}><td><strong>{STATUS_LABELS[status]}</strong></td><td>{preset.canWrite ? "Écriture" : "Lecture"}{preset.canViewAmounts ? " · €" : " · sans €"}</td><td>{status === "owner" ? "Toutes" : `${preset.pageAccess.length} / ${APP_PAGES.length}`}</td><td className="table-actions-cell">{preset.locked ? <span className="field-hint">Fixe</span> : <button type="button" className="table-action" onClick={() => { setError(null); setSelectedStatus(status); setSelectedId(null); setCreating(false); }}>Modifier</button>}</td></tr>; })}
       </tbody></table></div>

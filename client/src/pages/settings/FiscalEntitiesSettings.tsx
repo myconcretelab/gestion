@@ -1,3 +1,5 @@
+import HelpPopover from "../shared/HelpPopover";
+import helpDocumentation from "../shared/helpDocumentation";
 import { Link } from "react-router-dom";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
@@ -679,11 +681,19 @@ export default function FiscalEntitiesSettings() {
                     />
                   </label>
                 </div>
-                <h4 className="fiscal-group-title">Informations fiscales</h4>
-                <p className="fiscal-hint">
-                  À renseigner selon votre situation, sans choisir un régime de
-                  TVA par défaut.
-                </p>
+                <h4 className="fiscal-group-title">
+                  Informations fiscales
+                  <HelpPopover
+                    label="Informations fiscales"
+                    documentationHref={helpDocumentation(
+                      "docs/fiscal-establishments-gites.md",
+                      "utilisation",
+                    )}
+                  >
+                    À renseigner selon votre situation, sans choisir un régime de TVA par
+                    défaut.
+                  </HelpPopover>
+                </h4>
                 <div className="fiscal-form-grid fiscal-form-grid--tax">
                   <label className="field">
                     SIREN (9 chiffres)
@@ -927,24 +937,32 @@ export default function FiscalEntitiesSettings() {
                       Identité de l’établissement facturant
                     </h4>
                     <div className="fiscal-form-grid">
-                      <label className="field">
-                        Nom de l’établissement (repère dans l’application)
-                        <input
-                          required
-                          maxLength={250}
-                          value={establishmentDraft.name}
-                          onChange={(event) =>
-                            setEstablishmentDraft({
-                              ...establishmentDraft,
-                              name: event.target.value,
-                            })
-                          }
-                        />
-                        <span className="field-hint">
-                          Vous pouvez conserver le nom repris du gîte ou
-                          utiliser un nom commun à plusieurs gîtes.
-                        </span>
-                      </label>
+                      <div className="help-field">
+                        <label className="field">
+                          Nom de l’établissement (repère dans l’application)
+                          <input
+                            required
+                            maxLength={250}
+                            value={establishmentDraft.name}
+                            onChange={(event) =>
+                              setEstablishmentDraft({
+                                ...establishmentDraft,
+                                name: event.target.value,
+                              })
+                            }
+                          />
+                        </label>
+                        <HelpPopover
+                          label="Nom de l’établissement"
+                          documentationHref={helpDocumentation(
+                            "docs/fiscal-establishments-gites.md",
+                            "utilisation",
+                          )}
+                        >
+                          Vous pouvez conserver le nom repris du gîte ou utiliser un nom
+                          commun à plusieurs gîtes.
+                        </HelpPopover>
+                      </div>
                       <label className="field">
                         SIRET (14 chiffres)
                         <input
@@ -996,7 +1014,19 @@ export default function FiscalEntitiesSettings() {
             className="fiscal-panel"
           >
             <div className="fiscal-panel-header">
-              <h3>3. Récapitulatif de facturation</h3>
+              <h3>
+                3. Récapitulatif de facturation
+                <HelpPopover
+                  label="Récapitulatif de facturation"
+                  documentationHref={helpDocumentation(
+                    "docs/fiscal-establishments-gites.md",
+                    "garanties",
+                  )}
+                >
+                  Ce relevé vérifie la présence des informations de base, pas l’éligibilité
+                  fiscale ni la conformité à SuperPDP.
+                </HelpPopover>
+              </h3>
               <p>
                 Vérifiez qui facture chaque gîte et les informations restant à
                 compléter. Les rattachements se modifient dans le volet
@@ -1098,10 +1128,6 @@ export default function FiscalEntitiesSettings() {
                     </table>
                   </div>
                 )}
-                <p className="field-hint">
-                  Ce relevé vérifie la présence des informations de base, pas
-                  l’éligibilité fiscale ni la conformité à SuperPDP.
-                </p>
                 <button
                   type="button"
                   className="secondary"

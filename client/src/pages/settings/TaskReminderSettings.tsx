@@ -1,3 +1,5 @@
+import HelpPopover from "../shared/HelpPopover";
+import helpDocumentation from "../shared/helpDocumentation";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch } from "../../utils/api";
@@ -49,11 +51,17 @@ export default function TaskReminderSettings() {
         <div className="settings-cluster__eyebrow">
           Organisation du quotidien
         </div>
-        <h2>Tâches & rappels</h2>
-        <p className="field-hint">
-          Un petit coup de pouce, au bon moment. Les deux urgences attendent le
-          prochain départ des locataires avant d’envoyer leur premier message.
-        </p>
+        <h2>
+          Tâches & rappels
+          <HelpPopover
+            label="Règles de rappel"
+            documentationHref={helpDocumentation("README.md", "urgence-des-tâches-rapides")}
+          >
+            Les tâches urgentes attendent le prochain départ. L’heure de départ vient du
+            contrat ou, à défaut, du gîte, dans le fuseau de Paris. Le niveau d’urgence se
+            choisit sur chaque tâche.
+          </HelpPopover>
+        </h2>
       </header>
       {error ? (
         <p className="note" role="alert">
@@ -129,11 +137,13 @@ export default function TaskReminderSettings() {
             ) : null}
             <div className="task-reminder-settings__levels">
               <div className="task-reminder-settings__level">
-                <h3>🔔 Urgence 1</h3>
-                <p>
-                  Un message au prochain départ, avec toutes les tâches
-                  concernées du logement.
-                </p>
+                <h3>
+                  🔔 Urgence 1
+                  <HelpPopover label="Urgence 1" documentationHref={helpDocumentation("README.md", "urgence-des-tâches-rapides")}>
+                    Un seul message au prochain départ, avec les tâches
+                    concernées du logement.
+                  </HelpPopover>
+                </h3>
                 <label className="task-reminder-settings__check">
                   <input
                     type="checkbox"
@@ -146,11 +156,13 @@ export default function TaskReminderSettings() {
                 </label>
               </div>
               <div className="task-reminder-settings__level">
-                <h3>🚨 Urgence 2</h3>
-                <p>
-                  Un premier message au même départ, puis des rappels jusqu’à ce
-                  que la tâche soit faite ou les rappels arrêtés.
-                </p>
+                <h3>
+                  🚨 Urgence 2
+                  <HelpPopover label="Urgence 2" documentationHref={helpDocumentation("README.md", "urgence-des-tâches-rapides")}>
+                    Un premier message au prochain départ, puis des rappels
+                    jusqu’à la réalisation de la tâche ou l’arrêt des rappels.
+                  </HelpPopover>
+                </h3>
                 <label className="task-reminder-settings__check">
                   <input
                     type="checkbox"
@@ -185,60 +197,76 @@ export default function TaskReminderSettings() {
               </div>
             </div>
             <div className="grid-2">
-              <label className="field">
-                Qui reçoit les messages ?
-                <select
-                  value={draft.recipient_policy}
-                  onChange={(event) =>
-                    update({
-                      recipient_policy: event.target
-                        .value as Settings["recipient_policy"],
-                    })
-                  }
-                >
-                  <option value="creator_first">
-                    Le créateur, puis l’intervenant, puis le gestionnaire
-                  </option>
-                  <option value="assignee_or_manager">
-                    L’intervenant affecté, sinon le gestionnaire
-                  </option>
-                  <option value="manager_only">
-                    Toujours le gestionnaire du logement
-                  </option>
-                </select>
-                <span className="field-hint">
-                  Par défaut, le créateur est prioritaire. Le compte doit être
-                  actif et son identifiant Telegram renseigné. Chaque message
-                  regroupe les tâches d’un logement pour un destinataire.
-                </span>
-              </label>
-              <label className="field">
-                Destinataire de secours
-                <select
-                  value={draft.fallback_user_id ?? ""}
-                  onChange={(event) =>
-                    update({ fallback_user_id: event.target.value || null })
-                  }
-                >
-                  <option value="">
-                    Un propriétaire avec Telegram, si disponible
-                  </option>
-                  {state.users.map((user) => (
-                    <option
-                      key={user.id}
-                      value={user.id}
-                      disabled={!user.telegram_ready}
-                    >
-                      {user.name}
-                      {!user.telegram_ready ? " · Telegram non renseigné" : ""}
+              <div className="help-field">
+                <label className="field">
+                  Qui reçoit les messages ?
+                  <select
+                    value={draft.recipient_policy}
+                    onChange={(event) =>
+                      update({
+                        recipient_policy: event.target
+                          .value as Settings["recipient_policy"],
+                      })
+                    }
+                  >
+                    <option value="creator_first">
+                      Le créateur, puis l’intervenant, puis le gestionnaire
                     </option>
-                  ))}
-                </select>
-                <span className="field-hint">
-                  Utilisé si le gestionnaire du logement ne peut pas recevoir de
-                  message. Sans destinataire disponible, l’envoi attend.
-                </span>
-              </label>
+                    <option value="assignee_or_manager">
+                      L’intervenant affecté, sinon le gestionnaire
+                    </option>
+                    <option value="manager_only">
+                      Toujours le gestionnaire du logement
+                    </option>
+                  </select>
+                </label>
+                <HelpPopover
+                  label="Destinataires des rappels"
+                  documentationHref={helpDocumentation(
+                    "README.md",
+                    "urgence-des-tâches-rapides",
+                  )}
+                >
+                  Par défaut, le créateur est prioritaire. Le compte doit être actif et son
+                  identifiant Telegram renseigné. Chaque message regroupe les tâches d’un
+                  logement pour un destinataire.
+                </HelpPopover>
+              </div>
+              <div className="help-field">
+                <label className="field">
+                  Destinataire de secours
+                  <select
+                    value={draft.fallback_user_id ?? ""}
+                    onChange={(event) =>
+                      update({ fallback_user_id: event.target.value || null })
+                    }
+                  >
+                    <option value="">
+                      Un propriétaire avec Telegram, si disponible
+                    </option>
+                    {state.users.map((user) => (
+                      <option
+                        key={user.id}
+                        value={user.id}
+                        disabled={!user.telegram_ready}
+                      >
+                        {user.name}
+                        {!user.telegram_ready ? " · Telegram non renseigné" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <HelpPopover
+                  label="Destinataire de secours"
+                  documentationHref={helpDocumentation(
+                    "README.md",
+                    "urgence-des-tâches-rapides",
+                  )}
+                >
+                  Utilisé si le gestionnaire du logement ne peut pas recevoir de message. Sans
+                  destinataire disponible, l’envoi attend.
+                </HelpPopover>
+              </div>
             </div>
             <details>
               <summary>Personnaliser les messages et les boutons</summary>
@@ -255,23 +283,31 @@ export default function TaskReminderSettings() {
                     }
                   />
                 </label>
-                <label className="field">
-                  Validité des liens (jours)
-                  <input
-                    required
-                    type="number"
-                    min={1}
-                    max={90}
-                    value={draft.link_validity_days}
-                    onChange={(event) =>
-                      update({ link_validity_days: Number(event.target.value) })
-                    }
-                  />
-                  <span className="field-hint">
-                    Chaque nouveau message fournit des liens renouvelés,
-                    utilisables sans connexion.
-                  </span>
-                </label>
+                <div className="help-field">
+                  <label className="field">
+                    Validité des liens (jours)
+                    <input
+                      required
+                      type="number"
+                      min={1}
+                      max={90}
+                      value={draft.link_validity_days}
+                      onChange={(event) =>
+                        update({ link_validity_days: Number(event.target.value) })
+                      }
+                    />
+                  </label>
+                  <HelpPopover
+                    label="Validité des liens"
+                    documentationHref={helpDocumentation(
+                      "README.md",
+                      "urgence-des-tâches-rapides",
+                    )}
+                  >
+                    Chaque nouveau message fournit des liens renouvelés, utilisables sans
+                    connexion.
+                  </HelpPopover>
+                </div>
                 <label className="field">
                   Bouton pour terminer la tâche
                   <input
@@ -316,12 +352,6 @@ export default function TaskReminderSettings() {
                 laisse à faire.
               </small>
             </div>
-            <p className="field-hint">
-              L’heure du départ est celle du contrat, ou à défaut celle du gîte,
-              dans le fuseau de Paris. S’il n’y a aucun séjour à venir, les
-              rappels attendent une réservation. Une tâche créée reste sans
-              urgence tant que vous ne choisissez pas de niveau.
-            </p>
             <div className="actions">
               <button type="submit" disabled={busy}>
                 {busy ? "Enregistrement…" : "Enregistrer les réglages"}

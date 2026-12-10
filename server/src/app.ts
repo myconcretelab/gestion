@@ -59,6 +59,7 @@ import { assertRequestedOrganization, HISTORICAL_ORGANIZATION_ID, runWithOrganiz
 import { systemPrisma } from "./db/prisma.js";
 import billingRouter from "./modules/billing/routes.js";
 import platformBillingRouter from "./modules/billing/platformRoutes.js";
+import publicCatalogRouter from "./modules/billing/publicCatalog.js";
 import { assertCreationQuota, assertSubscriptionWriteAllowed, quotaMetricForRequest } from "./modules/billing/service.js";
 import { stripeWebhookHandler } from "./modules/billing/webhookRoutes.js";
 import { verifyScopedApiToken } from "./services/apiTokens.js";
@@ -159,6 +160,7 @@ export const createApp = () => {
 
   app.use("/api/auth", authRouter);
   app.use("/api/platform/billing", platformBillingRouter);
+  app.use("/api/public/plans", publicCatalogRouter);
   app.use("/api", async (req, _res, next) => {
     try {
       const session = await getServerAuthSessionFromRequest(req);
@@ -229,6 +231,7 @@ export const createApp = () => {
       const session = await getServerAuthSessionFromRequest(req);
       const user = session ? await getAuthenticatedAppUser(req) : null;
       if (session && user) {
+        res.locals.authenticatedAppUser = user;
         if (isWriteMethod(req.method) && !req.path.startsWith("/billing/portal") && !req.path.startsWith("/billing/checkout")) {
           await assertSubscriptionWriteAllowed(session.organizationId);
           const quotaMetric = quotaMetricForRequest(req.method, req.path, req.body);

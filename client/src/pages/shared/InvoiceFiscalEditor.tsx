@@ -1,3 +1,5 @@
+import HelpPopover from "./HelpPopover";
+import helpDocumentation from "./helpDocumentation";
 import { TouristTaxSummary } from "./TouristTaxStayEditor";
 import "./formCompletion.css";
 import {
@@ -144,7 +146,19 @@ export default function InvoiceFiscalEditor({
               id="invoice-lines"
               tabIndex={-1}
             >
-              <h3>Lignes de facture</h3>
+              <h3>
+                Lignes de facture
+                <HelpPopover
+                  label="Lignes de facture"
+                  documentationHref={helpDocumentation(
+                    "docs/invoice-vat-presets.md",
+                    "comportement-du-formulaire",
+                  )}
+                >
+                  Les nuitées et prestations sont séparées de la taxe de séjour. La remise est
+                  déjà déduite de la location.
+                </HelpPopover>
+              </h3>
               {pricingEditor}
               {vatPresetHint && (
                 <p className="field-hint invoice-fiscal__vat-hint">
@@ -158,10 +172,6 @@ export default function InvoiceFiscalEditor({
                   Le total doit rester identique.
                 </p>
               )}
-              <p className="field-hint">
-                Les nuitées et prestations sont séparées de la taxe de séjour.
-                La remise est déjà déduite de la location.
-              </p>
               {value.lines.flatMap((line, index) => [
                 line.source &&
                 line.source.stay_id !==
@@ -370,11 +380,20 @@ export default function InvoiceFiscalEditor({
                 <TouristTaxSummary taxes={value.tourist_taxes} />
               )}
               <details className="invoice-line__allocation">
-                <summary>Ajouter une ventilation personnalisée</summary>
-                <p className="field-hint">
-                  {pricingEditor && "Pour ajouter un montant à la facture, utilisez les frais supplémentaires ci-dessus. "}
-                  La ventilation répartit le même total entre les prestations.
-                </p>
+                <summary>
+                  Ajouter une ventilation personnalisée
+                  <HelpPopover
+                    label="Ventilation personnalisée"
+                    documentationHref={helpDocumentation(
+                      "README.md",
+                      "données-fiscales-structurées-des-factures-étape-3",
+                    )}
+                  >
+                    {pricingEditor &&
+                      "Pour ajouter un montant à la facture, utilisez les frais supplémentaires ci-dessus. "}{" "}
+                    La ventilation répartit le même total entre les prestations.
+                  </HelpPopover>
+                </summary>
                 <button
                   type="button"
                   className="secondary"

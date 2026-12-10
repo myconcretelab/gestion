@@ -4,6 +4,7 @@ import { ReportIcon } from "./ReportUi";
 
 export default function ReportPageHeader({
   title,
+  help,
   back,
   meta,
   status,
@@ -11,6 +12,7 @@ export default function ReportPageHeader({
   identity,
 }: {
   title: string;
+  help?: ReactNode;
   back?: { to: string; label: string };
   meta?: ReactNode;
   status?: ReactNode;
@@ -36,6 +38,7 @@ export default function ReportPageHeader({
           <div className="rp-heading-main">
             <div className="rp-heading-title">
               <h1>{title}</h1>
+              {help}
               {status}
             </div>
             {identity && (

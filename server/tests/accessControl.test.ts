@@ -13,6 +13,13 @@ import {
 } from "../src/services/accessControl.ts";
 import type { AppUserSummary } from "../src/services/appUsers.ts";
 
+test("l’ajout d’un taux depuis un séjour requiert les droits sur les réservations, les paramètres et les montants", () => {
+  const path = "/reservations/r1/payments/pricing/commission-rate";
+  assert.equal(getRequiredBusinessPermission("POST", path), "reservations:write");
+  assert.deepEqual(getAdditionalBusinessPermissions("POST", path, {}), ["settings:write"]);
+  assert.equal(isAmountsOnlyApiPath(path), true);
+});
+
 test("l’atelier sandbox exige les droits d’intégration pour toute route et tout verbe",()=>{
   for(const method of ["GET","POST","PUT","DELETE"])
     for(const path of ["/superpdp-workshop","/superpdp-workshop/activate","/superpdp-workshop/id/pdf/native","/superpdp-workshop/id/send","/superpdp-workshop/id/recordPayment","/superpdp-workshop/id/sendPayment"])

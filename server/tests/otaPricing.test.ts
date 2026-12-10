@@ -103,6 +103,38 @@ const stay = (gite: string, data: Record<string, unknown> = {}) =>
       ...data,
     },
   });
+test("la fiche ajoute un taux daté au canal sans modifier le séjour ni écraser d’autres réglages", () =>
+  fixture(async (gite) => {
+    const row = await stay(gite, {
+      booking_source: "Airbnb",
+      origin_system: "pump",
+      prix_total: 692.9,
+    });
+    const initial = await pricing.getOtaPricing(row.id);
+    assert.equal(initial.rateReferenceDate, "2026-07-28");
+    assert.equal(initial.rule.percent, undefined);
+    assert.equal(initial.canAddCommissionRate, true);
+    await assert.rejects(pricing.addOtaCommissionRate(row.id, {
+      revision: initial.revision, effectiveFrom: "2026-07-29", percent: 15.5,
+    }), /date d’effet/);
+    const configured = await pricing.addOtaCommissionRate(row.id, {
+      revision: initial.revision, effectiveFrom: "2026-07-28", percent: 15.5,
+    });
+    assert.equal(configured.rule.percent, 15.5);
+    assert.equal(configured.storedPriceBasis, "net");
+    assert.equal(configured.canAddCommissionRate, false);
+    const channels = (await settings.readReservationPaymentSettings()).platforms;
+    assert.deepEqual(channels?.find((item) => item.name === "Gites de France")?.rates, channel.rates);
+    assert.deepEqual(channels?.find((item) => item.name === "Airbnb")?.rates, [{ effectiveFrom: "2026-07-28", percent: 15.5 }]);
+    assert.equal((await db.default.reservation.findUniqueOrThrow({ where: { id: row.id } })).prix_total, 692.9);
+    await assert.rejects(pricing.addOtaCommissionRate(row.id, {
+      revision: initial.revision, effectiveFrom: "2026-07-28", percent: 16,
+    }), /ont changé/);
+    await assert.rejects(pricing.addOtaCommissionRate(row.id, {
+      revision: configured.revision, effectiveFrom: "2026-07-28", percent: 16,
+    }), /s’applique déjà/);
+  }));
+
 test("saisie réelle : trois relevés, trois bases, aucune option facturée deux fois, rapports brut/net ventilés", () =>
   fixture(async (gite) => {
     for (const [rental, cleaning, linen, fee, net] of [

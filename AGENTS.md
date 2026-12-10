@@ -24,6 +24,7 @@ This repository is a Node.js + React monorepo (workspaces) for generating and ar
 
 ## Frontend conventions
 - Use the app primary color tokens (`--primary`, `--primary-soft`, `--primary-strong`) for selected states and highlight effects instead of ad hoc highlight colors.
+- Put contextual explanations for new or changed UI in the shared `HelpPopover` (`client/src/pages/shared/HelpPopover.tsx`) next to the field, section title, or action they explain. Use its accessible question-mark button and keep the text short. When relevant user documentation is available, pass `documentationHref` linking directly to the applicable section. Keep validation errors, action feedback, and information needed to complete the task visible in the interface.
 
 ## Notes
 - Production can use PostgreSQL; see `README.md` for the example and `server/prisma/schema.postgres.prisma`.

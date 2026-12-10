@@ -1,3 +1,5 @@
+import HelpPopover from "./shared/HelpPopover";
+import helpDocumentation from "./shared/helpDocumentation";
 import { cleaningBillingPatch, getCleaningBillingMode } from "@contrats/shared";
 import { quoteCents, quoteDiscountCents, quoteNights, type QuoteStay } from "@contrats/shared";
 import CleaningBillingControl from "./shared/CleaningBillingControl";
@@ -753,24 +755,36 @@ const ContratFormPage = () => {
             />
             {renderFieldError("locataire_email")}
           </label>
-          <label className={getFieldClassName("nb_adultes")}>
-            Adultes
-            <select
-              value={nbAdultes}
-              onChange={(e) => {
-                clearFieldError("nb_adultes");
-                setNbAdultes(clampDocumentAdults(Number(e.target.value), selectedGite));
-              }}
+          <div className="help-field">
+            <label className={getFieldClassName("nb_adultes")}>
+              Adultes
+              <select
+                value={nbAdultes}
+                onChange={(e) => {
+                  clearFieldError("nb_adultes");
+                  setNbAdultes(clampDocumentAdults(Number(e.target.value), selectedGite));
+                }}
+              >
+                {adultOptions.map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ))}
+              </select>
+              <div className="field-hint">Max {adultesMax} adulte(s) pour ce gîte.</div>
+              {renderFieldError("nb_adultes")}
+            </label>
+            <HelpPopover
+              label="Adultes et taxe de séjour"
+              documentationHref={helpDocumentation(
+                "docs/tourist-tax.md",
+                "séjours-et-documents",
+              )}
             >
-              {adultOptions.map((value) => (
-                <option key={value} value={value}>
-                  {value}
-                </option>
-              ))}
-            </select>
-            <div className="field-hint">Max {adultesMax} adulte(s) pour ce gîte. Taxe de séjour calculée sur les adultes.</div>
-            {renderFieldError("nb_adultes")}
-          </label>
+              Les adultes sont pris en compte pour calculer la taxe de séjour, après
+              exonérations.
+            </HelpPopover>
+          </div>
           <label className={getFieldClassName("nb_enfants_2_17")}>
             Enfants
             <select

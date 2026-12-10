@@ -158,7 +158,7 @@ export default function BookingChannelSettings({
       <header className="settings-cluster__header">
         <div>
           <div className="settings-cluster__eyebrow">Hébergements</div>
-          <h2 className="settings-cluster__title" id="booking-channels-title">
+          <h1 className="settings-cluster__title" id="booking-channels-title">
             Canaux de réservation
             <HelpPopover
               label="Canaux de réservation"
@@ -171,7 +171,7 @@ export default function BookingChannelSettings({
               peuvent évoluer tout en conservant ses réservations et ses
               connexions.
             </HelpPopover>
-          </h2>
+          </h1>
         </div>
         {writable ? (
           <button

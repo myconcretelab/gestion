@@ -1,4 +1,4 @@
-import { assertActiveContractOption, assertOptionContractTerms, confirmContractOption, loadContractOption, optionConflict } from "../modules/bookingPayments/contractOption.js";
+import { assertActiveContractOption, assertOptionContractTerms, confirmContractOption, loadContractOption, optionConflict, getContractConfirmationEmailStatus } from "../modules/bookingPayments/contractOption.js";
 import { notifyContractReceived } from "../services/ownerNotificationEvents.js";
 import { cleaningBillingSuffix } from "@contrats/shared";
 import { bookingSourceSchema } from "@contrats/shared";
@@ -1437,6 +1437,16 @@ router.post("/:id/confirm-option", async (req, res, next) => {
       acceptExpired: accept_expired,
     }));
     res.json(hydrateContract(confirmed));
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get("/:id/confirmation-email-status", async (req, res, next) => {
+  try {
+    const status = await getContractConfirmationEmailStatus(req.params.id);
+    if (!status) return res.status(404).json({ error: "Contrat introuvable" });
+    res.json({ status });
   } catch (err) {
     next(err);
   }
