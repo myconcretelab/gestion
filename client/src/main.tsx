@@ -6,6 +6,7 @@ import NahoSite from "./pages/NahoSite";
 import "./styles.css";
 import "./appearance.css";
 import "./headerNavigation.css";
+import "./dockNavigation.css";
 import "./pages/tasks/taskUrgency.css";
 import "./pages/nahoSite.css";
 import { APPEARANCE_KEY, applyAppearance, readAppearance } from "./utils/appearance";
