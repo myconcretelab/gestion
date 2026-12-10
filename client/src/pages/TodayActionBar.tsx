@@ -4,6 +4,7 @@ import helpDocumentation from "./shared/helpDocumentation";
 import "./todayActionBar.css";
 
 type Group = "tasks" | "cleaning";
+type OpenPanel = { group: Group; actionId?: string; fromShortcut?: boolean };
 
 export type TodayAction = {
   id: string;
@@ -15,7 +16,8 @@ export type TodayAction = {
   tone?: "short" | "long" | "urgent" | "option";
   disabled?: boolean;
   opensDialog?: boolean;
-  onSelect: () => void;
+  onSelect?: () => void;
+  panel?: { summary: string; content: ReactNode };
 };
 
 const icons = {
@@ -24,6 +26,7 @@ const icons = {
   down: "m7 10 5 5 5-5",
   next: "m10 7 5 5-5 5",
   close: "m6 6 12 12M18 6 6 18",
+  back: "m14 7-5 5 5 5",
 } as const;
 
 const Icon = ({ name }: { name: keyof typeof icons }) => (
@@ -51,18 +54,28 @@ export default function TodayActionBar({ tasks, taskCount, cleaning, movement, u
   };
   undo?: ReactNode;
 }) {
-  const [open, setOpen] = useState<Group | null>(null);
+  const [open, setOpen] = useState<OpenPanel | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const panels = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const trigger = useRef<HTMLButtonElement | null>(null);
+  const groupButtons = useRef<Partial<Record<Group, HTMLButtonElement | null>>>({});
+  const shortcut = useRef<HTMLButtonElement | null>(null);
   const id = useId();
+
+  const groups = [
+    { id: "tasks", name: "Tâches", count: taskCount, actions: tasks, maxShortcuts: 5, show: tasks.length > 0 },
+    { id: "cleaning", name: "Ménages", count: cleaning.length, actions: cleaning, maxShortcuts: 3, show: tasks.length > 0 || cleaning.length > 0 || Boolean(undo) || open?.group === "cleaning" },
+  ] as const;
+  const selected = groups.find((group) => group.id === open?.group);
+  const detail = selected?.actions.find((action) => action.id === open?.actionId && action.panel);
+  const anchoredToShortcut = Boolean(detail && open?.fromShortcut);
 
   useLayoutEffect(() => {
     const bar = root.current;
     const panel = panels.current;
-    const anchor = trigger.current;
-    if (!open || !bar || !panel || !anchor) return;
+    if (!open || !bar || !panel) return;
+    const groupButton = groupButtons.current[open.group];
+    if (!groupButton) return;
 
     const viewport = window.visualViewport;
     const position = () => {
@@ -74,6 +87,7 @@ export default function TodayActionBar({ tasks, taskCount, cleaning, movement, u
       panel.style.maxWidth = `${Math.max(0, viewportWidth - 2 * margin)}px`;
 
       const { width } = panel.getBoundingClientRect();
+      const anchor = anchoredToShortcut && shortcut.current?.getClientRects().length ? shortcut.current : groupButton;
       const button = anchor.getBoundingClientRect();
       const preferredLeft = button.left + width <= right ? button.left : button.right - width;
       const left = Math.max(minLeft, Math.min(preferredLeft, right - width));
@@ -85,7 +99,8 @@ export default function TodayActionBar({ tasks, taskCount, cleaning, movement, u
 
     const observer = new ResizeObserver(position);
     observer.observe(bar);
-    observer.observe(anchor);
+    observer.observe(groupButton);
+    if (anchoredToShortcut && shortcut.current) observer.observe(shortcut.current);
     for (const group of bar.querySelectorAll(".today-action-bar__group")) observer.observe(group);
     window.addEventListener("resize", position);
     viewport?.addEventListener("resize", position);
@@ -98,7 +113,7 @@ export default function TodayActionBar({ tasks, taskCount, cleaning, movement, u
       panel.style.removeProperty("left");
       panel.style.removeProperty("max-width");
     };
-  }, [open]);
+  }, [open, anchoredToShortcut, detail?.id]);
 
   useEffect(() => {
     if (!open) return;
@@ -111,14 +126,16 @@ export default function TodayActionBar({ tasks, taskCount, cleaning, movement, u
 
   const close = () => {
     setOpen(null);
-    trigger.current?.focus({ preventScroll: true });
+    const anchor = anchoredToShortcut && shortcut.current?.getClientRects().length
+      ? shortcut.current
+      : open && groupButtons.current[open.group];
+    anchor?.focus({ preventScroll: true });
   };
 
-  const groups = [
-    { id: "tasks", name: "Tâches", count: taskCount, actions: tasks, maxShortcuts: 5, show: tasks.length > 0 },
-    { id: "cleaning", name: "Ménages", count: cleaning.length, actions: cleaning, maxShortcuts: 3, show: tasks.length > 0 || cleaning.length > 0 || Boolean(undo) || open === "cleaning" },
-  ] as const;
-  const selected = groups.find((group) => group.id === open);
+  const backToList = () => {
+    if (selected) setOpen({ group: selected.id });
+  };
+
   if (!movement && !groups.some((group) => group.show)) return null;
 
   return (
@@ -135,7 +152,8 @@ export default function TodayActionBar({ tasks, taskCount, cleaning, movement, u
         if (event.key !== "Escape" || !open) return;
         event.preventDefault();
         event.stopPropagation();
-        close();
+        if (detail && !open.fromShortcut) backToList();
+        else close();
       }}
     >
       {movement ? (
@@ -164,15 +182,15 @@ export default function TodayActionBar({ tasks, taskCount, cleaning, movement, u
       {groups.filter((group) => group.show).map((group) => (
         <div className="today-action-bar__group" key={group.id}>
           <button
+            ref={(element) => { groupButtons.current[group.id] = element; }}
             type="button"
             className="today-action-bar__toggle"
             aria-label={`${group.name} (${group.count})`}
-            aria-expanded={open === group.id}
-            aria-controls={open === group.id ? id : undefined}
-            onClick={(event) => {
-              trigger.current = event.currentTarget;
-              if (open === group.id) close();
-              else setOpen(group.id);
+            aria-expanded={open?.group === group.id && !anchoredToShortcut}
+            aria-controls={open?.group === group.id && !anchoredToShortcut ? id : undefined}
+            onClick={() => {
+              if (open?.group === group.id && !anchoredToShortcut) close();
+              else setOpen({ group: group.id });
             }}
           >
             <Icon name={group.id} />
@@ -189,13 +207,21 @@ export default function TodayActionBar({ tasks, taskCount, cleaning, movement, u
                   key={action.id}
                   aria-label={action.label}
                   aria-haspopup={action.opensDialog ? "dialog" : undefined}
+                  aria-expanded={action.panel ? anchoredToShortcut && selected?.id === group.id && detail?.id === action.id : undefined}
+                  aria-controls={action.panel && anchoredToShortcut && selected?.id === group.id && detail?.id === action.id ? id : undefined}
                   title={action.label}
                   disabled={action.disabled}
                   data-tone={action.tone}
                   onClick={(event) => {
-                    if (open) setOpen(null);
-                    event.currentTarget.focus({ preventScroll: true });
-                    action.onSelect();
+                    if (action.panel) {
+                      shortcut.current = event.currentTarget;
+                      if (anchoredToShortcut && detail?.id === action.id) close();
+                      else setOpen({ group: group.id, actionId: action.id, fromShortcut: true });
+                    } else {
+                      setOpen(null);
+                      event.currentTarget.focus({ preventScroll: true });
+                      action.onSelect?.();
+                    }
                   }}
                 >
                   {action.initials}
@@ -208,22 +234,32 @@ export default function TodayActionBar({ tasks, taskCount, cleaning, movement, u
       ))}
       {undo || selected ? (
         <div className="today-action-bar__panels" ref={panels} data-anchored={selected ? true : undefined}>
-          {undo}
+          {!detail ? undo : null}
           {selected ? (
             <section id={id} className="today-action-bar__panel" aria-labelledby={`${id}-heading`}>
               <div className="today-action-bar__panel-header">
-                <h2 id={`${id}-heading`} ref={heading} tabIndex={-1}>{selected.name}</h2>
-                <HelpPopover
-                  label={selected.name}
-                  documentationHref={helpDocumentation("README.md", selected.id === "cleaning" ? "ménages" : "urgence-des-tâches-rapides")}
-                >
-                  {selected.id === "cleaning"
-                    ? "Les ménages avec une arrivée aujourd’hui apparaissent en premier. L’heure affichée correspond à l’échéance du ménage."
-                    : "Choisissez un gîte pour ouvrir sa liste de tâches ou en ajouter une."}
-                </HelpPopover>
-                <button type="button" className="today-action-bar__close" aria-label="Fermer la liste" onClick={close}><Icon name="close" /></button>
+                {detail?.panel ? (
+                  <button type="button" className="today-action-bar__back" aria-label="Retour aux ménages" onClick={backToList}><Icon name="back" /></button>
+                ) : null}
+                <h2 id={`${id}-heading`} ref={heading} tabIndex={-1}>{detail?.name ?? selected.name}</h2>
+                {!detail ? (
+                  <HelpPopover
+                    label={selected.name}
+                    documentationHref={helpDocumentation("README.md", selected.id === "cleaning" ? "ménages" : "urgence-des-tâches-rapides")}
+                  >
+                    {selected.id === "cleaning"
+                      ? "Les ménages avec une arrivée aujourd’hui apparaissent en premier. L’heure affichée correspond à l’échéance du ménage."
+                      : "Choisissez un gîte pour ouvrir sa liste de tâches ou en ajouter une."}
+                  </HelpPopover>
+                ) : null}
+                <button type="button" className="today-action-bar__close" aria-label={detail ? "Fermer les actions du ménage" : "Fermer la liste"} onClick={close}><Icon name="close" /></button>
               </div>
-              {selected.actions.length ? (
+              {detail?.panel ? (
+                <div className="today-action-bar__detail" key={detail.id}>
+                  <p className="today-action-bar__detail-summary">{detail.panel.summary}</p>
+                  {detail.panel.content}
+                </div>
+              ) : selected.actions.length ? (
                 <ul className="today-action-bar__list">
                   {selected.actions.map((action) => (
                     <li key={action.id}>
@@ -233,8 +269,11 @@ export default function TodayActionBar({ tasks, taskCount, cleaning, movement, u
                         aria-haspopup={action.opensDialog ? "dialog" : undefined}
                         disabled={action.disabled}
                         onClick={() => {
-                          close();
-                          action.onSelect();
+                          if (action.panel) setOpen({ group: selected.id, actionId: action.id });
+                          else {
+                            close();
+                            action.onSelect?.();
+                          }
                         }}
                       >
                         <span className="today-action-bar__initials" data-tone={action.tone}>{action.initials}</span>
@@ -247,6 +286,7 @@ export default function TodayActionBar({ tasks, taskCount, cleaning, movement, u
               ) : <p className="today-action-bar__empty">Aucun ménage à suivre.</p>}
             </section>
           ) : null}
+          {detail ? undo : null}
         </div>
       ) : null}
     </div>

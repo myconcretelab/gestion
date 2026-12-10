@@ -246,3 +246,42 @@
   .today-action-bar[data-movement] { gap: 5px; }
   .today-action-bar[data-movement] button.today-action-bar__toggle { padding-inline: 7px; }
 }
+
+.today-action-bar__panel-header h2 { min-width: 0; overflow-wrap: anywhere; }
+.today-action-bar__back { flex: none; }
+.today-action-bar__detail {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 10px 8px 8px;
+}
+.today-action-bar__detail-summary,
+.today-action-bar__detail-status {
+  margin: 0;
+  color: var(--muted);
+  font-size: .8rem;
+}
+.today-action-bar__detail-actions {
+  display: grid;
+  gap: 6px;
+}
+.today-action-bar .today-action-bar__detail-actions button {
+  justify-content: flex-start;
+  align-self: start;
+  min-height: 44px;
+  padding-inline: 12px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  text-align: start;
+  white-space: normal;
+}
+.today-action-bar .today-action-bar__detail-actions button[data-primary] {
+  border-color: var(--primary-strong);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+.today-action-bar__performer { display: grid; align-content: start; gap: 10px; min-width: 0; }
+.today-action-bar__performer select { min-width: 0; width: 100%; }

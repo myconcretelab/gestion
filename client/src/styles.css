@@ -1300,26 +1300,6 @@ body.app-scroll-locked {
   font-size: 0.76rem;
 }
 
-.today-cleaning-readiness__panel-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.today-cleaning-readiness__panel-actions button {
-  min-height: 40px;
-  background: color-mix(in srgb, var(--primary) 72%, var(--ink) 28%);
-  color: #fff;
-}
-.today-cleaning-readiness__panel-actions button:disabled { opacity: .55; cursor: wait; }
-
-.today-cleaning-performer__form { display: grid; align-content: start; gap: 14px; }
-.today-cleaning-performer__notice {
-  margin: 0;
-  padding: 11px 13px;
-  border: 1px solid color-mix(in srgb, var(--primary) 24%, var(--border));
-  border-radius: 12px;
-  background: var(--primary-soft);
-  font-size: .8rem;
-  line-height: 1.45;
-}
-.today-cleaning-performer__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
-
 .today-section-head {
   display: flex;
   align-items: start;

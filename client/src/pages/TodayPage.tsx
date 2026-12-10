@@ -8,7 +8,7 @@ import TodayReservationDetailsDrawer from "./shared/TodayReservationDetailsDrawe
 import TodayIntervenantHours from "./shared/TodayIntervenantHours";
 import MobileReservationInfoDrawer from "./shared/MobileReservationInfoDrawer";
 import GiteTasksDrawer, { type GiteTaskSummary } from "./shared/GiteTasksDrawer";
-import ReservationDetailsDrawer from "./shared/ReservationDetailsDrawer";
+import { TodayCleaningActions, TodayCleaningPerformer } from "./TodayCleaningActions";
 import TodayActionBar, { type TodayAction } from "./TodayActionBar";
 import { getNextReservationMovement, getParisMovementClock } from "../utils/nextReservationMovement";
 import { createPortal } from "react-dom";
@@ -700,12 +700,7 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled }: {
   const [trashNow, setTrashNow] = useState(() => new Date());
   const [cleaningReadinessBusyId, setCleaningReadinessBusyId] = useState<string | null>(null);
   const [cleaningReadinessUndo, setCleaningReadinessUndo] = useState<GiteCleaningReadiness | null>(null);
-  const [cleaningPerformerPrompt, setCleaningPerformerPrompt] = useState<{
-    item: GiteCleaningReadiness;
-    selectedUserId: string;
-  } | null>(null);
   const [taskDrawerGite, setTaskDrawerGite] = useState<{ id: string; name: string; reservationId?: string } | null>(null);
-  const [selectedCleaningGiteId, setSelectedCleaningGiteId] = useState<string | null>(null);
   const [widgetManagerOpen, setWidgetManagerOpen] = useState(false);
   const [widgetManagerFocusId, setWidgetManagerFocusId] = useState<TodayWidgetId | null>(null);
   const primaryRequestIdRef = useRef(0);
@@ -925,9 +920,6 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled }: {
       }),
     [cleaningReadiness, todayIso, trashNow]
   );
-  const selectedCleaningReadiness = pendingCleaningReadiness.find((item) => item.gite_id === selectedCleaningGiteId) ?? null;
-  const selectedCleaningAvailable = !selectedCleaningReadiness?.task_starts_at
-    || new Date(selectedCleaningReadiness.task_starts_at) <= trashNow;
   const canManageCleaningReadiness = !currentUser || currentUser.permissions.isOwner
     || (currentUser.status !== "worker" && currentUser.permissions.canWrite);
   const usesDirectCleaningValidation = Boolean(currentUser?.directCleaningValidation && canManageCleaningReadiness);
@@ -1321,8 +1313,6 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled }: {
         ),
       } : previous);
       setCleaningReadinessUndo(checked ? updated : null);
-      setCleaningPerformerPrompt(null);
-      setSelectedCleaningGiteId(null);
       dispatchAppNotice({
         label: checked ? `${updated.gite_prefix} est prêt` : `Validation de ${updated.gite_prefix} annulée`,
         message: checked
@@ -1356,40 +1346,6 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled }: {
     }
   };
 
-  const beginDirectCleaningValidation = (item: GiteCleaningReadiness) => {
-    if (!item.departure_has_cleaning_option) {
-      void updateCleaningReadiness(item, true, true, null);
-      return;
-    }
-    const assignees = primaryOverview?.cleaning_assignees ?? [];
-    const currentWorker = currentUser?.roles.includes("worker") && currentUser.intervenantId
-      ? assignees.find((candidate) => candidate.id === currentUser.id) ?? null
-      : null;
-    const assignedWorker = item.assignee_id
-      ? assignees.find((candidate) => candidate.id === item.assignee_id) ?? null
-      : null;
-
-    if (assignedWorker && assignedWorker.id === currentWorker?.id) {
-      void updateCleaningReadiness(item, true, true, assignedWorker.id);
-      return;
-    }
-    if (!assignedWorker && currentWorker) {
-      void updateCleaningReadiness(item, true, true, currentWorker.id);
-      return;
-    }
-    if (!assignees.length) {
-      dispatchAppNotice({
-        label: "Intervenant requis",
-        message: "Ajoutez un intervenant actif avant de comptabiliser ce ménage.",
-        tone: "warning",
-        timeoutMs: 8000,
-        role: "alert",
-      });
-      return;
-    }
-    setCleaningPerformerPrompt({ item, selectedUserId: "" });
-  };
-
   const updateCleaningTaskStatus = async (item: GiteCleaningReadiness, status: "in_progress" | "done") => {
     if (cleaningReadinessBusyId || !item.task_id) return;
     setCleaningReadinessBusyId(item.gite_id);
@@ -1406,7 +1362,6 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled }: {
             : candidate
         ),
       } : previous);
-      setSelectedCleaningGiteId(null);
       dispatchAppNotice({
         label: updated.status === "verified" ? `${item.gite_prefix} est prêt`
           : status === "in_progress" ? `Ménage de ${item.gite_prefix} commencé` : `Ménage de ${item.gite_prefix} terminé`,
@@ -1550,6 +1505,11 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled }: {
     };
   }) : [];
 
+  const cleaningAssignees = primaryOverview?.cleaning_assignees ?? [];
+  const ownCleaningAssignment = currentUser?.roles.includes("worker") && currentUser.intervenantId
+    ? cleaningAssignees.find((candidate) => candidate.id === currentUser.id)
+    : undefined;
+  const cleaningBusy = Boolean(cleaningReadinessBusyId);
   const cleaningActions: TodayAction[] = pendingCleaningReadiness.map((item) => {
     const urgent = item.next_arrival_date === todayIso;
     const late = isCleaningReadinessLate(item, trashNow);
@@ -1563,6 +1523,34 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled }: {
       : urgent ? (deadline ? `Échéance à ${deadline}` : "Arrivée aujourd’hui")
       : null;
     const detail = [status, timing, item.departure_has_cleaning_option ? "Option ménage" : null].filter(Boolean).join(" · ");
+    const assignedWorker = cleaningAssignees.find((candidate) => candidate.id === item.assignee_id);
+    const directPerformerId = !item.departure_has_cleaning_option ? null
+      : assignedWorker && assignedWorker.id !== ownCleaningAssignment?.id ? undefined
+      : ownCleaningAssignment?.id;
+    const needsPerformer = usesDirectCleaningValidation && directPerformerId === undefined && cleaningAssignees.length > 0;
+    const summary = `Départ du ${formatLongDate(item.departure_date)}`;
+    const panel = needsPerformer ? {
+      summary,
+      content: <TodayCleaningPerformer
+        assignees={cleaningAssignees}
+        currentUserId={currentUser?.id}
+        assignedName={item.assignee_id && item.assignee_id !== currentUser?.id ? item.assignee_name ?? "un autre intervenant" : undefined}
+        busy={cleaningBusy}
+        onValidate={(assigneeId) => void updateCleaningReadiness(item, true, true, assigneeId)}
+      />,
+    } : !usesDirectCleaningValidation ? {
+      summary,
+      content: <TodayCleaningActions
+        status={item.task_status}
+        startsAt={item.task_starts_at && new Date(item.task_starts_at) > trashNow ? item.task_starts_at : null}
+        hasTask={Boolean(item.task_id)}
+        busy={cleaningBusy}
+        onStatusChange={(nextStatus) => void updateCleaningTaskStatus(item, nextStatus)}
+        onValidate={canManageCleaningReadiness && (!item.task_status || item.task_status === "done")
+          ? () => void updateCleaningReadiness(item, true)
+          : undefined}
+      />,
+    } : undefined;
     return {
       id: item.gite_id,
       name: item.gite_name,
@@ -1571,11 +1559,21 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled }: {
       detail,
       badge: (urgent && deadline) || (item.departure_has_cleaning_option ? "M" : undefined),
       tone: urgent ? "urgent" : item.departure_has_cleaning_option ? "option" : undefined,
-      disabled: Boolean(cleaningReadinessBusyId),
-      opensDialog: !usesDirectCleaningValidation,
-      onSelect: () => usesDirectCleaningValidation
-        ? beginDirectCleaningValidation(item)
-        : setSelectedCleaningGiteId(item.gite_id),
+      disabled: cleaningBusy,
+      panel,
+      onSelect: panel ? undefined : () => {
+        if (directPerformerId !== undefined) {
+          void updateCleaningReadiness(item, true, true, directPerformerId);
+          return;
+        }
+        dispatchAppNotice({
+          label: "Intervenant requis",
+          message: "Ajoutez un intervenant actif avant de comptabiliser ce ménage.",
+          tone: "warning",
+          timeoutMs: 8000,
+          role: "alert",
+        });
+      },
     };
   });
 
@@ -1627,39 +1625,6 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled }: {
           onChanged={(summary) => updateGiteTaskSummary(taskDrawerGite.id, summary)}
         />
       ) : null}
-      {selectedCleaningReadiness ? (
-        <ReservationDetailsDrawer
-          open
-          title={selectedCleaningReadiness.gite_name}
-          eyebrow="Ménage"
-          summary={[`Départ du ${formatLongDate(selectedCleaningReadiness.departure_date)}`]}
-          busy={Boolean(cleaningReadinessBusyId)}
-          onClose={() => setSelectedCleaningGiteId(null)}
-        >
-          {!selectedCleaningAvailable && selectedCleaningReadiness.task_starts_at ? (
-            <p>Ménage prévu à partir du {new Date(selectedCleaningReadiness.task_starts_at).toLocaleString("fr-FR", {
-              day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris",
-            })}.</p>
-          ) : selectedCleaningReadiness.task_status === "in_progress" ? <p>Ménage en cours.</p>
-            : selectedCleaningReadiness.task_status === "done" ? <p>Ménage terminé, en attente de contrôle.</p>
-            : !selectedCleaningReadiness.task_id ? <p>Aucun ménage n’est planifié pour ce départ.</p>
-            : null}
-          <div className="today-cleaning-readiness__panel-actions">
-            {selectedCleaningAvailable && selectedCleaningReadiness.task_id && selectedCleaningReadiness.task_status === "planned" ? (
-              <button type="button" disabled={Boolean(cleaningReadinessBusyId)}
-                onClick={() => void updateCleaningTaskStatus(selectedCleaningReadiness, "in_progress")}>Commencer le ménage</button>
-            ) : null}
-            {selectedCleaningAvailable && selectedCleaningReadiness.task_id && (selectedCleaningReadiness.task_status === "planned" || selectedCleaningReadiness.task_status === "in_progress") ? (
-              <button type="button" disabled={Boolean(cleaningReadinessBusyId)}
-                onClick={() => void updateCleaningTaskStatus(selectedCleaningReadiness, "done")}>Ménage terminé</button>
-            ) : null}
-            {canManageCleaningReadiness && (!selectedCleaningReadiness.task_status || selectedCleaningReadiness.task_status === "done") ? (
-              <button type="button" disabled={Boolean(cleaningReadinessBusyId)}
-                onClick={() => void updateCleaningReadiness(selectedCleaningReadiness, true)}>Valider le contrôle</button>
-            ) : null}
-          </div>
-        </ReservationDetailsDrawer>
-      ) : null}
       <section className="today-calendar-card">
         <div className="today-section-head today-section-head--calendar">
           <div>
@@ -1684,42 +1649,6 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled }: {
             />
           </div>
         </div>
-        {cleaningPerformerPrompt ? (
-          <ReservationDetailsDrawer
-            open
-            title="Qui a réalisé le ménage ?"
-            eyebrow="Attribution du ménage"
-            summary={[cleaningPerformerPrompt.item.gite_name, `Départ du ${formatLongDate(cleaningPerformerPrompt.item.departure_date)}`]}
-            busy={Boolean(cleaningReadinessBusyId)}
-            onClose={() => setCleaningPerformerPrompt(null)}
-          >
-            <form className="today-cleaning-performer__form" onSubmit={(event) => {
-              event.preventDefault();
-              void updateCleaningReadiness(cleaningPerformerPrompt.item, true, true, cleaningPerformerPrompt.selectedUserId);
-            }}>
-              {cleaningPerformerPrompt.item.assignee_id && cleaningPerformerPrompt.item.assignee_id !== currentUser?.id ? (
-                <p className="today-cleaning-performer__notice">
-                  Ce ménage était attribué à <strong>{cleaningPerformerPrompt.item.assignee_name ?? "un autre intervenant"}</strong>. Le contrôle restera enregistré au nom de {currentUser?.displayName ?? "la personne connectée"}.
-                </p>
-              ) : null}
-              <div className="help-field">
-                <label className="field">Ménage réalisé par
-                  <select value={cleaningPerformerPrompt.selectedUserId} onChange={(event) => setCleaningPerformerPrompt((current) => current ? { ...current, selectedUserId: event.target.value } : current)}>
-                    <option value="">Choisir l’intervenant…</option>
-                    {(primaryOverview?.cleaning_assignees ?? []).map((assignee) => <option key={assignee.id} value={assignee.id}>{assignee.name}{assignee.id === currentUser?.id ? " (moi)" : ""}</option>)}
-                  </select>
-                </label>
-                <HelpPopover label="Attribution du ménage" documentationHref={helpDocumentation("README.md", "ménages")}>
-                  Le forfait du ménage sera comptabilisé pour cette personne. Le contrôle sera attribué à l’utilisateur connecté.
-                </HelpPopover>
-              </div>
-              <div className="today-cleaning-performer__actions">
-                <button type="button" className="secondary" disabled={Boolean(cleaningReadinessBusyId)} onClick={() => setCleaningPerformerPrompt(null)}>Annuler</button>
-                <button type="submit" disabled={Boolean(cleaningReadinessBusyId) || !cleaningPerformerPrompt.selectedUserId}>{cleaningReadinessBusyId ? "Validation…" : "Valider le ménage"}</button>
-              </div>
-            </form>
-          </ReservationDetailsDrawer>
-        ) : null}
         <div className="today-timeline__viewport">
           <div className="today-timeline today-timeline__content">
             <div className="today-timeline__weekend-bands" aria-hidden="true">
