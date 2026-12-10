@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useState, type ReactNode } from "react";
 import { Route, Routes, Navigate, useLocation } from "react-router-dom";
-import { HeaderNavigation } from "./HeaderNavigation";
+import { DockNavigation } from "./DockNavigation";
 import { apiFetch, ApiError, isAbortError } from "./utils/api";
 import { AUTH_REQUIRED_EVENT, setCurrentAuthUser, type AppPageId, type AppUser, type ServerAuthSession } from "./utils/auth";
 import { APP_NOTICE_EVENT, type AppNotice } from "./utils/appNotices";
@@ -940,7 +940,7 @@ const App = () => {
 
   return (
     <div className={`app${canWrite ? "" : " app--read-only"}${canViewAmounts ? "" : " app--amounts-hidden"}`}>
-      <HeaderNavigation
+      <DockNavigation
         brand={<div className="brand naho-app-brand">
           <a className="naho-app-brand__product" href={nahoPresentationHref} aria-label="Naho, présentation du logiciel"><img src="/naho-mark.svg" alt="" /><span>Naho</span></a>
           <span className="naho-app-brand__separator" aria-hidden="true" />
@@ -960,6 +960,8 @@ const App = () => {
         canLogout={isAuthRequired}
         logout={() => void logout()}
         sessionExpiresAt={authSession?.sessionExpiresAt}
+        reservationCount={recentImportedReservationsCount}
+        requestsCount={pendingBookingRequestsCount}
       />
       <main className="content">
         <Suspense fallback={<div className="card">Chargement...</div>}>
