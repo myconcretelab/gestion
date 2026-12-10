@@ -1,0 +1,720 @@
+import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { flushSync } from "react-dom";
+import { useNavigate } from "react-router-dom";
+import {
+  createAutomaticTouristTaxStay as createTouristTaxStay,
+  getBookingSource,
+  isReservationPaymentTracking,
+} from "@contrats/shared";
+import { apiFetch, isApiError } from "../../utils/api";
+import {
+  canCurrentUserAccessPage,
+  canCurrentUserViewAmounts,
+  canCurrentUserWritePage,
+} from "../../utils/auth";
+import { formatDate, formatEuro } from "../../utils/format";
+import { getReservationPaymentSummary } from "../../utils/reservationPaymentSummary";
+import type { Gite, Reservation } from "../../utils/types";
+import ReservationDetailsDrawer from "./ReservationDetailsDrawer";
+import ReservationStayFields, { type DateField, type SummaryField } from "./ReservationStayFields";
+import ReservationPaymentLinkDialog from "./ReservationPaymentLinkDialog";
+import ReservationPaymentsEditor from "./ReservationPaymentsEditor";
+import { ReservationPaymentDetails } from "./ReservationPaymentSummary";
+import {
+  buildReservationEditPayload,
+  createReservationEditDraft,
+  recalculateReservationEditPrice,
+  type ReservationEditDraft,
+} from "./reservationEditDraft";
+
+type PendingAction =
+  | { kind: "close" }
+  | { kind: "select"; id: string }
+  | { kind: "open" }
+  | { kind: "document"; href: string };
+const tabs = [
+  ["stay", "Séjour"],
+  ["payments", "Règlements"],
+  ["documents", "Documents"],
+] as const;
+type Tab = (typeof tabs)[number][0];
+
+export type DesktopReservationSelection = {
+  label: string;
+  reservation: Pick<Reservation, "id" | "hote_nom" | "date_entree" | "date_sortie" | "nb_nuits"> &
+    Partial<
+      Pick<
+        Reservation,
+        "gite" | "placeholder" | "nb_adultes" | "nb_enfants_2_17" | "booking_source" | "source_paiement"
+      >
+    >;
+};
+
+export default function DesktopReservationDialog({
+  reservations,
+  initialReservationId,
+  onClose,
+  onOpenReservation,
+  onSaved,
+}: {
+  reservations: DesktopReservationSelection[];
+  initialReservationId: string;
+  onClose: () => void;
+  onOpenReservation: (reservation: Reservation) => void;
+  onSaved: (reservation: Reservation) => void;
+}) {
+  const formId = useId();
+  const navigate = useNavigate();
+  const [activeTab, setActiveTab] = useState<Tab>("stay");
+  const [datePicker, setDatePicker] = useState<DateField | null>(null);
+  const datePopover = useRef<HTMLDivElement>(null);
+  const fieldId = (field: SummaryField) => `${formId}-${field}`;
+  const tabId = (tab: Tab) => `${formId}-tab-${tab}`;
+  const panelId = (tab: Tab) => `${formId}-panel-${tab}`;
+  const errorRef = useRef<HTMLDivElement>(null);
+  const savingRef = useRef(false);
+  const [selectedId, setSelectedId] = useState(initialReservationId);
+  const [loaded, setLoaded] = useState<Reservation | null>(null);
+  const [gites, setGites] = useState<Gite[]>([]);
+  const [draft, setDraft] = useState<ReservationEditDraft | null>(null);
+  const [initialDraft, setInitialDraft] = useState<ReservationEditDraft | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [notice, setNotice] = useState("");
+  const [retry, setRetry] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const [paymentBusy, setPaymentBusy] = useState(false);
+  const [paymentLinkOpen, setPaymentLinkOpen] = useState(false);
+  const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
+  const selected = reservations.find((item) => item.reservation.id === selectedId) ?? reservations[0];
+  const reservation = loaded?.id === selected.reservation.id ? loaded : null;
+  const snapshot = reservation ?? selected.reservation;
+  const loading = !reservation || !draft;
+  const busy = saving || paymentBusy;
+  const dirty = JSON.stringify(draft) !== JSON.stringify(initialDraft);
+  const showAmounts = canCurrentUserViewAmounts();
+  const canOpenReservation = canCurrentUserAccessPage("reservations");
+  const canLoadGites = canCurrentUserAccessPage("gites");
+  const canEdit = canCurrentUserWritePage("reservations") && canLoadGites && showAmounts;
+  const canSeeContracts = showAmounts && canCurrentUserAccessPage("contracts");
+  const canSeeInvoices = showAmounts && canCurrentUserAccessPage("invoices");
+  const canSeeDocuments = canSeeContracts || canSeeInvoices;
+  const visibleTabs = tabs.filter(
+    ([tab]) =>
+      tab === "stay" || (canOpenReservation && (tab === "payments" ? showAmounts : canSeeDocuments)),
+  );
+  const gite = gites.find((item) => item.id === draft?.gite_id) ?? null;
+  const payment = reservation && showAmounts ? getReservationPaymentSummary(reservation) : null;
+  const canSharePayment = Boolean(
+    canEdit && reservation?.gite_id && getBookingSource(reservation) === "Direct",
+  );
+  const contracts = canSeeContracts
+    ? (reservation?.linked_documents?.contracts ??
+      (reservation?.linked_contract ? [reservation.linked_contract] : []))
+    : [];
+  const invoices = canSeeInvoices
+    ? (reservation?.linked_documents?.invoices ??
+      (reservation?.linked_invoice ? [reservation.linked_invoice] : []))
+    : [];
+
+  useEffect(() => {
+    if (!canOpenReservation) return;
+    const controller = new AbortController();
+    setLoaded(null);
+    setDraft(null);
+    setInitialDraft(null);
+    setLoadError(null);
+    setSaveError(null);
+    setNotice("");
+    void Promise.all([
+      apiFetch<Reservation>(`/reservations/${encodeURIComponent(selected.reservation.id)}?documents=1`, {
+        signal: controller.signal,
+      }),
+      canLoadGites ? apiFetch<Gite[]>("/gites", { signal: controller.signal }) : Promise.resolve([]),
+    ])
+      .then(([details, availableGites]) => {
+        if (controller.signal.aborted) return;
+        const next = createReservationEditDraft(
+          details,
+          availableGites.find((item) => item.id === details.gite_id) ?? null,
+        );
+        setGites(availableGites);
+        setLoaded(details);
+        setDraft(next);
+        setInitialDraft(next);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          setLoadError("Impossible de charger la réservation et ses tarifs.");
+      });
+    return () => controller.abort();
+  }, [selected.reservation.id, retry, canOpenReservation, canLoadGites]);
+
+  useEffect(() => {
+    if (saveError) errorRef.current?.focus();
+  }, [saveError]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const preventUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", preventUnload);
+    return () => window.removeEventListener("beforeunload", preventUnload);
+  }, [dirty]);
+
+  useEffect(() => {
+    if (!datePicker) return;
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Node && !datePopover.current?.contains(event.target))
+        setDatePicker(null);
+    };
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, [datePicker]);
+
+  const changeTab = (tab: Tab) => {
+    setDatePicker(null);
+    setActiveTab(tab);
+  };
+
+  const revealInvalidFields = () => {
+    const form = document.getElementById(formId);
+    if (form instanceof HTMLFormElement && !form.checkValidity()) flushSync(() => changeTab("stay"));
+  };
+
+  const handleTabKey = (event: KeyboardEvent<HTMLButtonElement>, tab: Tab) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const index = visibleTabs.findIndex(([id]) => id === tab);
+    const offset = event.key === "ArrowLeft" ? -1 : 1;
+    const next =
+      event.key === "Home"
+        ? 0
+        : event.key === "End"
+          ? visibleTabs.length - 1
+          : (index + offset + visibleTabs.length) % visibleTabs.length;
+    const [target] = visibleTabs[next];
+    changeTab(target);
+    document.getElementById(tabId(target))?.focus();
+  };
+
+  const editFromSummary = (field: SummaryField) => {
+    if (!canEdit || loading || busy) return;
+    flushSync(() => changeTab("stay"));
+    const control = document.getElementById(fieldId(field));
+    if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement)) return;
+    control.focus();
+    if (field === "date_entree" || field === "date_sortie") {
+      setDatePicker(field);
+    } else if (control instanceof HTMLSelectElement) {
+      try {
+        control.showPicker?.();
+      } catch {
+        /* The focused select remains available from the keyboard. */
+      }
+    } else {
+      control.select();
+    }
+  };
+
+  const summaryField = (field: SummaryField, label: string, value: string) => (
+    <div className="reservation-dialog__summary-item">
+      {canEdit && !loading ? (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => editFromSummary(field)}
+          aria-label={`Modifier · ${label} · ${value}`}
+        >
+          <small>{label}</small>
+          <strong>{value}</strong>
+        </button>
+      ) : (
+        <span>
+          <small>{label}</small>
+          <strong>{value}</strong>
+        </span>
+      )}
+    </div>
+  );
+
+  const performAction = (action: PendingAction, current = reservation) => {
+    setPendingAction(null);
+    if (action.kind === "close") onClose();
+    else if (action.kind === "open" && current) onOpenReservation(current);
+    else if (action.kind === "document") navigate(action.href);
+    else if (action.kind === "select") {
+      changeTab("stay");
+      setDraft(null);
+      setInitialDraft(null);
+      setSelectedId(action.id);
+    }
+  };
+  const requestAction = (action: PendingAction) => {
+    if (busy || savingRef.current) return;
+    if (dirty) setPendingAction(action);
+    else performAction(action);
+  };
+
+  const update = (patch: Partial<ReservationEditDraft>) => {
+    setDraft((current) => {
+      if (!current) return current;
+      let next = { ...current, ...patch };
+      if (patch.prix_par_nuit !== undefined) next.price_driver = "nightly";
+      if (patch.prix_total !== undefined) next.price_driver = "total";
+      if (patch.date_entree !== undefined || patch.date_sortie !== undefined) next.feesChanged = true;
+      if (patch.gite_id !== undefined && patch.gite_id !== current.gite_id) {
+        const target = gites.find((item) => item.id === patch.gite_id);
+        next.options = {
+          ...next.options,
+          tourist_tax: target?.taxe_sejour_config
+            ? createTouristTaxStay(target.taxe_sejour_config)
+            : undefined,
+        };
+        next.feesChanged = true;
+      }
+      if (
+        patch.prix_par_nuit !== undefined ||
+        patch.prix_total !== undefined ||
+        patch.date_entree !== undefined ||
+        patch.date_sortie !== undefined
+      ) {
+        next = recalculateReservationEditPrice(next);
+      }
+      return next;
+    });
+    setSaveError(null);
+    setNotice("");
+  };
+
+  const save = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!draft || !loaded || !canEdit || busy || savingRef.current) return;
+    setSaveError(null);
+    setNotice("");
+    try {
+      const payload = buildReservationEditPayload(draft, loaded, gite);
+      savingRef.current = true;
+      setSaving(true);
+      const updated = await apiFetch<Reservation>(
+        `/reservations/${encodeURIComponent(loaded.id)}?documents=1`,
+        { method: "PUT", json: payload },
+      );
+      const next = createReservationEditDraft(
+        updated,
+        gites.find((item) => item.id === updated.gite_id) ?? null,
+      );
+      setLoaded(updated);
+      setDraft(next);
+      setInitialDraft(next);
+      setNotice("Réservation enregistrée.");
+      onSaved(updated);
+      if (pendingAction) performAction(pendingAction, updated);
+    } catch (error) {
+      const conflicts =
+        isApiError(error) && "conflicts" in error.payload && Array.isArray(error.payload.conflicts)
+          ? error.payload.conflicts
+              .map((conflict: { label?: string }) => conflict.label)
+              .filter(Boolean)
+              .join(" · ")
+          : "";
+      changeTab("stay");
+      setSaveError(
+        [error instanceof Error ? error.message : "Impossible d’enregistrer la réservation.", conflicts]
+          .filter(Boolean)
+          .join(" "),
+      );
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
+  };
+
+  return (
+    <>
+      <ReservationDetailsDrawer
+        open
+        className="desktop-reservation-dialog"
+        variant="dialog"
+        title="Réservation"
+        eyebrow=""
+        headerDetails={
+          <div className="reservation-dialog__summary" aria-label="Résumé du séjour">
+            {summaryField(
+              "hote_nom",
+              "Voyageur",
+              (draft?.hote_nom ?? snapshot.hote_nom) || "Non renseigné",
+            )}
+            {summaryField(
+              "gite_id",
+              "Gîte",
+              gite?.nom ?? snapshot.gite?.nom ?? snapshot.placeholder?.label ?? "Non renseigné",
+            )}
+            {summaryField(
+              "date_entree",
+              "Arrivée",
+              formatDate(draft?.date_entree ?? snapshot.date_entree),
+            )}
+            {summaryField(
+              "date_sortie",
+              "Départ",
+              formatDate(draft?.date_sortie ?? snapshot.date_sortie),
+            )}
+            {summaryField(
+              "nb_adultes",
+              "Adultes",
+              String(draft?.nb_adultes ?? snapshot.nb_adultes ?? 0),
+            )}
+            {summaryField(
+              "nb_enfants_2_17",
+              "Enfants",
+              String(draft?.nb_enfants_2_17 ?? snapshot.nb_enfants_2_17 ?? 0),
+            )}
+            {summaryField(
+              "booking_source",
+              "Provenance",
+              draft?.booking_source ?? getBookingSource(snapshot),
+            )}
+            {showAmounts && reservation
+              ? summaryField(
+                  "prix_total",
+                  "Hébergement",
+                  formatEuro(draft?.prix_total ?? reservation.prix_total),
+                )
+              : null}
+            {payment ? (
+              <div className="reservation-dialog__summary-item reservation-dialog__summary-item--balance">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    changeTab("payments");
+                    document.getElementById(tabId("payments"))?.focus();
+                  }}
+                >
+                  <small>{payment.review ? "Règlements à vérifier" : "Reste à payer"}</small>
+                  <strong>
+                    {payment.remaining === null ? "Non renseigné" : formatEuro(payment.remaining)}
+                  </strong>
+                </button>
+              </div>
+            ) : null}
+          </div>
+        }
+        navigation={
+          <div className="reservation-dialog__tabs" role="tablist" aria-label="Fiche de réservation">
+            {visibleTabs.map(([tab, label]) => (
+              <button
+                key={tab}
+                type="button"
+                id={tabId(tab)}
+                role="tab"
+                aria-selected={activeTab === tab}
+                aria-controls={panelId(tab)}
+                tabIndex={activeTab === tab ? 0 : -1}
+                disabled={busy && activeTab !== tab}
+                onClick={() => changeTab(tab)}
+                onKeyDown={(event) => {
+                  if (!busy) handleTabKey(event, tab);
+                }}
+              >
+                {label}
+                {tab === "documents" && contracts.length + invoices.length > 0 ? (
+                  <span className="reservation-dialog__count">{contracts.length + invoices.length}</span>
+                ) : null}
+              </button>
+            ))}
+          </div>
+        }
+        busy={busy}
+        onClose={() => requestAction({ kind: "close" })}
+        footer={
+          pendingAction ? (
+            <div className="reservation-dialog__pending" role="alert">
+              <p>Des modifications ne sont pas enregistrées.</p>
+              <div>
+                <button type="submit" form={formId} disabled={busy} onClick={revealInvalidFields}>
+                  Enregistrer et continuer
+                </button>
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => performAction(pendingAction)}
+                >
+                  Abandonner les modifications
+                </button>
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => setPendingAction(null)}
+                >
+                  Continuer l’édition
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="reservation-dialog__footer">
+              <div>
+                <button
+                  type="button"
+                  className="secondary"
+                  disabled={busy}
+                  onClick={() => requestAction({ kind: "close" })}
+                >
+                  Fermer
+                </button>
+                {canOpenReservation ? (
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={busy}
+                    onClick={() => requestAction({ kind: "open" })}
+                  >
+                    Page Réservations
+                  </button>
+                ) : null}
+              </div>
+              {canEdit ? (
+                <button
+                  type="submit"
+                  form={formId}
+                  disabled={busy || loading || !dirty}
+                  onClick={revealInvalidFields}
+                >
+                  {saving ? "Enregistrement…" : "Enregistrer"}
+                </button>
+              ) : null}
+              <p role="status">{notice || (dirty ? "Modifications non enregistrées." : "")}</p>
+            </div>
+          )
+        }
+      >
+        {reservations.length > 1 ? (
+          <div
+            className="reservation-dialog__choices"
+            role="group"
+            aria-label="Réservations de la rotation"
+          >
+            {reservations.map((item) => (
+              <button
+                type="button"
+                key={item.reservation.id}
+                aria-pressed={item.reservation.id === selectedId}
+                disabled={busy}
+                onClick={() => {
+                  if (item.reservation.id !== selectedId)
+                    requestAction({ kind: "select", id: item.reservation.id });
+                }}
+              >
+                {item.label} · {item.reservation.hote_nom}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        {!canOpenReservation ? (
+          <div role="tabpanel" id={panelId("stay")} aria-labelledby={tabId("stay")}>
+            <p>Les détails du séjour sont réservés aux personnes qui ont accès aux réservations.</p>
+          </div>
+        ) : loadError ? (
+          <div role="alert">
+            {loadError}{" "}
+            <button
+              type="button"
+              className="secondary"
+              onClick={() => setRetry((current) => current + 1)}
+            >
+              Réessayer
+            </button>
+          </div>
+        ) : loading ? (
+          <p role="status">Chargement de la réservation…</p>
+        ) : (
+          <>
+            {saveError ? (
+              <div ref={errorRef} role="alert" tabIndex={-1} className="reservation-dialog__error">
+                {saveError}
+              </div>
+            ) : null}
+            <div
+              className="reservation-dialog__panel"
+              role="tabpanel"
+              id={panelId("stay")}
+              aria-labelledby={tabId("stay")}
+              hidden={activeTab !== "stay"}
+            >
+              <form
+                id={formId}
+                onSubmit={(event) => void save(event)}
+                aria-label="Édition de la réservation"
+              >
+                <ReservationStayFields
+                  reservation={reservation}
+                  draft={draft}
+                  gite={gite}
+                  gites={gites}
+                  showAmounts={showAmounts}
+                  disabled={busy || !canEdit}
+                  fieldId={fieldId}
+                  update={update}
+                  datePicker={datePicker}
+                  datePopover={datePopover}
+                  onCloseDatePicker={() => setDatePicker(null)}
+                />
+              </form>
+              {showAmounts && (reservation.energy_live_cost_eur || reservation.energy_cost_eur) ? (
+                <section className="reservation-dialog__section">
+                  <h3>Consommation d’énergie</h3>
+                  <p>{formatEuro(reservation.energy_live_cost_eur || reservation.energy_cost_eur)}</p>
+                </section>
+              ) : null}
+            </div>
+            {showAmounts ? (
+              <div
+                className="reservation-dialog__panel"
+                role="tabpanel"
+                id={panelId("payments")}
+                aria-labelledby={tabId("payments")}
+                hidden={activeTab !== "payments"}
+              >
+                <section className="reservation-dialog__section" aria-label="Règlements">
+                  {dirty ? (
+                    <p role="status">
+                      Enregistrez le séjour pour actualiser le montant à régler et gérer ses règlements.
+                    </p>
+                  ) : (
+                    <fieldset className="reservation-dialog__fieldset" disabled={saving}>
+                      {isReservationPaymentTracking(reservation.payment_tracking) ? (
+                        <ReservationPaymentsEditor
+                          key={reservation.id}
+                          reservation={reservation}
+                          tracking={reservation.payment_tracking}
+                          showOrigin={false}
+                          onBusyChange={setPaymentBusy}
+                          onUpdated={(payment_tracking) =>
+                            setLoaded((current) =>
+                              current ? { ...current, payment_tracking } : current,
+                            )
+                          }
+                        />
+                      ) : (
+                        <ReservationPaymentDetails
+                          reservation={reservation}
+                          detailsId={`${formId}-payment`}
+                          onChangeSource={() => requestAction({ kind: "open" })}
+                        />
+                      )}
+                      {canSharePayment ? (
+                        <div>
+                          <button
+                            type="button"
+                            className="secondary"
+                            disabled={busy}
+                            onClick={() => setPaymentLinkOpen(true)}
+                          >
+                            Lien de paiement
+                          </button>
+                        </div>
+                      ) : null}
+                    </fieldset>
+                  )}
+                </section>
+              </div>
+            ) : null}
+            {canSeeDocuments ? (
+              <div
+                className="reservation-dialog__panel"
+                role="tabpanel"
+                id={panelId("documents")}
+                aria-labelledby={tabId("documents")}
+                hidden={activeTab !== "documents"}
+              >
+                {[
+                  {
+                    visible: canSeeContracts,
+                    label: "Contrats",
+                    documents: contracts.map((contract) => ({
+                      id: contract.id,
+                      number: contract.numero_contrat,
+                    })),
+                    base: "/contrats",
+                    create: "nouveau",
+                    action: "Créer un contrat",
+                    canCreate: canCurrentUserWritePage("contracts"),
+                  },
+                  {
+                    visible: canSeeInvoices,
+                    label: "Factures",
+                    documents: invoices.map((invoice) => ({
+                      id: invoice.id,
+                      number: invoice.numero_facture,
+                    })),
+                    base: "/factures",
+                    create: "nouvelle",
+                    action: "Créer une facture",
+                    canCreate: canCurrentUserWritePage("invoices"),
+                  },
+                ]
+                  .filter(({ visible }) => visible)
+                  .map(({ label, documents, base, create, action, canCreate }) => (
+                    <section key={base} className="reservation-dialog__section">
+                      <h3>{label}</h3>
+                      {documents.length ? (
+                        <ul className="reservation-dialog__documents">
+                          {documents.map(({ id, number }) => (
+                            <li key={id}>
+                              <button
+                                type="button"
+                                className="secondary"
+                                disabled={busy}
+                                onClick={() =>
+                                  requestAction({
+                                    kind: "document",
+                                    href: `${base}/${encodeURIComponent(id)}`,
+                                  })
+                                }
+                              >
+                                {number}
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p>Aucun document lié.</p>
+                      )}
+                      {!documents.length && canCreate && reservation.gite_id ? (
+                        <div>
+                          <button
+                            type="button"
+                            className="secondary"
+                            disabled={busy}
+                            onClick={() =>
+                              requestAction({
+                                kind: "document",
+                                href: `${base}/${create}?fromReservationId=${encodeURIComponent(reservation.id)}`,
+                              })
+                            }
+                          >
+                            {action}
+                          </button>
+                        </div>
+                      ) : null}
+                    </section>
+                  ))}
+              </div>
+            ) : null}
+          </>
+        )}
+      </ReservationDetailsDrawer>
+      {paymentLinkOpen && reservation ? (
+        <ReservationPaymentLinkDialog
+          reservation={reservation}
+          onClose={() => setPaymentLinkOpen(false)}
+        />
+      ) : null}
+    </>
+  );
+}

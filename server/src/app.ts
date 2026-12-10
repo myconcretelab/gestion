@@ -231,6 +231,7 @@ export const createApp = () => {
       const session = await getServerAuthSessionFromRequest(req);
       const user = session ? await getAuthenticatedAppUser(req) : null;
       if (session && user) {
+        res.locals.authenticatedAppUser = user;
         if (isWriteMethod(req.method) && !req.path.startsWith("/billing/portal") && !req.path.startsWith("/billing/checkout")) {
           await assertSubscriptionWriteAllowed(session.organizationId);
           const quotaMetric = quotaMetricForRequest(req.method, req.path, req.body);

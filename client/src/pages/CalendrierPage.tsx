@@ -5,6 +5,7 @@ import { useTimelineSchoolHolidays } from "../utils/useTimelineSchoolHolidays";
 import { BOOKING_SOURCES, getBookingSource, type ReservationPaymentTracking } from "@contrats/shared";
 import { reservationPaymentChanged } from "./shared/ReservationPaymentsEditor";
 import MobileReservationInfoDrawer from "./shared/MobileReservationInfoDrawer";
+import DesktopReservationDialog from "./shared/DesktopReservationDialog";
 import { GiteTasksButton } from "./shared/GiteTasksDrawer";
 import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -479,6 +480,7 @@ const CalendrierPage = () => {
   const [floatingPopoverLayout, setFloatingPopoverLayout] = useState<FloatingPopoverLayout>(null);
   const [selectedDateRange, setSelectedDateRange] = useState<SelectedDateRange>(null);
   const [mobileActionReservationId, setMobileActionReservationId] = useState<string | null>(null);
+  const [desktopReservation, setDesktopReservation] = useState<CalendarReservation | null>(null);
   const [sourcePickerReservationId, setSourcePickerReservationId] = useState<string | null>(null);
   const [sourceUpdating, setSourceUpdating] = useState(false);
   const [sourceUpdateError, setSourceUpdateError] = useState<string | null>(null);
@@ -1121,11 +1123,11 @@ const CalendrierPage = () => {
   );
 
   const openReservationInListing = useCallback(
-    (reservation: CalendarReservation, options?: { monthNumber?: number; year?: number }) => {
+    (reservation: Reservation) => {
       const params = new URLSearchParams();
       const reservationStartDate = parseIsoDate(reservation.date_entree);
       params.set("focus", reservation.id);
-      params.set("year", String(options?.year ?? reservationStartDate.getUTCFullYear()));
+      params.set("year", String(reservationStartDate.getUTCFullYear()));
       if (reservation.gite_id) {
         params.set("tab", reservation.gite_id);
       }
@@ -1159,7 +1161,7 @@ const CalendrierPage = () => {
   );
 
   const handleReservationOpen = useCallback(
-    (reservation: CalendarReservation, options?: { monthNumber?: number; year?: number }) => {
+    (reservation: CalendarReservation) => {
       if (reservation.optionExpiresAt) {
         navigate("/demandes/" + encodeURIComponent(reservation.id.slice("option:".length)));
         return;
@@ -1172,9 +1174,10 @@ const CalendrierPage = () => {
         return;
       }
 
-      openReservationInListing(reservation, options);
+      setHoveredReservation(null);
+      setDesktopReservation(reservation);
     },
-    [navigate, openReservationInListing, usesViewportScroll]
+    [navigate, usesViewportScroll]
   );
 
   const handleReservationInsertFromSelection = useCallback(
@@ -1732,19 +1735,11 @@ const CalendrierPage = () => {
                                     onBlur={() =>
                                       setHoveredReservation((current) => (current?.segmentKey === segmentKey ? null : current))
                                     }
-                                    onClick={() =>
-                                      handleReservationOpen(segment.reservation, {
-                                        monthNumber: monthData.monthNumber,
-                                        year: monthData.year,
-                                      })
-                                    }
+                                    onClick={() => handleReservationOpen(segment.reservation)}
                                     onKeyDown={(event) => {
                                       if (event.key !== "Enter" && event.key !== " ") return;
                                       event.preventDefault();
-                                      handleReservationOpen(segment.reservation, {
-                                        monthNumber: monthData.monthNumber,
-                                        year: monthData.year,
-                                      });
+                                      handleReservationOpen(segment.reservation);
                                     }}
                                     aria-describedby={hoveredReservation?.segmentKey === segmentKey ? "calendar-floating-popover" : undefined}
                                     aria-label={segment.reservation.optionExpiresAt ? segment.label : undefined}
@@ -1963,6 +1958,21 @@ const CalendrierPage = () => {
             document.body
           )
         : null}
+
+      {desktopReservation ? (
+        <DesktopReservationDialog
+          key={desktopReservation.id}
+          reservations={[{ label: "Séjour", reservation: { ...desktopReservation, gite: gites.find((gite) => gite.id === desktopReservation.gite_id) } }]}
+          initialReservationId={desktopReservation.id}
+          onClose={() => setDesktopReservation(null)}
+          onOpenReservation={openReservationInListing}
+          onSaved={(updated) => {
+            setReservationDetailsById((current) => ({ ...current, [updated.id]: { ...updated, has_linked_contract: Boolean(updated.linked_contract) } }));
+            setReservations((current) => current.map((item) => item.id === updated.id ? { ...updated, has_linked_contract: Boolean(updated.linked_contract) } : item));
+            void timeline.refresh();
+          }}
+        />
+      ) : null}
 
       {usesViewportScroll && mobileActionReservation ? (
         <MobileReservationInfoDrawer

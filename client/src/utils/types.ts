@@ -427,6 +427,10 @@ export type Reservation = {
   placeholder?: Pick<ReservationPlaceholder, "id" | "abbreviation" | "label">;
   linked_contract?: ReservationLinkedContract | null;
   linked_invoice?: { id: string; numero_facture: string } | null;
+  linked_documents?: {
+    contracts: Array<Pick<ReservationLinkedContract, "id" | "numero_contrat">>;
+    invoices: Array<{ id: string; numero_facture: string }>;
+  };
 };
 
 export type SeasonRate = {

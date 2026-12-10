@@ -1,7 +1,7 @@
 import { BOOKING_SOURCES, getBookingSource, type ReservationPaymentTracking } from "@contrats/shared";
 import { reservationPaymentChanged } from "./shared/ReservationPaymentsEditor";
 import TodayReservationClickSetting from "./shared/TodayReservationClickSetting";
-import TodayReservationDetailsDrawer from "./shared/TodayReservationDetailsDrawer";
+import DesktopReservationDialog, { type DesktopReservationSelection } from "./shared/DesktopReservationDialog";
 import TodayIntervenantHours from "./shared/TodayIntervenantHours";
 import MobileReservationInfoDrawer from "./shared/MobileReservationInfoDrawer";
 import GiteTasksDrawer, { GiteTasksButton } from "./shared/GiteTasksDrawer";
@@ -671,7 +671,11 @@ const TodayPage = ({ currentUser }: { currentUser?: AppUser | null }) => {
   const [deferredOverview, setDeferredOverview] = useState<TodayDeferredOverviewPayload | null>(null);
   const [notificationDayCount, setNotificationDayCount] = useState(() => widgetPreferences.options.notificationArchive.dayCount);
   const [notificationSliderValue, setNotificationSliderValue] = useState(() => widgetPreferences.options.notificationArchive.dayCount);
-  const [desktopActionEvent, setDesktopActionEvent] = useState<TodayEvent | null>(null);
+  const [desktopReservation, setDesktopReservation] = useState<{
+    id: string;
+    initialReservationId: string;
+    reservations: DesktopReservationSelection[];
+  } | null>(null);
   const [mobileActionState, setMobileActionState] = useState<TodayMobileActionState>(null);
   const [mobilePaymentDetails, setMobilePaymentDetails] = useState<{
     id: string; reservation?: Reservation; error?: string;
@@ -830,7 +834,6 @@ const TodayPage = ({ currentUser }: { currentUser?: AppUser | null }) => {
     const mediaQuery = window.matchMedia(`(max-width: ${MOBILE_RESERVATION_BREAKPOINT}px)`);
     const updateScrollMode = (matches: boolean) => {
       setUsesViewportScroll((current) => (current === matches ? current : matches));
-      if (matches) setDesktopActionEvent(null);
     };
 
     updateScrollMode(mediaQuery.matches);
@@ -1190,10 +1193,17 @@ const TodayPage = ({ currentUser }: { currentUser?: AppUser | null }) => {
     navigate(buildMobileReservationEditHref(reservation.id));
   };
 
-  const openMobileActionForEvent = (event: TodayEvent) => {
+  const openReservationForEvent = (event: TodayEvent) => {
     if (!usesViewportScroll) {
       if (widgetPreferences.options.timeline.desktopReservationAction === "drawer") {
-        setDesktopActionEvent(event);
+        setDesktopReservation({
+          id: event.id,
+          initialReservationId: event.primaryReservation.id,
+          reservations: [
+            ...(event.departureReservation ? [{ label: "Départ", reservation: event.departureReservation }] : []),
+            ...(event.arrivalReservation ? [{ label: "Arrivée", reservation: event.arrivalReservation }] : []),
+          ],
+        });
         return;
       }
       navigate(buildReservationFocusHref(event));
@@ -1216,19 +1226,16 @@ const TodayPage = ({ currentUser }: { currentUser?: AppUser | null }) => {
     });
   };
 
-  const getMobileCardActionProps = (event: TodayEvent) =>
-    usesViewportScroll
-      ? {
-          role: "button" as const,
-          tabIndex: 0,
-          onClick: () => openMobileActionForEvent(event),
-          onKeyDown: (keyboardEvent: ReactKeyboardEvent<HTMLElement>) => {
-            if (keyboardEvent.key !== "Enter" && keyboardEvent.key !== " ") return;
-            keyboardEvent.preventDefault();
-            openMobileActionForEvent(event);
-          },
-        }
-      : {};
+  const getReservationCardActionProps = (event: TodayEvent) => ({
+    role: "button" as const,
+    tabIndex: 0,
+    onClick: () => openReservationForEvent(event),
+    onKeyDown: (keyboardEvent: ReactKeyboardEvent<HTMLElement>) => {
+      if (keyboardEvent.key !== "Enter" && keyboardEvent.key !== " ") return;
+      keyboardEvent.preventDefault();
+      openReservationForEvent(event);
+    },
+  });
 
   const trashCollectionViews = useMemo(
     () => widgetPreferences.options.trash.collections.map((collection) => {
@@ -1766,7 +1773,7 @@ const TodayPage = ({ currentUser }: { currentUser?: AppUser | null }) => {
                           background:
                             marker.event.source ? getPaymentColorFromMap(marker.event.source, paymentColorMap) : getGiteColor(marker.event.primaryReservation.gite),
                         }}
-                          onClick={() => openMobileActionForEvent(marker.event)}
+                          onClick={() => openReservationForEvent(marker.event)}
                           title={`${getMarkerVariantLabel(marker.event.type)} · ${marker.event.giteName} · Ouvrir la réservation`}
                           aria-label={`${getMarkerVariantLabel(marker.event.type)} ${marker.event.giteName}, ouvrir la réservation${
                             optionBadges.length > 0
@@ -2305,7 +2312,17 @@ const TodayPage = ({ currentUser }: { currentUser?: AppUser | null }) => {
                       <button
                         type="button"
                         className="table-action"
-                        onClick={() => navigate(buildReservationHref(reservation.id, reservation.gite_id, reservation.date_entree))}
+                        onClick={() => {
+                          if (usesViewportScroll || widgetPreferences.options.timeline.desktopReservationAction === "reservation") {
+                            navigate(buildReservationHref(reservation.id, reservation.gite_id, reservation.date_entree));
+                          } else {
+                            setDesktopReservation({
+                              id: reservation.id,
+                              initialReservationId: reservation.id,
+                              reservations: [{ label: "Séjour", reservation }],
+                            });
+                          }
+                        }}
                       >
                         Ouvrir
                       </button>
@@ -2471,7 +2488,7 @@ const TodayPage = ({ currentUser }: { currentUser?: AppUser | null }) => {
                       <span className="today-event-card__toggle-icon">{getEventIcon(event.type)}</span>
                     </div>
 
-                    <div className="today-event-card__body" {...getMobileCardActionProps(event)}>
+                    <div className="today-event-card__body" {...getReservationCardActionProps(event)}>
                       <div className="today-event-card__topline">
                         <span className="today-event-card__gite">{event.giteName}</span>
                         <span className="today-event-card__pill">{getMarkerVariantLabel(event.type)}</span>
@@ -2490,7 +2507,7 @@ const TodayPage = ({ currentUser }: { currentUser?: AppUser | null }) => {
                       {comment ? <div className="today-event-card__comment">{comment}</div> : null}
                     </div>
 
-                    <div className="today-event-card__aside" {...getMobileCardActionProps(event)}>
+                    <div className="today-event-card__aside" {...(usesViewportScroll ? getReservationCardActionProps(event) : {})}>
                       <div className="today-event-card__meta">
                         <span>{event.source || "A définir"}</span>
                         <span>{event.primaryReservation.nb_adultes} adulte(s)</span>
@@ -2526,25 +2543,19 @@ const TodayPage = ({ currentUser }: { currentUser?: AppUser | null }) => {
 
       {error ? <div className="note">{error}</div> : null}
 
-      {!usesViewportScroll && desktopActionEvent ? (
-        <TodayReservationDetailsDrawer
-          key={desktopActionEvent.id}
-          reservations={[
-            ...(desktopActionEvent.departureReservation ? [{ label: "Départ", reservation: desktopActionEvent.departureReservation }] : []),
-            ...(desktopActionEvent.arrivalReservation ? [{ label: "Arrivée", reservation: desktopActionEvent.arrivalReservation }] : []),
-          ]}
-          initialReservationId={desktopActionEvent.primaryReservation.id}
-          onClose={() => setDesktopActionEvent(null)}
+      {desktopReservation ? (
+        <DesktopReservationDialog
+          key={desktopReservation.id}
+          reservations={desktopReservation.reservations}
+          initialReservationId={desktopReservation.initialReservationId}
+          onClose={() => setDesktopReservation(null)}
           onOpenReservation={(reservation) => navigate(buildReservationHref(reservation.id, reservation.gite_id, reservation.date_entree))}
           onSaved={(updated) => {
             setPrimaryOverview((current) => current ? {
               ...current, reservations: current.reservations.map((item) => item.id === updated.id ? updated : item),
             } : current);
-            setDesktopActionEvent((current) => current ? {
-              ...current,
-              primaryReservation: current.primaryReservation.id === updated.id ? updated : current.primaryReservation,
-              arrivalReservation: current.arrivalReservation?.id === updated.id ? updated : current.arrivalReservation,
-              departureReservation: current.departureReservation?.id === updated.id ? updated : current.departureReservation,
+            setDesktopReservation((current) => current ? {
+              ...current, reservations: current.reservations.map((item) => item.reservation.id === updated.id ? { ...item, reservation: updated } : item),
             } : current);
             void loadData({ preserveContent: true });
           }}
