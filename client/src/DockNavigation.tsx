@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { Link, useLocation } from "react-router-dom";
 import type { HeaderNavItem } from "./HeaderNavigation";
 import type { SettingsMenuItem } from "./pages/settings/settingsNavigation";
@@ -31,8 +31,9 @@ const groups = [
 ] as const;
 type GroupId = (typeof groups)[number]["id"];
 
-export function DockNavigation({ brand, items, settingsMenu, renderLabel, userName, userTitle, canWrite, canViewAmounts, canLogout, logout, sessionExpiresAt, reservationCount, requestsCount }: {
+export function DockNavigation({ brand, headerActionsRef, items, settingsMenu, renderLabel, userName, userTitle, canWrite, canViewAmounts, canLogout, logout, sessionExpiresAt, reservationCount, requestsCount }: {
   brand: ReactNode;
+  headerActionsRef: Ref<HTMLDivElement>;
   items: HeaderNavItem[];
   settingsMenu: SettingsMenuItem[];
   renderLabel: (item: HeaderNavItem) => ReactNode;
@@ -170,7 +171,10 @@ export function DockNavigation({ brand, items, settingsMenu, renderLabel, userNa
     });
 
   return <>
-    <header className="topbar topbar--redesign topbar--dock"><div className="header-identity">{brand}</div></header>
+    <header className="topbar topbar--redesign topbar--dock">
+      <div className="header-identity">{brand}</div>
+      <div className="dock-header-actions" ref={headerActionsRef} />
+    </header>
     <nav ref={dockRef} className="nav-dock" aria-label="Navigation principale">
       <div className="nav-dock__rail">{visible.map((group, index) => {
         const active = group.destinations.some((item) => item.isActive)
