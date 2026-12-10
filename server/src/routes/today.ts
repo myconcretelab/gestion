@@ -457,6 +457,8 @@ const loadOverviewReservations = async (today: Date, endExclusive: Date) => {
           nom: true,
           prefixe_contrat: true,
           ordre: true,
+          heure_arrivee_defaut: true,
+          heure_depart_defaut: true,
           electricity_price_per_kwh: true,
         },
       },
@@ -542,6 +544,12 @@ router.get("/overview/primary", async (req, res, next) => {
       loadOverviewReservations(today, endExclusive),
       buildTodayRevenueAverageMetrics(today),
     ]);
+    const contracts = reservations.length ? await prisma.contrat.findMany({
+      where: { reservation_id: { in: reservations.map((reservation) => reservation.id) } },
+      select: { reservation_id: true, date_debut: true, date_fin: true, heure_arrivee: true, heure_depart: true },
+      orderBy: [{ date_creation: "asc" }, { id: "asc" }],
+    }) : [];
+    const contractByReservationId = new Map(contracts.map((contract) => [contract.reservation_id, contract]));
     const cleaningReadiness = await loadGiteCleaningReadiness(gites);
     const currentUser = await getAuthenticatedAppUser(req);
     const fromDate = new Date(today.getTime() - 30 * DAY_MS).toISOString().slice(0, 10);
@@ -590,7 +598,17 @@ router.get("/overview/primary", async (req, res, next) => {
       days,
       notification_days: notificationDays,
       gites,
-      reservations,
+      reservations: reservations.map((reservation) => {
+        const contract = contractByReservationId.get(reservation.id);
+        if (!contract) return reservation;
+        return {
+          ...reservation,
+          movement_hours: {
+            arrival: toIsoDate(contract.date_debut) === toIsoDate(reservation.date_entree) ? contract.heure_arrivee : null,
+            departure: toIsoDate(contract.date_fin) === toIsoDate(reservation.date_sortie) ? contract.heure_depart : null,
+          },
+        };
+      }),
       source_colors: readSourceColorSettings().colors,
       revenue_averages: revenueAverages,
       cleaning_assignees: cleaningAssignees.map((item) => ({ id: item.id, name: item.display_name })),

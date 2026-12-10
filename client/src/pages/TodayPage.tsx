@@ -1,10 +1,16 @@
+import HelpPopover from "./shared/HelpPopover";
+import helpDocumentation from "./shared/helpDocumentation";
 import { BOOKING_SOURCES, getBookingSource, type ReservationPaymentTracking } from "@contrats/shared";
 import { reservationPaymentChanged } from "./shared/ReservationPaymentsEditor";
 import TodayReservationClickSetting from "./shared/TodayReservationClickSetting";
 import TodayReservationDetailsDrawer from "./shared/TodayReservationDetailsDrawer";
 import TodayIntervenantHours from "./shared/TodayIntervenantHours";
 import MobileReservationInfoDrawer from "./shared/MobileReservationInfoDrawer";
-import GiteTasksDrawer, { GiteTasksButton } from "./shared/GiteTasksDrawer";
+import GiteTasksDrawer, { type GiteTaskSummary } from "./shared/GiteTasksDrawer";
+import ReservationDetailsDrawer from "./shared/ReservationDetailsDrawer";
+import TodayActionBar, { type TodayAction } from "./TodayActionBar";
+import { getNextReservationMovement, getParisMovementClock } from "../utils/nextReservationMovement";
+import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { OccupationGaugeDial } from "./statistics/components/OccupationGauge";
@@ -662,7 +668,11 @@ const WidgetSettingsIcon = () => (
   </svg>
 );
 
-const TodayPage = ({ currentUser }: { currentUser?: AppUser | null }) => {
+const TodayPage = ({ currentUser, actionBarHost, tasksEnabled }: {
+  currentUser?: AppUser | null;
+  actionBarHost: HTMLDivElement | null;
+  tasksEnabled: boolean;
+}) => {
   const navigate = useNavigate();
   const [widgetPreferences, setWidgetPreferences] = useState<TodayWidgetPreferences>(() =>
     readTodayWidgetPreferences(currentUser?.id)
@@ -692,7 +702,7 @@ const TodayPage = ({ currentUser }: { currentUser?: AppUser | null }) => {
     item: GiteCleaningReadiness;
     selectedUserId: string;
   } | null>(null);
-  const [taskDrawerGite, setTaskDrawerGite] = useState<{ id: string; name: string; reservationId?: string | null } | null>(null);
+  const [taskDrawerGite, setTaskDrawerGite] = useState<{ id: string; name: string; reservationId?: string } | null>(null);
   const [selectedCleaningGiteId, setSelectedCleaningGiteId] = useState<string | null>(null);
   const [widgetManagerOpen, setWidgetManagerOpen] = useState(false);
   const [widgetManagerFocusId, setWidgetManagerFocusId] = useState<TodayWidgetId | null>(null);
@@ -738,6 +748,16 @@ const TodayPage = ({ currentUser }: { currentUser?: AppUser | null }) => {
         [widgetId]: { ...current.widgets[widgetId], width },
       },
     }));
+  };
+
+  const updateGiteTaskSummary = (giteId: string, summary: GiteTaskSummary) => {
+    setPrimaryOverview((current) => current ? {
+      ...current,
+      task_summaries_by_gite: {
+        ...current.task_summaries_by_gite,
+        [giteId]: { short_open: summary.open_short, long_open: summary.open_long },
+      },
+    } : current);
   };
 
   const loadDeferredData = async (options?: { notificationDays?: number }) => {
@@ -891,7 +911,15 @@ const TodayPage = ({ currentUser }: { currentUser?: AppUser | null }) => {
       .sort((left, right) => {
         const leftUrgent = left.next_arrival_date === todayIso ? 0 : 1;
         const rightUrgent = right.next_arrival_date === todayIso ? 0 : 1;
-        return leftUrgent - rightUrgent || left.gite_order - right.gite_order;
+        if (leftUrgent !== rightUrgent) return leftUrgent - rightUrgent;
+        if (leftUrgent === 0) {
+          const leftDeadline = left.due_at ?? left.next_arrival_at;
+          const rightDeadline = right.due_at ?? right.next_arrival_at;
+          const leftTime = leftDeadline ? Date.parse(leftDeadline) : Infinity;
+          const rightTime = rightDeadline ? Date.parse(rightDeadline) : Infinity;
+          return leftTime - rightTime || left.gite_order - right.gite_order;
+        }
+        return left.gite_order - right.gite_order;
       }),
     [cleaningReadiness, todayIso, trashNow]
   );
@@ -1475,8 +1503,161 @@ const TodayPage = ({ currentUser }: { currentUser?: AppUser | null }) => {
 
   const hasMobileOverlay = usesViewportScroll && Boolean(mobileActionState);
 
+  const movementClock = getParisMovementClock(trashNow);
+  const nextMovement = getNextReservationMovement(reservations, lastVisibleIso, movementClock);
+  const movementGite = nextMovement?.reservation.gite;
+  const movementDate = nextMovement?.date === movementClock.date ? null : nextMovement?.date;
+  const movementDateLabel = movementDate ? getEventDateLabel(movementDate) : null;
+  const movementShortDate = movementDate ? parseIsoDate(movementDate).toLocaleDateString("fr-FR", {
+    day: "2-digit", month: "2-digit", timeZone: "UTC",
+  }) : null;
+
+  const openNextMovement = () => {
+    if (!nextMovement || !movementGite) return;
+    const { reservation, type, date } = nextMovement;
+    openMobileActionForEvent({
+      id: `movement:${reservation.id}:${type}`,
+      type,
+      dateIso: date,
+      giteId: movementGite.id,
+      giteName: movementGite.nom,
+      gitePrefix: movementGite.prefixe_contrat,
+      source: getBookingSource(reservation),
+      arrivalReservation: type === "arrival" ? reservation : null,
+      departureReservation: type === "depart" ? reservation : null,
+      primaryReservation: reservation,
+    });
+  };
+
+  const taskSummaries = primaryOverview?.task_summaries_by_gite ?? {};
+  const taskCount = Object.values(taskSummaries).reduce((total, summary) => total + summary.short_open + summary.long_open, 0);
+  const taskActions: TodayAction[] = tasksEnabled ? gites.map((gite) => {
+    const summary = taskSummaries[gite.id];
+    const count = (summary?.short_open ?? 0) + (summary?.long_open ?? 0);
+    const detail = count > 0 ? `${count} tâche${count > 1 ? "s" : ""} à faire` : "Aucune tâche à faire";
+    return {
+      id: gite.id,
+      name: gite.nom,
+      initials: gite.prefixe_contrat?.trim().slice(0, 2) || gite.nom.slice(0, 2),
+      label: `Tâches de ${gite.nom} · ${detail}`,
+      detail,
+      badge: count > 0 ? (count > 99 ? "99+" : String(count)) : undefined,
+      tone: summary?.short_open ? "short" : summary?.long_open ? "long" : undefined,
+      opensDialog: true,
+      onSelect: () => setTaskDrawerGite({ id: gite.id, name: gite.nom }),
+    };
+  }) : [];
+
+  const cleaningActions: TodayAction[] = pendingCleaningReadiness.map((item) => {
+    const urgent = item.next_arrival_date === todayIso;
+    const late = isCleaningReadinessLate(item, trashNow);
+    const deadline = item.due_at ? new Date(item.due_at).toLocaleTimeString("fr-FR", {
+      hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris",
+    }).replace(":00", "h") : null;
+    const status = item.task_status === "done" ? "Contrôle à valider"
+      : item.task_status === "in_progress" ? "Ménage en cours"
+      : `Départ du ${formatLongDate(item.departure_date)}`;
+    const timing = late ? "Heure d’arrivée passée"
+      : urgent ? (deadline ? `Échéance à ${deadline}` : "Arrivée aujourd’hui")
+      : null;
+    const detail = [status, timing, item.departure_has_cleaning_option ? "Option ménage" : null].filter(Boolean).join(" · ");
+    return {
+      id: item.gite_id,
+      name: item.gite_name,
+      initials: item.gite_prefix.trim().slice(0, 2) || item.gite_name.trim().slice(0, 1),
+      label: `${usesDirectCleaningValidation ? "Valider" : "Gérer"} le ménage de ${item.gite_name} · ${detail}`,
+      detail,
+      badge: (urgent && deadline) || (item.departure_has_cleaning_option ? "M" : undefined),
+      tone: urgent ? "urgent" : item.departure_has_cleaning_option ? "option" : undefined,
+      disabled: Boolean(cleaningReadinessBusyId),
+      opensDialog: !usesDirectCleaningValidation,
+      onSelect: () => usesDirectCleaningValidation
+        ? beginDirectCleaningValidation(item)
+        : setSelectedCleaningGiteId(item.gite_id),
+    };
+  });
+
   return (
     <div className={`today-page${hasMobileOverlay ? " today-page--mobile-overlay-visible" : ""}`}>
+      {actionBarHost ? createPortal(
+        <TodayActionBar
+          tasks={taskActions}
+          taskCount={taskCount}
+          cleaning={cleaningActions}
+          movement={nextMovement && movementGite ? {
+            icon: getEventIcon(nextMovement.type),
+            typeLabel: getMarkerVariantLabel(nextMovement.type),
+            gite: movementGite.nom,
+            initials: movementGite.prefixe_contrat.trim().slice(0, 2).toUpperCase() || movementGite.nom.slice(0, 2).toUpperCase(),
+            time: nextMovement.time.replace(/^0/, "").replace(/:00$/, " h").replace(":", " h "),
+            dateLabel: movementDateLabel,
+            shortDate: movementShortDate,
+            opensDialog: !usesViewportScroll && widgetPreferences.options.timeline.desktopReservationAction === "drawer",
+            onSelect: openNextMovement,
+          } : undefined}
+          undo={cleaningReadinessUndo ? (
+            <div className="today-action-bar__undo">
+              <span role="status">{cleaningReadinessUndo.gite_prefix} prêt pour la prochaine arrivée{cleaningReadinessUndo.checked_by_name ? ` · validé par ${cleaningReadinessUndo.checked_by_name}` : ""}.</span>
+              <div>
+                {tasksEnabled ? (
+                  <button type="button" onClick={() => setTaskDrawerGite({
+                    id: cleaningReadinessUndo.gite_id,
+                    name: cleaningReadinessUndo.gite_name,
+                    reservationId: cleaningReadinessUndo.departure_reservation_id,
+                  })}>Ajouter une tâche</button>
+                ) : null}
+                <button type="button" disabled={Boolean(cleaningReadinessBusyId)}
+                  onClick={() => void updateCleaningReadiness(cleaningReadinessUndo, false)}>Annuler la validation</button>
+              </div>
+            </div>
+          ) : undefined}
+        />,
+        actionBarHost,
+      ) : null}
+      {taskDrawerGite ? (
+        <GiteTasksDrawer
+          open
+          giteId={taskDrawerGite.id}
+          giteName={taskDrawerGite.name}
+          reservationId={taskDrawerGite.reservationId}
+          sourceType={taskDrawerGite.reservationId ? "check" : "manual"}
+          onClose={() => setTaskDrawerGite(null)}
+          onChanged={(summary) => updateGiteTaskSummary(taskDrawerGite.id, summary)}
+        />
+      ) : null}
+      {selectedCleaningReadiness ? (
+        <ReservationDetailsDrawer
+          open
+          title={selectedCleaningReadiness.gite_name}
+          eyebrow="Ménage"
+          summary={[`Départ du ${formatLongDate(selectedCleaningReadiness.departure_date)}`]}
+          busy={Boolean(cleaningReadinessBusyId)}
+          onClose={() => setSelectedCleaningGiteId(null)}
+        >
+          {!selectedCleaningAvailable && selectedCleaningReadiness.task_starts_at ? (
+            <p>Ménage prévu à partir du {new Date(selectedCleaningReadiness.task_starts_at).toLocaleString("fr-FR", {
+              day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris",
+            })}.</p>
+          ) : selectedCleaningReadiness.task_status === "in_progress" ? <p>Ménage en cours.</p>
+            : selectedCleaningReadiness.task_status === "done" ? <p>Ménage terminé, en attente de contrôle.</p>
+            : !selectedCleaningReadiness.task_id ? <p>Aucun ménage n’est planifié pour ce départ.</p>
+            : null}
+          <div className="today-cleaning-readiness__panel-actions">
+            {selectedCleaningAvailable && selectedCleaningReadiness.task_id && selectedCleaningReadiness.task_status === "planned" ? (
+              <button type="button" disabled={Boolean(cleaningReadinessBusyId)}
+                onClick={() => void updateCleaningTaskStatus(selectedCleaningReadiness, "in_progress")}>Commencer le ménage</button>
+            ) : null}
+            {selectedCleaningAvailable && selectedCleaningReadiness.task_id && (selectedCleaningReadiness.task_status === "planned" || selectedCleaningReadiness.task_status === "in_progress") ? (
+              <button type="button" disabled={Boolean(cleaningReadinessBusyId)}
+                onClick={() => void updateCleaningTaskStatus(selectedCleaningReadiness, "done")}>Ménage terminé</button>
+            ) : null}
+            {canManageCleaningReadiness && (!selectedCleaningReadiness.task_status || selectedCleaningReadiness.task_status === "done") ? (
+              <button type="button" disabled={Boolean(cleaningReadinessBusyId)}
+                onClick={() => void updateCleaningReadiness(selectedCleaningReadiness, true)}>Valider le contrôle</button>
+            ) : null}
+          </div>
+        </ReservationDetailsDrawer>
+      ) : null}
       <section className="today-calendar-card">
         <div className="today-section-head today-section-head--calendar">
           <div>
@@ -1501,155 +1682,41 @@ const TodayPage = ({ currentUser }: { currentUser?: AppUser | null }) => {
             />
           </div>
         </div>
-        {!usesViewportScroll ? <div className="today-gite-tasks" role="group" aria-label="Tâches des gîtes">
-          <span>Tâches</span>
-          {gites.map((gite) => <GiteTasksButton key={gite.id} giteId={gite.id} giteName={gite.nom} displayName={gite.prefixe_contrat?.trim().slice(0, 2) || gite.nom.slice(0, 2)} onChanged={(summary) => setPrimaryOverview((current) => current ? {
-            ...current,
-            task_summaries_by_gite: { ...(current.task_summaries_by_gite ?? {}), [gite.id]: { short_open: summary.open_short, long_open: summary.open_long } },
-          } : current)} />)}
-        </div> : null}
-        {pendingCleaningReadiness.length > 0 ? (
-          <div className="today-cleaning-readiness" aria-label="Ménages à suivre aujourd’hui">
-            <div className="today-cleaning-readiness__label">
-              <strong>Ménages</strong>
-            </div>
-            <div className="today-cleaning-readiness__actions">
-              {pendingCleaningReadiness.map((item) => {
-                const dueLabel = item.due_at ? new Date(item.due_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris" }).replace(":00", "h") : null;
-                const isLate = isCleaningReadinessLate(item, trashNow);
-                return (
-                <button
-                  key={item.gite_id}
-                  type="button"
-                  className={`today-cleaning-readiness__button${
-                    item.departure_has_cleaning_option ? " today-cleaning-readiness__button--cleaning-option" : ""
-                  }${
-                    item.next_arrival_date === todayIso ? " today-cleaning-readiness__button--urgent" : ""
-                  }`}
-                  disabled={Boolean(cleaningReadinessBusyId)}
-                  aria-label={`${usesDirectCleaningValidation ? "Valider" : "Gérer"} le ménage de ${item.gite_name}${isLate ? ", arrivée passée" : ""}`}
-                  title={isLate ? "Arrivée passée · validation encore possible aujourd’hui" : undefined}
-                  aria-expanded={usesDirectCleaningValidation ? undefined : selectedCleaningGiteId === item.gite_id}
-                  aria-controls={usesDirectCleaningValidation ? undefined : selectedCleaningGiteId === item.gite_id ? "today-cleaning-panel" : undefined}
-                  onClick={() => usesDirectCleaningValidation
-                    ? beginDirectCleaningValidation(item)
-                    : setSelectedCleaningGiteId((current) => current === item.gite_id ? null : item.gite_id)}
-                >
-                  <span>{item.gite_prefix.trim().slice(0, 2).toUpperCase() || item.gite_name.trim().slice(0, 1).toUpperCase()}</span>
-                  {item.departure_has_cleaning_option ? <small className="today-cleaning-readiness__option-label">M</small> : null}
-                  {item.next_arrival_date === todayIso && dueLabel ? <small className="today-cleaning-readiness__deadline">{dueLabel}</small> : null}
-                </button>
-              ); })}
-            </div>
-          </div>
-        ) : null}
-        {selectedCleaningReadiness ? (
-          <section id="today-cleaning-panel" className="today-cleaning-readiness__panel" aria-label={`Ménage de ${selectedCleaningReadiness.gite_name}`}>
-            <div className="today-cleaning-readiness__panel-header">
-              <div>
-                <strong>{selectedCleaningReadiness.gite_name}</strong>
-                <span>Départ du {new Date(`${selectedCleaningReadiness.departure_date}T00:00:00Z`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", timeZone: "UTC" })}</span>
-              </div>
-              <button type="button" className="secondary" onClick={() => setSelectedCleaningGiteId(null)} aria-label="Fermer les actions du ménage">Fermer</button>
-            </div>
-            {!selectedCleaningAvailable && selectedCleaningReadiness.task_starts_at ? (
-              <p>Ménage prévu à partir du {new Date(selectedCleaningReadiness.task_starts_at).toLocaleString("fr-FR", {
-                day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris",
-              })}.</p>
-            ) : selectedCleaningReadiness.task_status === "in_progress" ? <p>Ménage en cours.</p>
-              : selectedCleaningReadiness.task_status === "done" ? <p>Ménage terminé, en attente de contrôle.</p>
-              : !selectedCleaningReadiness.task_id ? <p>Aucun ménage n’est planifié pour ce départ.</p>
-              : null}
-            <div className="today-cleaning-readiness__panel-actions">
-              {selectedCleaningAvailable && selectedCleaningReadiness.task_id && selectedCleaningReadiness.task_status === "planned" ? (
-                <button type="button" disabled={Boolean(cleaningReadinessBusyId)}
-                  onClick={() => void updateCleaningTaskStatus(selectedCleaningReadiness, "in_progress")}>Commencer le ménage</button>
-              ) : null}
-              {selectedCleaningAvailable && selectedCleaningReadiness.task_id && (selectedCleaningReadiness.task_status === "planned" || selectedCleaningReadiness.task_status === "in_progress") ? (
-                <button type="button" disabled={Boolean(cleaningReadinessBusyId)}
-                  onClick={() => void updateCleaningTaskStatus(selectedCleaningReadiness, "done")}>Ménage terminé</button>
-              ) : null}
-              {canManageCleaningReadiness && (!selectedCleaningReadiness.task_status || selectedCleaningReadiness.task_status === "done") ? (
-                <button type="button" disabled={Boolean(cleaningReadinessBusyId)}
-                  onClick={() => void updateCleaningReadiness(selectedCleaningReadiness, true)}>Valider le contrôle</button>
-              ) : null}
-            </div>
-          </section>
-        ) : null}
-        {cleaningReadinessUndo ? (
-          <div className="today-cleaning-readiness__undo" role="status">
-            <span>{cleaningReadinessUndo.gite_prefix} prêt pour la prochaine arrivée{cleaningReadinessUndo.checked_by_name ? ` · validé par ${cleaningReadinessUndo.checked_by_name}` : ""}.</span>
-            <button
-              type="button"
-              className="secondary"
-              onClick={() => setTaskDrawerGite({
-                id: cleaningReadinessUndo.gite_id,
-                name: cleaningReadinessUndo.gite_name,
-                reservationId: cleaningReadinessUndo.departure_reservation_id,
-              })}
-            >Ajouter une tâche</button>
-            <button
-              type="button"
-              disabled={Boolean(cleaningReadinessBusyId)}
-              onClick={() => void updateCleaningReadiness(cleaningReadinessUndo, false)}
-            >
-              ↶ Clic par erreur ?
-            </button>
-          </div>
-        ) : null}
-        {taskDrawerGite ? <GiteTasksDrawer
-          open
-          giteId={taskDrawerGite.id}
-          giteName={taskDrawerGite.name}
-          reservationId={taskDrawerGite.reservationId}
-          sourceType="check"
-          onClose={() => setTaskDrawerGite(null)}
-          onChanged={(summary) => setPrimaryOverview((current) => current ? {
-            ...current,
-            task_summaries_by_gite: {
-              ...(current.task_summaries_by_gite ?? {}),
-              [taskDrawerGite.id]: { short_open: summary.open_short, long_open: summary.open_long },
-            },
-          } : current)}
-        /> : null}
         {cleaningPerformerPrompt ? (
-          <div className="today-cleaning-performer" role="dialog" aria-modal="true" aria-labelledby="today-cleaning-performer-title">
-            <button type="button" className="today-cleaning-performer__backdrop" onClick={() => setCleaningPerformerPrompt(null)} aria-label="Fermer le choix de l’intervenant" />
-            <form className="today-cleaning-performer__panel" onSubmit={(event) => {
+          <ReservationDetailsDrawer
+            open
+            title="Qui a réalisé le ménage ?"
+            eyebrow="Attribution du ménage"
+            summary={[cleaningPerformerPrompt.item.gite_name, `Départ du ${formatLongDate(cleaningPerformerPrompt.item.departure_date)}`]}
+            busy={Boolean(cleaningReadinessBusyId)}
+            onClose={() => setCleaningPerformerPrompt(null)}
+          >
+            <form className="today-cleaning-performer__form" onSubmit={(event) => {
               event.preventDefault();
-              void updateCleaningReadiness(
-                cleaningPerformerPrompt.item,
-                true,
-                true,
-                cleaningPerformerPrompt.selectedUserId,
-              );
+              void updateCleaningReadiness(cleaningPerformerPrompt.item, true, true, cleaningPerformerPrompt.selectedUserId);
             }}>
-              <header>
-                <div>
-                  <span className="today-widgets__eyebrow">Attribution du ménage</span>
-                  <h2 id="today-cleaning-performer-title">Qui a réalisé le ménage&nbsp;?</h2>
-                  <p>{cleaningPerformerPrompt.item.gite_name} · départ du {formatLongDate(cleaningPerformerPrompt.item.departure_date)}</p>
-                </div>
-                <button type="button" className="today-cleaning-performer__close" onClick={() => setCleaningPerformerPrompt(null)} aria-label="Fermer">×</button>
-              </header>
               {cleaningPerformerPrompt.item.assignee_id && cleaningPerformerPrompt.item.assignee_id !== currentUser?.id ? (
                 <p className="today-cleaning-performer__notice">
                   Ce ménage était attribué à <strong>{cleaningPerformerPrompt.item.assignee_name ?? "un autre intervenant"}</strong>. Le contrôle restera enregistré au nom de {currentUser?.displayName ?? "la personne connectée"}.
                 </p>
               ) : null}
-              <label className="field">Ménage réalisé par
-                <select value={cleaningPerformerPrompt.selectedUserId} onChange={(event) => setCleaningPerformerPrompt((current) => current ? { ...current, selectedUserId: event.target.value } : current)}>
-                  <option value="">Choisir l’intervenant…</option>
-                  {(primaryOverview?.cleaning_assignees ?? []).map((assignee) => <option key={assignee.id} value={assignee.id}>{assignee.name}{assignee.id === currentUser?.id ? " (moi)" : ""}</option>)}
-                </select>
-              </label>
-              <p className="field-hint">Le forfait du ménage sera comptabilisé pour cette personne. Le contrôle sera attribué à l’utilisateur connecté.</p>
-              <footer>
-                <button type="button" className="secondary" onClick={() => setCleaningPerformerPrompt(null)}>Annuler</button>
+              <div className="help-field">
+                <label className="field">Ménage réalisé par
+                  <select value={cleaningPerformerPrompt.selectedUserId} onChange={(event) => setCleaningPerformerPrompt((current) => current ? { ...current, selectedUserId: event.target.value } : current)}>
+                    <option value="">Choisir l’intervenant…</option>
+                    {(primaryOverview?.cleaning_assignees ?? []).map((assignee) => <option key={assignee.id} value={assignee.id}>{assignee.name}{assignee.id === currentUser?.id ? " (moi)" : ""}</option>)}
+                  </select>
+                </label>
+                <HelpPopover label="Attribution du ménage" documentationHref={helpDocumentation("README.md", "ménages")}>
+                  Le forfait du ménage sera comptabilisé pour cette personne. Le contrôle sera attribué à l’utilisateur connecté.
+                </HelpPopover>
+              </div>
+              <div className="today-cleaning-performer__actions">
+                <button type="button" className="secondary" disabled={Boolean(cleaningReadinessBusyId)} onClick={() => setCleaningPerformerPrompt(null)}>Annuler</button>
                 <button type="submit" disabled={Boolean(cleaningReadinessBusyId) || !cleaningPerformerPrompt.selectedUserId}>{cleaningReadinessBusyId ? "Validation…" : "Valider le ménage"}</button>
-              </footer>
+              </div>
             </form>
-          </div>
+          </ReservationDetailsDrawer>
         ) : null}
         <div className="today-timeline__viewport">
           <div className="today-timeline today-timeline__content">
@@ -2612,14 +2679,7 @@ const TodayPage = ({ currentUser }: { currentUser?: AppUser | null }) => {
           giteId={mobileActionReservation.gite_id}
           giteName={mobileActionReservation.gite?.nom}
           onTasksChanged={(summary) => {
-            if (!mobileActionReservation.gite_id) return;
-            setPrimaryOverview((current) => current ? {
-              ...current,
-              task_summaries_by_gite: {
-                ...(current.task_summaries_by_gite ?? {}),
-                [mobileActionReservation.gite_id as string]: { short_open: summary.open_short, long_open: summary.open_long },
-              },
-            } : current);
+            if (mobileActionReservation.gite_id) updateGiteTaskSummary(mobileActionReservation.gite_id, summary);
           }}
           onToggleSource={() => {
             setSourceUpdateError(null);

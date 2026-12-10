@@ -7,6 +7,13 @@ html[data-template] .app .topbar.topbar--dock {
   padding-inline: 20px;
 }
 .topbar--dock .header-identity { min-width: 0; }
+.topbar--dock:has(.dock-header-actions:not(:empty)) .header-identity { flex: 0 1 270px; }
+.topbar--dock:has(.dock-header-actions:not(:empty)) .naho-app-brand { display: flex; max-width: 100%; }
+.dock-header-actions { flex: 1 0 auto; min-width: 0; }
+.dock-header-actions:empty { display: none; }
+@media (min-width: 601px) {
+  .dock-header-actions { flex: 1 1 0; container-type: inline-size; }
+}
 .nav-dock {
   position: fixed;
   z-index: 70;
@@ -167,6 +174,8 @@ html[data-template] .app .topbar.topbar--dock {
 @media (max-width: 600px) {
   .app .topbar.topbar--dock,
   html[data-template] .app .topbar.topbar--dock { min-height: 56px; }
+  .app .topbar.topbar--dock:has(.dock-header-actions:not(:empty)),
+  html[data-template] .app .topbar.topbar--dock:has(.dock-header-actions:not(:empty)) { padding-inline: 10px; }
   .nav-dock {
     top: auto;
     bottom: calc(10px + var(--safe-area-bottom) + var(--viewport-offset-bottom));

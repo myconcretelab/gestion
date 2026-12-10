@@ -328,6 +328,7 @@ const App = () => {
   const [appNotice, setAppNotice] = useState<(AppNotice & { id: number }) | null>(null);
   const [pumpHealthNotice, setPumpHealthNotice] = useState<PumpHealthNotice | null>(null);
   const [installationConfig, setInstallationConfig] = useState<PublicInstallationConfig | null>(null);
+  const [todayActionBarHost, setTodayActionBarHost] = useState<HTMLDivElement | null>(null);
   const isAuthenticated = authSession?.authenticated ?? false;
   const isAuthRequired = authSession?.required ?? false;
   const currentUser = authSession?.user ?? null;
@@ -941,6 +942,7 @@ const App = () => {
   return (
     <div className={`app${canWrite ? "" : " app--read-only"}${canViewAmounts ? "" : " app--amounts-hidden"}`}>
       <DockNavigation
+        headerActionsRef={setTodayActionBarHost}
         brand={<div className="brand naho-app-brand">
           <a className="naho-app-brand__product" href={nahoPresentationHref} aria-label="Naho, présentation du logiciel"><img src="/naho-mark.svg" alt="" /><span>Naho</span></a>
           <span className="naho-app-brand__separator" aria-hidden="true" />
@@ -967,7 +969,11 @@ const App = () => {
         <Suspense fallback={<div className="card">Chargement...</div>}>
           <Routes>
             <Route path="/" element={<Navigate to={visibleNavItems[0]?.to ?? "/aujourdhui"} replace />} />
-            <Route path="/aujourdhui" element={<PageAccess allowed={canAccessPage("today")}><TodayPage currentUser={currentUser} /></PageAccess>} />
+            <Route path="/aujourdhui" element={<PageAccess allowed={canAccessPage("today")}><TodayPage
+              currentUser={currentUser}
+              actionBarHost={todayActionBarHost}
+              tasksEnabled={moduleEnabled("worker_planning")}
+            /></PageAccess>} />
             <Route path="/gites" element={<PageAccess allowed={canAccessPage("gites")}><AmountsAccess allowed={canViewAmounts}><GitesPage /></AmountsAccess></PageAccess>} />
             <Route path="/demandes" element={<PageAccess allowed={canAccessPage("booking_requests")}><BookingRequestsPage /></PageAccess>} />
             <Route path="/demandes/:requestId" element={<PageAccess allowed={canAccessPage("booking_requests")}><BookingRequestDetailPage /></PageAccess>} />

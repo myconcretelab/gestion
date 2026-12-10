@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import type { HeaderNavItem } from "./HeaderNavigation";
 
@@ -43,8 +43,9 @@ const groups = [
 ] as const;
 type GroupId = (typeof groups)[number]["id"];
 
-export function DockNavigation({ brand, items, renderLabel, userName, userTitle, canWrite, canViewAmounts, canLogout, logout, sessionExpiresAt, reservationCount, requestsCount }: {
+export function DockNavigation({ brand, headerActionsRef, items, renderLabel, userName, userTitle, canWrite, canViewAmounts, canLogout, logout, sessionExpiresAt, reservationCount, requestsCount }: {
   brand: ReactNode;
+  headerActionsRef: Ref<HTMLDivElement>;
   items: HeaderNavItem[];
   renderLabel: (item: HeaderNavItem) => ReactNode;
   userName?: string;
@@ -121,7 +122,10 @@ export function DockNavigation({ brand, items, renderLabel, userName, userTitle,
   };
 
   return <>
-    <header className="topbar topbar--redesign topbar--dock"><div className="header-identity">{brand}</div></header>
+    <header className="topbar topbar--redesign topbar--dock">
+      <div className="header-identity">{brand}</div>
+      <div className="dock-header-actions" ref={headerActionsRef} />
+    </header>
     <nav ref={dockRef} className="nav-dock" aria-label="Navigation principale">
       <div className="nav-dock__rail">{visible.map((group, index) => {
         const active = group.sections.some((section) => section.links.some((item) => item.isActive));

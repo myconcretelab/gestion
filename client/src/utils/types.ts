@@ -427,6 +427,7 @@ export type Reservation = {
     Partial<Pick<Gite, "heure_arrivee_defaut" | "heure_depart_defaut">>;
   placeholder?: Pick<ReservationPlaceholder, "id" | "abbreviation" | "label">;
   linked_contract?: ReservationLinkedContract | null;
+  movement_hours?: { arrival?: string | null; departure?: string | null };
   linked_invoice?: { id: string; numero_facture: string } | null;
 };
 
