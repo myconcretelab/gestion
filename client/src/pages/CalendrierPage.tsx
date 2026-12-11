@@ -1,3 +1,4 @@
+import { fetchCalendarReservations, type CalendarGite, type CalendarReservation } from "../utils/calendarReservations";
 import { useBookingSourceOptions } from "../utils/bookingSourceOptions";
 import MonthTimelineEdge from "./shared/MonthTimelineEdge";
 import { mergeTimelineRows, monthKey, monthKeyForDate, monthParts, monthsInRange, timelineMonthIsValid, timelineToday, type MonthRange } from "../utils/monthTimeline";
@@ -28,7 +29,7 @@ import {
   buildCalendarReservationReturnHref,
   buildMobileReservationEditorHref,
 } from "./shared/mobileReservationEditor";
-import type { Contrat, Gite, Reservation } from "../utils/types";
+import type { Contrat, Reservation } from "../utils/types";
 
 const MONTHS = [
   "Janvier",
@@ -125,54 +126,6 @@ type SelectedDateRange = {
   startIso: string;
   endIso: string;
 } | null;
-
-type CalendarGite = Pick<Gite, "id" | "nom" | "prefixe_contrat" | "ordre">;
-
-type CalendarReservation = Pick<
-  Reservation,
-  | "id"
-  | "gite_id"
-  | "hote_nom"
-  | "date_entree"
-  | "date_sortie"
-  | "nb_nuits"
-  | "nb_adultes"
-  | "prix_total"
-  | "frais_optionnels_montant"
-  | "frais_optionnels_declares"
-  | "source_paiement"
-> &
-  Partial<
-    Pick<
-      Reservation,
-      | "booking_source"
-      | "payment_tracking"
-      | "options"
-      | "telephone"
-      | "commentaire"
-      | "airbnb_url"
-      | "linked_contract"
-      | "energy_consumption_kwh"
-      | "energy_cost_eur"
-      | "energy_live_consumption_kwh"
-      | "energy_live_cost_eur"
-      | "energy_live_price_per_kwh"
-      | "energy_live_recorded_at"
-    >
-  > & {
-    has_linked_contract?: boolean;
-    optionExpiresAt?: string;
-  };
-
-type CalendarPrimaryPayload = {
-  year: number;
-  gites: CalendarGite[];
-  reservations: CalendarReservation[];
-  source_colors: Record<string, string>;
-  booking_options?: Array<Pick<CalendarReservation, "id" | "gite_id" | "hote_nom" | "date_entree" | "date_sortie" | "nb_nuits" | "nb_adultes"> & {
-    hold_expires_at: string;
-  }>;
-};
 
 type PendingCalendarScrollTarget =
   | { kind: "month"; value: number }
@@ -518,26 +471,12 @@ const CalendrierPage = () => {
   };
 
   const loadCalendarMonths = async (batch: MonthRange, mode: "replace" | "extend" | "refresh", signal: AbortSignal) => {
-    const { year, month } = monthParts(batch.first);
-    const months = batch.last - batch.first + 1;
-    const payload = await apiFetch<CalendarPrimaryPayload>(
-      `/reservations/calendar?year=${year}&startMonth=${month}&months=${months}`, { signal },
-    );
+    const { gites, reservations: rows, sourceColors } = await fetchCalendarReservations(batch, signal);
     if (signal.aborted) return;
-    setGites(payload.gites);
-    const bookingOptions: CalendarReservation[] = (payload.booking_options ?? []).map((option) => ({
-      ...option,
-      id: "option:" + option.id,
-      optionExpiresAt: option.hold_expires_at,
-      prix_total: 0,
-      frais_optionnels_montant: 0,
-      frais_optionnels_declares: false,
-      source_paiement: null,
-    }));
-    const rows = [...payload.reservations, ...bookingOptions];
+    setGites(gites);
     setReservations((previous) => mode === "extend" ? mergeTimelineRows(previous, rows) : rows);
-    setSourceColors(payload.source_colors ?? DEFAULT_PAYMENT_SOURCE_COLORS);
-    setSelectedGiteId((previous) => previous || payload.gites[0]?.id || "");
+    setSourceColors(sourceColors);
+    setSelectedGiteId((previous) => previous || gites[0]?.id || "");
   };
   const timeline = useMonthTimeline({
     initialMonth: locationMonth,

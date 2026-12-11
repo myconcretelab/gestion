@@ -25,6 +25,7 @@ const BookingRequestsPage = lazy(() => import("./pages/BookingRequestsPage"));
 const BookingRequestDetailPage = lazy(() => import("./pages/BookingRequestDetailPage"));
 const MobileReservationEditorPage = lazy(() => import("./pages/MobileReservationEditorPage"));
 const CalendrierPage = lazy(() => import("./pages/CalendrierPage"));
+const MultiCalendarPage = lazy(() => import("./pages/MultiCalendarPage"));
 const StatisticsPage = lazy(() => import("./pages/StatisticsPage"));
 const ReportsPage = lazy(() => import("./features/finance/reports/ReportsPage"));
 const PersonalExpensesPage = lazy(() => import("./pages/PersonalExpensesPage"));
@@ -400,6 +401,13 @@ const App = () => {
       pageId: "calendar" as const,
       label: "Calendrier",
       isActive: isCalendarSection,
+      module: "reservations" as const,
+    },
+    {
+      to: "/multicalendrier",
+      pageId: "calendar" as const,
+      label: "Multicalendrier",
+      isActive: location.pathname === "/multicalendrier",
       module: "reservations" as const,
     },
     {
@@ -1000,9 +1008,10 @@ const App = () => {
             <Route path="/factures/nouvelle" element={<PageAccess allowed={canAccessPage("invoices")}><AmountsAccess allowed={canViewAmounts}><FactureFormPage /></AmountsAccess></PageAccess>} />
             <Route path="/factures/:id/edition" element={<PageAccess allowed={canAccessPage("invoices")}><AmountsAccess allowed={canViewAmounts}><FactureFormPage /></AmountsAccess></PageAccess>} />
             <Route path="/factures/:id" element={<PageAccess allowed={canAccessPage("invoices")}><AmountsAccess allowed={canViewAmounts}><FactureDetailPage /></AmountsAccess></PageAccess>} />
-            <Route path="/reservations/mobile" element={<PageAccess allowed={canAccessPage("reservations")}><MobileReservationEditorPage /></PageAccess>} />
+            <Route path="/reservations/mobile" element={<PageAccess allowed={canAccessPage("reservations")}><MobileReservationEditorPage smsEnabled={moduleEnabled("sms")} /></PageAccess>} />
             <Route path="/reservations" element={<PageAccess allowed={canAccessPage("reservations")}><ReservationsPage reportsEnabled={canAccessReports} /></PageAccess>} />
             <Route path="/calendrier" element={<PageAccess allowed={canAccessPage("calendar")}><CalendrierPage /></PageAccess>} />
+            <Route path="/multicalendrier" element={<PageAccess allowed={canAccessPage("calendar") && moduleEnabled("reservations")}><MultiCalendarPage smsEnabled={moduleEnabled("sms")} /></PageAccess>} />
             <Route path="/planning-relais" element={<Navigate to="/taches" replace />} />
             <Route path="/menages" element={<PageAccess allowed={canAccessPage("planning_relay")}><Navigate to="/taches?view=cleaning" replace /></PageAccess>} />
             <Route path="/taches" element={<PageAccess allowed={canAccessPage("planning_relay")}><TasksPage /></PageAccess>} />
