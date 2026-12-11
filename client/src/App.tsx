@@ -994,6 +994,7 @@ const App = () => {
               tasksEnabled={moduleEnabled("worker_planning")}
               reportsEnabled={canAccessReports}
               calendarShortcutsEnabled={canAccessCalendars}
+              smsEnabled={moduleEnabled("sms")}
             /></PageAccess>} />
             <Route path="/gites" element={<PageAccess allowed={canAccessPage("gites")}><AmountsAccess allowed={canViewAmounts}><GitesPage /></AmountsAccess></PageAccess>} />
             <Route path="/demandes" element={<PageAccess allowed={canAccessPage("booking_requests")}><BookingRequestsPage /></PageAccess>} />
@@ -1012,8 +1013,8 @@ const App = () => {
             <Route path="/factures/:id" element={<PageAccess allowed={canAccessPage("invoices")}><AmountsAccess allowed={canViewAmounts}><FactureDetailPage /></AmountsAccess></PageAccess>} />
             <Route path="/reservations/mobile" element={<PageAccess allowed={canAccessPage("reservations")}><MobileReservationEditorPage smsEnabled={moduleEnabled("sms")} /></PageAccess>} />
             <Route path="/reservations" element={<PageAccess allowed={canAccessPage("reservations")}><ReservationsPage reportsEnabled={canAccessReports} /></PageAccess>} />
-            <Route path="/calendrier" element={<PageAccess allowed={canAccessPage("calendar")}><CalendrierPage /></PageAccess>} />
-            <Route path="/multicalendrier" element={<PageAccess allowed={canAccessCalendars}><MultiCalendarPage /></PageAccess>} />
+            <Route path="/calendrier" element={<PageAccess allowed={canAccessPage("calendar")}><CalendrierPage smsEnabled={moduleEnabled("sms")} /></PageAccess>} />
+            <Route path="/multicalendrier" element={<PageAccess allowed={canAccessCalendars}><MultiCalendarPage smsEnabled={moduleEnabled("sms")} /></PageAccess>} />
             <Route path="/planning-relais" element={<Navigate to="/taches" replace />} />
             <Route path="/menages" element={<PageAccess allowed={canAccessPage("planning_relay")}><Navigate to="/taches?view=cleaning" replace /></PageAccess>} />
             <Route path="/taches" element={<PageAccess allowed={canAccessPage("planning_relay")}><TasksPage /></PageAccess>} />

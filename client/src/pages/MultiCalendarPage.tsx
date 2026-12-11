@@ -362,7 +362,7 @@ function CalendarBoard({
   );
 }
 
-export default function MultiCalendarPage() {
+export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean }) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const daysPerBoard = useDaysPerBoard();
@@ -577,7 +577,11 @@ export default function MultiCalendarPage() {
       )}
       {dialog?.kind === "create" ? (
         <DesktopReservationDialog
-          className="multi-calendar-reservation-dialog"
+          smsEnabled={smsEnabled}
+          onDeleted={() => {
+            closeDialog();
+            setRevision((value) => value + 1);
+          }}
           creation={dialog.creation}
           onClose={closeDialog}
           onOpenReservation={openInReservations}
@@ -597,7 +601,11 @@ export default function MultiCalendarPage() {
         </ReservationDetailsDrawer>
       ) : dialog ? (
         <DesktopReservationDialog
-          className="multi-calendar-reservation-dialog"
+          smsEnabled={smsEnabled}
+          onDeleted={() => {
+            closeDialog();
+            setRevision((value) => value + 1);
+          }}
           reservations={[{ label: "Séjour", reservation: { ...dialog.selection.reservation, gite: dialog.selection.gite } }]}
           initialReservationId={dialog.selection.reservation.id}
           onClose={closeDialog}

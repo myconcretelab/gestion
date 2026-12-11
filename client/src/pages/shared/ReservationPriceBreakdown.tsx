@@ -5,6 +5,7 @@ import {
   reservationTouristTax,
 } from "@contrats/shared";
 import { formatEuro } from "../../utils/format";
+import { getGiteNightlyPriceSuggestions } from "../../utils/seasonalReservationPricing";
 import type { Gite, Reservation } from "../../utils/types";
 import HelpPopover from "./HelpPopover";
 import helpDocumentation from "./helpDocumentation";
@@ -108,6 +109,7 @@ export default function ReservationPriceBreakdown({
   const showEnteredPrice = priceIncludesTax || accommodation !== draft.prix_total;
   const roundedRate =
     Math.round(nights * draft.prix_par_nuit * 100) !== Math.round(draft.prix_total * 100);
+  const nightlyRates = editable ? getGiteNightlyPriceSuggestions(gite) : [];
   const priceAmount = (
     <PriceAmount
       id={priceFieldId}
@@ -214,6 +216,18 @@ export default function ReservationPriceBreakdown({
           />}
         </tfoot>
       </table>
+      {nightlyRates.length > 0 && (
+        <div className="reservation-price__rates" role="group" aria-label="Tarifs du gîte">
+          <span>Tarifs du gîte</span>
+          {nightlyRates.map((price) => (
+            <button type="button" className="secondary" key={price}
+              aria-pressed={!roundedRate && draft.prix_par_nuit === price}
+              onClick={() => onChange({ prix_par_nuit: price })}>
+              {formatEuro(price)} / nuit
+            </button>
+          ))}
+        </div>
+      )}
       {editable && (draft.options.tourist_tax || gite?.taxe_sejour_config) ? (
         <details className="reservation-price__tax">
           <summary>Modifier la taxe de séjour</summary>

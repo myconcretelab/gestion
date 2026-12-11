@@ -5,6 +5,7 @@ import {
   buildQuickReservationOptions,
   computeReservationOptionsPreview,
   toNonNegativeInt,
+  type NormalizedReservationOptions,
 } from "../../utils/reservationOptions";
 import { buildSmsHref } from "../../utils/sms";
 import type { Gite, Reservation } from "../../utils/types";
@@ -276,8 +277,8 @@ const formatQuickReservationQuantity = (count: number, singular: string, plural:
 const formatQuickReservationOptionSmsItem = (label: string, amount: number, freeLabel: string) =>
   amount > 0 ? `${label} (${formatQuickReservationSmsAmount(amount)}€)` : `${label} (${freeLabel})`;
 
-const formatQuickReservationOptionSmsSummary = (params: {
-  options: ReturnType<typeof buildQuickReservationOptions>;
+export const formatQuickReservationOptionSmsSummary = (params: {
+  options: NormalizedReservationOptions;
   optionsPreview: ReturnType<typeof computeReservationOptionsPreview>;
 }) => {
   const { options, optionsPreview } = params;
@@ -326,6 +327,77 @@ const formatQuickReservationOptionSmsSummary = (params: {
 
   return items.join(", ");
 };
+
+export function buildReservationConfirmationSms({
+  draft, gite, dateSummary, nightly, baseTotal, computedTotal,
+  optionSummary, activeOptionSmsCount, smsSnippets, smsSelection,
+}: {
+  draft: Pick<QuickReservationDraft, "hote_nom" | "telephone"> | null;
+  gite: Gite | null;
+  dateSummary: QuickReservationDateSummary;
+  nightly: number;
+  baseTotal: number | null;
+  computedTotal: number | null;
+  optionSummary: string;
+  activeOptionSmsCount: number;
+  smsSnippets: QuickReservationSmsSnippet[];
+  smsSelection: string[];
+}) {
+  let smsText = "";
+  if (gite && draft && isIsoDateString(dateSummary.startIso) && isIsoDateString(dateSummary.exitIso) && dateSummary.nights > 0) {
+    const startDate = formatLongDate(dateSummary.startIso);
+    const endDate = formatLongDate(dateSummary.exitIso);
+    const address = [gite.adresse_ligne1, gite.adresse_ligne2].filter(Boolean).join(", ");
+    const arrivalTime = formatQuickReservationSmsHour(gite.heure_arrivee_defaut || "17:00");
+    const departureTime = formatQuickReservationSmsHour(gite.heure_depart_defaut || "12:00", {
+      middayLabel: true,
+    });
+    const snippetValues = {
+      adresse: address,
+      dateDebut: startDate,
+      dateFin: endDate,
+      heureArrivee: arrivalTime,
+      heureDepart: departureTime,
+      gite: gite.nom,
+      nbNuits: String(dateSummary.nights),
+      nom: draft.hote_nom.trim(),
+    };
+
+    const baseLines = [
+      "Bonjour,",
+      `Je vous confirme votre réservation pour le gîte ${gite.nom} du ${startDate} à partir de ${arrivalTime} au ${endDate} ${departureTime} (${dateSummary.nights} nuit${
+        dateSummary.nights > 1 ? "s" : ""
+      }).`,
+    ];
+
+    if (Number.isFinite(nightly) && nightly >= 0 && baseTotal !== null) {
+      baseLines.push(
+        `Le tarif est de ${formatQuickReservationSmsAmount(round2(nightly))}€/nuit, soit ${formatQuickReservationSmsAmount(baseTotal)}€.`
+      );
+    }
+
+    if (optionSummary) {
+      baseLines.push(`${activeOptionSmsCount > 1 ? "Options choisies" : "Option choisie"} : ${optionSummary}.`);
+    }
+
+    if (computedTotal !== null && (computedTotal !== baseTotal || optionSummary)) {
+      baseLines.push(`Le total du séjour est de ${formatQuickReservationSmsAmount(computedTotal)}€.`);
+    }
+
+    if (address) baseLines.push(`L'adresse est ${address}.`);
+
+    const selectedSnippets = smsSnippets
+      .filter((snippet) => smsSelection.includes(snippet.id))
+      .map((snippet) => interpolateQuickReservationSmsSnippet(snippet.text, snippetValues))
+      .filter((snippet) => snippet.trim().length > 0);
+
+    smsText = [...baseLines, ...selectedSnippets, "Merci beaucoup,"].join("\n");
+  }
+
+  const smsHref = buildSmsHref(draft ? getQuickReservationSmsPhoneDigits(draft.telephone) : "", smsText);
+
+  return { smsText, smsHref };
+}
 
 export const computeQuickReservationDerivedState = (params: {
   touristTax?: TouristTaxStay;
@@ -377,58 +449,10 @@ export const computeQuickReservationDerivedState = (params: {
       ].filter(Boolean).length
     : 0;
 
-  let smsText = "";
-  if (gite && draft && isIsoDateString(dateSummary.startIso) && isIsoDateString(dateSummary.exitIso) && dateSummary.nights > 0) {
-    const startDate = formatLongDate(dateSummary.startIso);
-    const endDate = formatLongDate(dateSummary.exitIso);
-    const address = [gite.adresse_ligne1, gite.adresse_ligne2].filter(Boolean).join(", ");
-    const arrivalTime = formatQuickReservationSmsHour(gite.heure_arrivee_defaut || "17:00");
-    const departureTime = formatQuickReservationSmsHour(gite.heure_depart_defaut || "12:00", {
-      middayLabel: true,
-    });
-    const snippetValues = {
-      adresse: address,
-      dateDebut: startDate,
-      dateFin: endDate,
-      heureArrivee: arrivalTime,
-      heureDepart: departureTime,
-      gite: gite.nom,
-      nbNuits: String(dateSummary.nights),
-      nom: draft.hote_nom.trim(),
-    };
-
-    const baseLines = [
-      "Bonjour,",
-      `Je vous confirme votre réservation pour le gîte ${gite.nom} du ${startDate} à partir de ${arrivalTime} au ${endDate} ${departureTime} (${dateSummary.nights} nuit${
-        dateSummary.nights > 1 ? "s" : ""
-      }).`,
-    ];
-
-    if (Number.isFinite(nightly) && nightly >= 0 && baseTotal !== null) {
-      baseLines.push(
-        `Le tarif est de ${formatQuickReservationSmsAmount(round2(nightly))}€/nuit, soit ${formatQuickReservationSmsAmount(baseTotal)}€.`
-      );
-    }
-
-    if (optionSummary) {
-      baseLines.push(`${activeOptionSmsCount > 1 ? "Options choisies" : "Option choisie"} : ${optionSummary}.`);
-    }
-
-    if (computedTotal !== null && (optionsPreview.total > 0 || optionSummary)) {
-      baseLines.push(`Le total du séjour est de ${formatQuickReservationSmsAmount(computedTotal)}€.`);
-    }
-
-    if (address) baseLines.push(`L'adresse est ${address}.`);
-
-    const selectedSnippets = smsSnippets
-      .filter((snippet) => smsSelection.includes(snippet.id))
-      .map((snippet) => interpolateQuickReservationSmsSnippet(snippet.text, snippetValues))
-      .filter((snippet) => snippet.trim().length > 0);
-
-    smsText = [...baseLines, ...selectedSnippets, "Merci beaucoup,"].join("\n");
-  }
-
-  const smsHref = buildSmsHref(draft ? getQuickReservationSmsPhoneDigits(draft.telephone) : "", smsText);
+  const { smsText, smsHref } = buildReservationConfirmationSms({
+    draft, gite, dateSummary, nightly, baseTotal, computedTotal,
+    optionSummary, activeOptionSmsCount, smsSnippets, smsSelection,
+  });
 
   return {
     dateSummary,

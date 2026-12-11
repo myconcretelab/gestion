@@ -563,14 +563,6 @@ const buildMobileReservationCreateHref = (giteId: string, dateIso: string) => {
   });
 };
 
-const buildMobileReservationEditHref = (reservationId: string) =>
-  buildMobileReservationEditorHref({
-    mode: "edit",
-    origin: "today",
-    backHref: TODAY_RETURN_HREF,
-    reservationId,
-  });
-
 const getTimelinePercent = (dayIndex: number, totalDays: number) => {
   if (totalDays <= 1) return 0;
   return (dayIndex / (totalDays - 1)) * 100;
@@ -670,12 +662,13 @@ const WidgetSettingsIcon = () => (
   </svg>
 );
 
-const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, calendarShortcutsEnabled }: {
+const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, calendarShortcutsEnabled, smsEnabled }: {
   currentUser?: AppUser | null;
   actionBarHost: HTMLDivElement | null;
   tasksEnabled: boolean;
   reportsEnabled: boolean;
   calendarShortcutsEnabled: boolean;
+  smsEnabled: boolean;
 }) => {
   const bookingSources = useBookingSourceOptions();
   const navigate = useNavigate();
@@ -686,7 +679,7 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, c
   const [deferredOverview, setDeferredOverview] = useState<TodayDeferredOverviewPayload | null>(null);
   const [notificationDayCount, setNotificationDayCount] = useState(() => widgetPreferences.options.notificationArchive.dayCount);
   const [notificationSliderValue, setNotificationSliderValue] = useState(() => widgetPreferences.options.notificationArchive.dayCount);
-  const [desktopReservation, setDesktopReservation] = useState<{
+  const [reservationDialog, setReservationDialog] = useState<{
     id: string;
     initialReservationId: string;
     reservations: DesktopReservationSelection[];
@@ -1213,16 +1206,19 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, c
     [visibleIcalConflicts, visibleNewReservations]
   );
 
-  const openMobileReservationEditPage = (reservation: Reservation) => {
-    setSourcePickerReservationId(null);
-    setSourceUpdateError(null);
-    navigate(buildMobileReservationEditHref(reservation.id));
+  const openMobileReservationEditor = (reservation: Reservation) => {
+    closeMobileReservationActions();
+    setReservationDialog({
+      id: reservation.id,
+      initialReservationId: reservation.id,
+      reservations: [{ label: "Séjour", reservation }],
+    });
   };
 
   const openReservationForEvent = (event: TodayEvent) => {
     if (!usesViewportScroll) {
       if (widgetPreferences.options.timeline.desktopReservationAction === "drawer") {
-        setDesktopReservation({
+        setReservationDialog({
           id: event.id,
           initialReservationId: event.primaryReservation.id,
           reservations: [
@@ -2331,7 +2327,7 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, c
                           if (usesViewportScroll || widgetPreferences.options.timeline.desktopReservationAction === "reservation") {
                             navigate(buildReservationHref(reservation.id, reservation.gite_id, reservation.date_entree));
                           } else {
-                            setDesktopReservation({
+                            setReservationDialog({
                               id: reservation.id,
                               initialReservationId: reservation.id,
                               reservations: [{ label: "Séjour", reservation }],
@@ -2558,18 +2554,26 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, c
 
       {error ? <div className="note">{error}</div> : null}
 
-      {desktopReservation ? (
+      {reservationDialog ? (
         <DesktopReservationDialog
-          key={desktopReservation.id}
-          reservations={desktopReservation.reservations}
-          initialReservationId={desktopReservation.initialReservationId}
-          onClose={() => setDesktopReservation(null)}
+          key={reservationDialog.id}
+          reservations={reservationDialog.reservations}
+          initialReservationId={reservationDialog.initialReservationId}
+          smsEnabled={smsEnabled}
+          onClose={() => setReservationDialog(null)}
+          onDeleted={(deleted) => {
+            setPrimaryOverview((current) => current ? {
+              ...current, reservations: current.reservations.filter((item) => item.id !== deleted.id),
+            } : current);
+            setReservationDialog(null);
+            void loadData({ preserveContent: true });
+          }}
           onOpenReservation={(reservation) => navigate(buildReservationHref(reservation.id, reservation.gite_id, reservation.date_entree))}
           onSaved={(updated) => {
             setPrimaryOverview((current) => current ? {
               ...current, reservations: current.reservations.map((item) => item.id === updated.id ? updated : item),
             } : current);
-            setDesktopReservation((current) => current ? {
+            setReservationDialog((current) => current ? {
               ...current, reservations: current.reservations.map((item) => item.reservation.id === updated.id ? { ...item, reservation: updated } : item),
             } : current);
             void loadData({ preserveContent: true });
@@ -2645,7 +2649,7 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, c
             setSourcePickerReservationId((current) => current === mobileActionReservation.id ? null : mobileActionReservation.id);
           }}
           onClose={closeMobileReservationActions}
-          onEdit={() => openMobileReservationEditPage(mobileActionReservation)}
+          onEdit={() => openMobileReservationEditor(mobileActionReservation)}
           sourcePicker={
             sourcePickerReservationId === mobileActionReservation.id
               ? {

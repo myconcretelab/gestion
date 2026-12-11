@@ -21,6 +21,7 @@ import { buildSchoolHolidayDateSet, formatUtcDateKey, parseIsoDateUtc, type Scho
 import { computeSeasonalReservationPrice, getGiteNightlyPriceSuggestions, hasSeasonalNightlyPrices } from "../../utils/seasonalReservationPricing";
 import type { Gite, Reservation } from "../../utils/types";
 import ReservationDetailsDrawer from "./ReservationDetailsDrawer";
+import ReservationConfirmationSms from "./ReservationConfirmationSms";
 import ReservationOptionsEditor from "./ReservationOptionsEditor";
 import ReservationStayFields, { type DateField, type SummaryField } from "./ReservationStayFields";
 import ReservationPaymentLinkDialog from "./ReservationPaymentLinkDialog";
@@ -36,6 +37,7 @@ import {
   type ReservationCreation,
   type ReservationEditDraft,
 } from "./reservationEditDraft";
+import "./reservationDialog.css";
 
 type PendingAction =
   | { kind: "close" }
@@ -62,12 +64,13 @@ export type DesktopReservationSelection = {
 };
 
 type ReservationDialogProps = {
-  className?: string;
+  smsEnabled?: boolean;
   onClose: () => void;
   onOpenReservation: (reservation: Reservation) => void;
-  onSaved: (reservation: Reservation) => void;
+  onSaved?: (reservation: Reservation) => void;
+  onDeleted?: (reservation: Reservation) => void;
 } & (
-  | { reservations: DesktopReservationSelection[]; initialReservationId: string; creation?: never }
+  | { reservations?: DesktopReservationSelection[]; initialReservationId: string; creation?: never }
   | { creation: ReservationCreation; reservations?: never; initialReservationId?: never }
 );
 
@@ -75,7 +78,7 @@ type CreatedReservation = Reservation & { airbnb_calendar_refresh?: AirbnbCalend
 const noHolidayDates: ReadonlySet<string> = new Set();
 
 export default function DesktopReservationDialog({
-  reservations, initialReservationId, creation, className, onClose, onOpenReservation, onSaved,
+  reservations, initialReservationId, creation, smsEnabled = false, onClose, onOpenReservation, onSaved, onDeleted,
 }: ReservationDialogProps) {
   const formId = useId();
   const navigate = useNavigate();
@@ -100,13 +103,14 @@ export default function DesktopReservationDialog({
   const [notice, setNotice] = useState("");
   const [retry, setRetry] = useState(0);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [paymentBusy, setPaymentBusy] = useState(false);
   const [commissionBusy, setCommissionBusy] = useState(false);
   const [pricingOpenRequest, setPricingOpenRequest] = useState(0);
   const [paymentLinkOpen, setPaymentLinkOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
   const selected = reservations?.find((item) => item.reservation.id === selectedId) ?? reservations?.[0];
-  const reservationId = created?.id ?? selected?.reservation.id;
+  const reservationId = created?.id ?? selected?.reservation.id ?? selectedId;
   const creating = Boolean(creation && !created);
   const reservation = loaded?.id === reservationId ? loaded : null;
   const snapshot = reservation ?? created ?? selected?.reservation;
@@ -131,7 +135,7 @@ export default function DesktopReservationDialog({
       : recalculateReservationEditPrice({ ...draftInput, prix_par_nuit: getGiteNightlyPriceSuggestions(gite)[0] ?? 0 })
     : draftInput;
   const loading = !draft || (!creating && !reservation);
-  const busy = saving || paymentBusy || commissionBusy;
+  const busy = saving || deleting || paymentBusy || commissionBusy;
   const dirty = JSON.stringify(draftInput) !== JSON.stringify(initialDraft);
   const showAmounts = canCurrentUserViewAmounts();
   const canOpenReservation = canCurrentUserAccessPage("reservations");
@@ -173,7 +177,9 @@ export default function DesktopReservationDialog({
     ])
       .then(([details, availableGites]) => {
         if (controller.signal.aborted) return;
-        const target = availableGites.find((item) => item.id === (details?.gite_id ?? creation?.giteId)) ?? null;
+        const target = creation && !details && !creation.giteId
+          ? availableGites[0] ?? null
+          : availableGites.find((item) => item.id === (details?.gite_id ?? creation?.giteId)) ?? null;
         const next = details ? createReservationEditDraft(details, target)
           : creation && target ? createReservationDraft(creation, target) : null;
         if (!next) {
@@ -392,7 +398,7 @@ export default function DesktopReservationDialog({
         setInitialDraft(null);
         setNotice("Réservation créée.");
         void announceAirbnbCalendarRefresh(airbnb_calendar_refresh);
-        onSaved(saved);
+        onSaved?.(saved);
         if (pendingAction) performAction(pendingAction, saved);
         return;
       }
@@ -409,7 +415,7 @@ export default function DesktopReservationDialog({
       setDraft(next);
       setInitialDraft(next);
       setNotice("Réservation enregistrée.");
-      onSaved(updated);
+      onSaved?.(updated);
       if (pendingAction) performAction(pendingAction, updated);
     } catch (error) {
       const conflicts =
@@ -431,11 +437,28 @@ export default function DesktopReservationDialog({
     }
   };
 
+  const deleteReservation = async () => {
+    if (!reservation || !onDeleted || !canEdit || busy || savingRef.current) return;
+    if (!window.confirm(`Supprimer la réservation de ${reservation.hote_nom.trim() || "cet hôte"} ?`)) return;
+    savingRef.current = true;
+    setDeleting(true);
+    setSaveError(null);
+    try {
+      await apiFetch(`/reservations/${encodeURIComponent(reservation.id)}`, { method: "DELETE" });
+      onDeleted(reservation);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Impossible de supprimer la réservation.");
+    } finally {
+      savingRef.current = false;
+      setDeleting(false);
+    }
+  };
+
   return (
     <>
       <ReservationDetailsDrawer
         open
-        className={`desktop-reservation-dialog${className ? ` ${className}` : ""}`}
+        className="desktop-reservation-dialog"
         variant="dialog"
         title={creating ? "Nouvelle réservation" : "Réservation"}
         eyebrow=""
@@ -684,6 +707,16 @@ export default function DesktopReservationDialog({
                     <p>{formatEuro(reservation.energy_live_cost_eur || reservation.energy_cost_eur)}</p>
                   </section>
                 ) : null}
+                {smsEnabled && showAmounts && gite && (
+                  <ReservationConfirmationSms key={reservation?.id ?? "new"} draft={draft} reservation={reservation} gite={gite} disabled={busy} />
+                )}
+                {onDeleted && canEdit && reservation && (
+                  <div className="reservation-dialog__delete">
+                    <button className="warning" type="button" disabled={busy} onClick={() => void deleteReservation()}>
+                      {deleting ? "Suppression…" : "Supprimer la réservation"}
+                    </button>
+                  </div>
+                )}
               </div>
               {showAmounts ? (
                 <div

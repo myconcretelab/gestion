@@ -408,7 +408,7 @@ const buildCalendarMonthData = ({
   };
 };
 
-const CalendrierPage = () => {
+const CalendrierPage = ({ smsEnabled }: { smsEnabled: boolean }) => {
   const bookingSources = useBookingSourceOptions();
   const now = timelineToday();
   const location = useLocation();
@@ -435,7 +435,7 @@ const CalendrierPage = () => {
   const [floatingPopoverLayout, setFloatingPopoverLayout] = useState<FloatingPopoverLayout>(null);
   const [selectedDateRange, setSelectedDateRange] = useState<SelectedDateRange>(null);
   const [mobileActionReservationId, setMobileActionReservationId] = useState<string | null>(null);
-  const [desktopReservation, setDesktopReservation] = useState<CalendarReservation | null>(null);
+  const [reservationDialog, setReservationDialog] = useState<CalendarReservation | null>(null);
   const [sourcePickerReservationId, setSourcePickerReservationId] = useState<string | null>(null);
   const [sourceUpdating, setSourceUpdating] = useState(false);
   const [sourceUpdateError, setSourceUpdateError] = useState<string | null>(null);
@@ -1077,29 +1077,11 @@ const CalendrierPage = () => {
     [navigate]
   );
 
-  const openMobileReservationEditPage = useCallback(
-    (reservation: CalendarReservation, options?: { monthNumber?: number; year?: number }) => {
-      const reservationStartDate = parseIsoDate(reservation.date_entree);
-      const targetYear = options?.year ?? reservationStartDate.getUTCFullYear();
-      const targetMonth = options?.monthNumber ?? reservationStartDate.getUTCMonth() + 1;
-
-      closeMobileReservationActions();
-      setSelectedDateRange(null);
-      navigate(
-        buildMobileReservationEditorHref({
-          mode: "edit",
-          origin: "calendar",
-          backHref: buildCalendarReservationReturnHref({
-            giteId: reservation.gite_id ?? selectedGiteId,
-            year: targetYear,
-            month: targetMonth,
-          }),
-          reservationId: reservation.id,
-        })
-      );
-    },
-    [navigate, selectedGiteId]
-  );
+  const openMobileReservationEditor = (reservation: CalendarReservation) => {
+    closeMobileReservationActions();
+    setSelectedDateRange(null);
+    setReservationDialog(reservation);
+  };
 
   const handleReservationOpen = useCallback(
     (reservation: CalendarReservation) => {
@@ -1116,7 +1098,7 @@ const CalendrierPage = () => {
       }
 
       setHoveredReservation(null);
-      setDesktopReservation(reservation);
+      setReservationDialog(reservation);
     },
     [navigate, usesViewportScroll]
   );
@@ -1900,12 +1882,18 @@ const CalendrierPage = () => {
           )
         : null}
 
-      {desktopReservation ? (
+      {reservationDialog ? (
         <DesktopReservationDialog
-          key={desktopReservation.id}
-          reservations={[{ label: "Séjour", reservation: { ...desktopReservation, gite: gites.find((gite) => gite.id === desktopReservation.gite_id) } }]}
-          initialReservationId={desktopReservation.id}
-          onClose={() => setDesktopReservation(null)}
+          key={reservationDialog.id}
+          reservations={[{ label: "Séjour", reservation: { ...reservationDialog, gite: gites.find((gite) => gite.id === reservationDialog.gite_id) } }]}
+          initialReservationId={reservationDialog.id}
+          smsEnabled={smsEnabled}
+          onDeleted={(deleted) => {
+            setReservations((current) => current.filter((item) => item.id !== deleted.id));
+            setReservationDialog(null);
+            void timeline.refresh();
+          }}
+          onClose={() => setReservationDialog(null)}
           onOpenReservation={openReservationInListing}
           onSaved={(updated) => {
             setReservationDetailsById((current) => ({ ...current, [updated.id]: { ...updated, has_linked_contract: Boolean(updated.linked_contract) } }));
@@ -1933,12 +1921,7 @@ const CalendrierPage = () => {
             setSourcePickerReservationId((current) => current === mobileActionReservation.id ? null : mobileActionReservation.id);
           }}
           onClose={closeMobileReservationActions}
-          onEdit={() =>
-            openMobileReservationEditPage(mobileActionReservation, {
-              monthNumber: visibleMonth?.monthNumber ?? activeMonthIndex + 1,
-              year: visibleYear,
-            })
-          }
+          onEdit={() => openMobileReservationEditor(mobileActionReservation)}
           highlightedCard={
             mobileActionReservation.linked_contract
               ? {

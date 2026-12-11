@@ -3833,109 +3833,6 @@ body.app-scroll-locked {
   }
 }
 
-.reservation-editor-page {
-  width: min(100%, 560px);
-  margin: 0 auto;
-  display: grid;
-  gap: 12px;
-  padding: 16px 16px calc(24px + var(--safe-area-bottom));
-}
-
-.reservation-editor-page__header-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.reservation-editor-page__panel {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  padding: 12px 12px 14px;
-  border: 1px solid #e5e7eb;
-  border-radius: 24px;
-  background: #ffffff;
-  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.14);
-}
-
-.reservation-editor-page__body {
-  padding-top: 4px;
-}
-
-.reservation-editor-page__footer {
-  display: grid;
-  gap: 10px;
-}
-
-.reservation-editor-page__save {
-  width: 100%;
-}
-
-.reservation-editor-page__save--header {
-  width: auto;
-  min-width: 132px;
-  flex: 0 0 auto;
-}
-
-.reservation-editor-page__header-actions .reservation-editor-page__save--header {
-  width: auto;
-  flex: 0 0 auto;
-}
-
-.reservation-editor-page__back {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 46px;
-  padding: 0 18px;
-  border: 1px solid rgba(203, 213, 225, 0.92);
-  border-radius: 999px;
-  background: #ffffff;
-  color: #0f172a;
-  font-size: 0.86rem;
-  font-weight: 800;
-  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
-}
-
-.reservation-editor-page__back:disabled {
-  opacity: 0.65;
-  box-shadow: none;
-}
-
-.reservation-editor-page__back svg {
-  width: 18px;
-  height: 18px;
-}
-
-.reservation-editor-page__delete {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 46px;
-  padding: 0 18px;
-  border: 1px solid #fecaca;
-  border-radius: 999px;
-  background: #dc2626;
-  color: #ffffff;
-  font-size: 0.86rem;
-  font-weight: 800;
-  box-shadow: var(--shadow-soft);
-}
-
-.reservation-editor-page__delete:disabled {
-  opacity: 0.65;
-  box-shadow: none;
-}
-
-.reservation-editor-page__delete--footer {
-  width: 100%;
-}
-
-.reservation-editor-page__back--footer {
-  width: 100%;
-}
-
 .mobile-reservation-actions {
   position: fixed;
   left: 12px;
@@ -19075,10 +18972,6 @@ button.personal-expenses-status:disabled {
     text-align: center;
   }
 
-  .reservation-editor-page__header-actions .reservation-editor-page__save--header {
-    width: auto;
-  }
-
   .calendar-quick-create-sheet__summary-main {
     gap: 6px;
   }
@@ -19099,19 +18992,6 @@ button.personal-expenses-status:disabled {
     grid-template-columns: 1fr;
   }
 
-  .reservation-editor-page {
-    width: 100%;
-    padding: 12px 12px calc(20px + var(--safe-area-bottom));
-  }
-
-  .reservation-editor-page__header-actions {
-    gap: 8px;
-  }
-
-  .reservation-editor-page__panel {
-    padding: 10px 10px 12px;
-    border-radius: 20px;
-  }
 }
 
 @media (max-width: 430px) {
@@ -19161,11 +19041,6 @@ button.personal-expenses-status:disabled {
 
   .calendar-quick-create-sheet__panel {
     width: 100%;
-  }
-
-  .reservation-editor-page {
-    padding-left: calc(16px + env(safe-area-inset-left, 0px));
-    padding-right: calc(16px + env(safe-area-inset-right, 0px));
   }
 
   .email-composer-backdrop {
