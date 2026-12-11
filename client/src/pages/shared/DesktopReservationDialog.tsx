@@ -7,14 +7,18 @@ import {
   isReservationPaymentTracking,
 } from "@contrats/shared";
 import { apiFetch, isApiError } from "../../utils/api";
+import { announceAirbnbCalendarRefresh, type AirbnbCalendarRefreshCreateStatus } from "../../utils/airbnbCalendarRefresh";
 import {
   canCurrentUserAccessPage,
   canCurrentUserViewAmounts,
   canCurrentUserWritePage,
 } from "../../utils/auth";
 import { formatDate, formatEuro } from "../../utils/format";
+import { shiftCalendarDay } from "../../utils/multiCalendar";
 import { computeReservationOptionsPreview } from "../../utils/reservationOptions";
 import { getReservationPaymentSummary } from "../../utils/reservationPaymentSummary";
+import { buildSchoolHolidayDateSet, formatUtcDateKey, parseIsoDateUtc, type SchoolHoliday } from "../../utils/schoolHolidays";
+import { computeSeasonalReservationPrice, getGiteNightlyPriceSuggestions, hasSeasonalNightlyPrices } from "../../utils/seasonalReservationPricing";
 import type { Gite, Reservation } from "../../utils/types";
 import ReservationDetailsDrawer from "./ReservationDetailsDrawer";
 import ReservationOptionsEditor from "./ReservationOptionsEditor";
@@ -24,10 +28,12 @@ import ReservationPaymentsEditor from "./ReservationPaymentsEditor";
 import { ReservationPaymentDetails } from "./ReservationPaymentSummary";
 import {
   buildReservationEditPayload,
+  createReservationDraft,
   createReservationEditDraft,
   recalculateReservationEditPrice,
   reservationEditFees,
   reservationEditNights,
+  type ReservationCreation,
   type ReservationEditDraft,
 } from "./reservationEditDraft";
 
@@ -55,19 +61,22 @@ export type DesktopReservationSelection = {
     >;
 };
 
-export default function DesktopReservationDialog({
-  reservations,
-  initialReservationId,
-  onClose,
-  onOpenReservation,
-  onSaved,
-}: {
-  reservations: DesktopReservationSelection[];
-  initialReservationId: string;
+type ReservationDialogProps = {
+  className?: string;
   onClose: () => void;
   onOpenReservation: (reservation: Reservation) => void;
   onSaved: (reservation: Reservation) => void;
-}) {
+} & (
+  | { reservations: DesktopReservationSelection[]; initialReservationId: string; creation?: never }
+  | { creation: ReservationCreation; reservations?: never; initialReservationId?: never }
+);
+
+type CreatedReservation = Reservation & { airbnb_calendar_refresh?: AirbnbCalendarRefreshCreateStatus };
+const noHolidayDates: ReadonlySet<string> = new Set();
+
+export default function DesktopReservationDialog({
+  reservations, initialReservationId, creation, className, onClose, onOpenReservation, onSaved,
+}: ReservationDialogProps) {
   const formId = useId();
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<Tab>("stay");
@@ -81,8 +90,11 @@ export default function DesktopReservationDialog({
   const [selectedId, setSelectedId] = useState(initialReservationId);
   const [loaded, setLoaded] = useState<Reservation | null>(null);
   const [gites, setGites] = useState<Gite[]>([]);
-  const [draft, setDraft] = useState<ReservationEditDraft | null>(null);
+  const [draftInput, setDraft] = useState<ReservationEditDraft | null>(null);
   const [initialDraft, setInitialDraft] = useState<ReservationEditDraft | null>(null);
+  const [created, setCreated] = useState<Reservation | null>(null);
+  const [manualPrice, setManualPrice] = useState(false);
+  const [holidayQuote, setHolidayQuote] = useState<{ key: string; dates: ReadonlySet<string> }>();
   const [loadError, setLoadError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
@@ -93,12 +105,34 @@ export default function DesktopReservationDialog({
   const [pricingOpenRequest, setPricingOpenRequest] = useState(0);
   const [paymentLinkOpen, setPaymentLinkOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
-  const selected = reservations.find((item) => item.reservation.id === selectedId) ?? reservations[0];
-  const reservation = loaded?.id === selected.reservation.id ? loaded : null;
-  const snapshot = reservation ?? selected.reservation;
-  const loading = !reservation || !draft;
+  const selected = reservations?.find((item) => item.reservation.id === selectedId) ?? reservations?.[0];
+  const reservationId = created?.id ?? selected?.reservation.id;
+  const creating = Boolean(creation && !created);
+  const reservation = loaded?.id === reservationId ? loaded : null;
+  const snapshot = reservation ?? created ?? selected?.reservation;
+  const gite = gites.find((item) => item.id === draftInput?.gite_id) ?? null;
+  const quoteStart = creating && !manualPrice && hasSeasonalNightlyPrices(gite) ? draftInput?.date_entree : undefined;
+  const quoteEnd = quoteStart ? draftInput?.date_sortie : undefined;
+  const quoteKey = `${quoteStart}:${quoteEnd}`;
+  const seasonalPrice = quoteStart && quoteEnd ? computeSeasonalReservationPrice({
+    gite,
+    date_entree: quoteStart,
+    date_sortie: quoteEnd,
+    schoolHolidayDates: holidayQuote?.key === quoteKey ? holidayQuote.dates : noHolidayDates,
+  }) : null;
+  const draft = creating && draftInput && !manualPrice
+    ? seasonalPrice
+      ? {
+          ...draftInput,
+          prix_par_nuit: seasonalPrice.prix_par_nuit,
+          prix_total: seasonalPrice.prix_total,
+          price_driver: seasonalPrice.is_mixed ? "total" as const : "nightly" as const,
+        }
+      : recalculateReservationEditPrice({ ...draftInput, prix_par_nuit: getGiteNightlyPriceSuggestions(gite)[0] ?? 0 })
+    : draftInput;
+  const loading = !draft || (!creating && !reservation);
   const busy = saving || paymentBusy || commissionBusy;
-  const dirty = JSON.stringify(draft) !== JSON.stringify(initialDraft);
+  const dirty = JSON.stringify(draftInput) !== JSON.stringify(initialDraft);
   const showAmounts = canCurrentUserViewAmounts();
   const canOpenReservation = canCurrentUserAccessPage("reservations");
   const canLoadGites = canCurrentUserAccessPage("gites");
@@ -110,7 +144,6 @@ export default function DesktopReservationDialog({
     ([tab]) =>
       tab === "stay" || (canOpenReservation && (tab === "documents" ? canSeeDocuments : showAmounts)),
   );
-  const gite = gites.find((item) => item.id === draft?.gite_id) ?? null;
   const payment = reservation && showAmounts ? getReservationPaymentSummary(reservation) : null;
   const canSharePayment = Boolean(
     canEdit && reservation?.gite_id && getBookingSource(reservation) === "Direct",
@@ -132,19 +165,21 @@ export default function DesktopReservationDialog({
     setInitialDraft(null);
     setLoadError(null);
     setSaveError(null);
-    setNotice("");
     void Promise.all([
-      apiFetch<Reservation>(`/reservations/${encodeURIComponent(selected.reservation.id)}?documents=1`, {
+      reservationId ? apiFetch<Reservation>(`/reservations/${encodeURIComponent(reservationId)}?documents=1`, {
         signal: controller.signal,
-      }),
+      }) : Promise.resolve(null),
       canLoadGites ? apiFetch<Gite[]>("/gites", { signal: controller.signal }) : Promise.resolve([]),
     ])
       .then(([details, availableGites]) => {
         if (controller.signal.aborted) return;
-        const next = createReservationEditDraft(
-          details,
-          availableGites.find((item) => item.id === details.gite_id) ?? null,
-        );
+        const target = availableGites.find((item) => item.id === (details?.gite_id ?? creation?.giteId)) ?? null;
+        const next = details ? createReservationEditDraft(details, target)
+          : creation && target ? createReservationDraft(creation, target) : null;
+        if (!next) {
+          setLoadError("Le gîte sélectionné est introuvable.");
+          return;
+        }
         setGites(availableGites);
         setLoaded(details);
         setDraft(next);
@@ -155,17 +190,29 @@ export default function DesktopReservationDialog({
           setLoadError("Impossible de charger la réservation et ses tarifs.");
       });
     return () => controller.abort();
-  }, [selected.reservation.id, retry, canOpenReservation, canLoadGites]);
+  }, [reservationId, creation, retry, canOpenReservation, canLoadGites]);
+
+  useEffect(() => {
+    if (!quoteStart || !quoteEnd || quoteStart >= quoteEnd) return;
+    const controller = new AbortController();
+    const query = new URLSearchParams({ from: quoteStart, to: quoteEnd, zone: "B" });
+    void apiFetch<SchoolHoliday[]>(`/school-holidays?${query}`, { signal: controller.signal })
+      .then((holidays) => {
+        if (!controller.signal.aborted) setHolidayQuote({ key: quoteKey, dates: buildSchoolHolidayDateSet(holidays) });
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [quoteStart, quoteEnd, quoteKey]);
 
   useEffect(() => {
     const pricingChanged = (event: Event) => {
-      if ((event as CustomEvent<{ reservationId: string }>).detail.reservationId === selected.reservation.id && !dirty) {
+      if (reservationId && (event as CustomEvent<{ reservationId: string }>).detail.reservationId === reservationId && !dirty) {
         setRetry((current) => current + 1);
       }
     };
     window.addEventListener("reservation:pricing-changed", pricingChanged);
     return () => window.removeEventListener("reservation:pricing-changed", pricingChanged);
-  }, [selected.reservation.id, dirty]);
+  }, [reservationId, dirty]);
 
   useEffect(() => {
     if (saveError) errorRef.current?.focus();
@@ -250,7 +297,7 @@ export default function DesktopReservationDialog({
   };
 
   const summaryField = (field: SummaryField, label: string, value: string) => (
-    <div className="reservation-dialog__summary-item">
+    <div className="reservation-dialog__summary-item" data-field={field}>
       {canEdit && !loading ? (
         <button
           type="button"
@@ -278,6 +325,7 @@ export default function DesktopReservationDialog({
     else if (action.kind === "select") {
       changeTab("stay");
       setPricingOpenRequest(0);
+      setNotice("");
       setDraft(null);
       setInitialDraft(null);
       setSelectedId(action.id);
@@ -290,11 +338,16 @@ export default function DesktopReservationDialog({
   };
 
   const update = (patch: Partial<ReservationEditDraft>) => {
+    if (patch.prix_par_nuit !== undefined || patch.prix_total !== undefined) setManualPrice(true);
     setDraft((current) => {
       if (!current) return current;
       let next = { ...current, ...patch };
       if (patch.prix_par_nuit !== undefined) next.price_driver = "nightly";
       if (patch.prix_total !== undefined) next.price_driver = "total";
+      if (creating && patch.date_entree && patch.date_entree >= next.date_sortie) {
+        const entry = parseIsoDateUtc(patch.date_entree);
+        if (entry) next.date_sortie = formatUtcDateKey(shiftCalendarDay(entry, 1));
+      }
       if (patch.date_entree !== undefined || patch.date_sortie !== undefined) next.feesChanged = true;
       if (patch.gite_id !== undefined && patch.gite_id !== current.gite_id) {
         const target = gites.find((item) => item.id === patch.gite_id);
@@ -322,15 +375,30 @@ export default function DesktopReservationDialog({
 
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!draft || !loaded || !canEdit || busy || savingRef.current) return;
+    if (!draft || (!creating && !reservation) || !canEdit || busy || savingRef.current) return;
     setSaveError(null);
     setNotice("");
     try {
-      const payload = buildReservationEditPayload(draft, loaded, gite);
+      const payload = buildReservationEditPayload(draft, reservation, gite);
       savingRef.current = true;
       setSaving(true);
+      if (creating) {
+        const { airbnb_calendar_refresh, ...saved } = await apiFetch<CreatedReservation>("/reservations", {
+          method: "POST",
+          json: payload,
+        });
+        setCreated(saved);
+        setDraft(null);
+        setInitialDraft(null);
+        setNotice("Réservation créée.");
+        void announceAirbnbCalendarRefresh(airbnb_calendar_refresh);
+        onSaved(saved);
+        if (pendingAction) performAction(pendingAction, saved);
+        return;
+      }
+      if (!reservation) return;
       const updated = await apiFetch<Reservation>(
-        `/reservations/${encodeURIComponent(loaded.id)}?documents=1`,
+        `/reservations/${encodeURIComponent(reservation.id)}?documents=1`,
         { method: "PUT", json: payload },
       );
       const next = createReservationEditDraft(
@@ -367,52 +435,52 @@ export default function DesktopReservationDialog({
     <>
       <ReservationDetailsDrawer
         open
-        className="desktop-reservation-dialog"
+        className={`desktop-reservation-dialog${className ? ` ${className}` : ""}`}
         variant="dialog"
-        title="Réservation"
+        title={creating ? "Nouvelle réservation" : "Réservation"}
         eyebrow=""
         headerDetails={
           <div className="reservation-dialog__summary" aria-label="Résumé du séjour">
             {summaryField(
               "hote_nom",
               "Voyageur",
-              (draft?.hote_nom ?? snapshot.hote_nom) || "Non renseigné",
+              (draft?.hote_nom ?? snapshot?.hote_nom) || "Non renseigné",
             )}
             {summaryField(
               "gite_id",
               "Gîte",
-              gite?.nom ?? snapshot.gite?.nom ?? snapshot.placeholder?.label ?? "Non renseigné",
+              gite?.nom ?? snapshot?.gite?.nom ?? snapshot?.placeholder?.label ?? creation?.giteName ?? "Non renseigné",
             )}
             {summaryField(
               "date_entree",
               "Arrivée",
-              formatDate(draft?.date_entree ?? snapshot.date_entree),
+              formatDate(draft?.date_entree ?? snapshot?.date_entree ?? creation?.entry ?? ""),
             )}
             {summaryField(
               "date_sortie",
               "Départ",
-              formatDate(draft?.date_sortie ?? snapshot.date_sortie),
+              formatDate(draft?.date_sortie ?? snapshot?.date_sortie ?? creation?.exit ?? ""),
             )}
             {summaryField(
               "nb_adultes",
               "Adultes",
-              String(draft?.nb_adultes ?? snapshot.nb_adultes ?? 0),
+              String(draft?.nb_adultes ?? snapshot?.nb_adultes ?? 0),
             )}
             {summaryField(
               "nb_enfants_2_17",
               "Enfants",
-              String(draft?.nb_enfants_2_17 ?? snapshot.nb_enfants_2_17 ?? 0),
+              String(draft?.nb_enfants_2_17 ?? snapshot?.nb_enfants_2_17 ?? 0),
             )}
             {summaryField(
               "booking_source",
               "Provenance",
-              draft?.booking_source ?? getBookingSource(snapshot),
+              draft?.booking_source ?? (snapshot ? getBookingSource(snapshot) : "Direct"),
             )}
-            {showAmounts && reservation
+            {showAmounts && (draft || reservation)
               ? summaryField(
                   "prix_total",
                   "Hébergement",
-                  formatEuro(draft?.prix_total ?? reservation.prix_total),
+                  formatEuro(draft?.prix_total ?? reservation?.prix_total ?? 0),
                 )
               : null}
             {payment ? (
@@ -496,9 +564,9 @@ export default function DesktopReservationDialog({
                   disabled={busy}
                   onClick={() => requestAction({ kind: "close" })}
                 >
-                  Fermer
+                  {creating ? "Annuler" : "Fermer"}
                 </button>
-                {canOpenReservation ? (
+                {canOpenReservation && reservation ? (
                   <button
                     type="button"
                     className="secondary"
@@ -513,10 +581,10 @@ export default function DesktopReservationDialog({
                 <button
                   type="submit"
                   form={formId}
-                  disabled={busy || loading || !dirty}
+                  disabled={busy || loading || (!creating && !dirty)}
                   onClick={revealInvalidFields}
                 >
-                  {saving ? "Enregistrement…" : "Enregistrer"}
+                  {saving ? "Enregistrement…" : creating ? "Créer la réservation" : "Enregistrer"}
                 </button>
               ) : null}
               <p role="status">{notice || (dirty ? "Modifications non enregistrées." : "")}</p>
@@ -524,7 +592,7 @@ export default function DesktopReservationDialog({
           )
         }
       >
-        {reservations.length > 1 ? (
+        {reservations && reservations.length > 1 ? (
           <div
             className="reservation-dialog__choices"
             role="group"
@@ -610,7 +678,7 @@ export default function DesktopReservationDialog({
                     },
                   }}
                 />
-                {showAmounts && (reservation.energy_live_cost_eur || reservation.energy_cost_eur) ? (
+                {showAmounts && reservation && (reservation.energy_live_cost_eur || reservation.energy_cost_eur) ? (
                   <section className="reservation-dialog__section">
                     <h3>Consommation d’énergie</h3>
                     <p>{formatEuro(reservation.energy_live_cost_eur || reservation.energy_cost_eur)}</p>
@@ -662,7 +730,9 @@ export default function DesktopReservationDialog({
                 hidden={activeTab !== "payments"}
               >
                 <section className="reservation-dialog__section" aria-label="Règlements">
-                  {dirty ? (
+                  {!reservation ? (
+                    <p>Créez la réservation pour enregistrer ses règlements.</p>
+                  ) : dirty ? (
                     <p role="status">
                       Enregistrez le séjour pour actualiser le montant à régler et gérer ses règlements.
                     </p>
@@ -714,7 +784,9 @@ export default function DesktopReservationDialog({
                 aria-labelledby={tabId("documents")}
                 hidden={activeTab !== "documents"}
               >
-                {[
+                {!reservation ? <section className="reservation-dialog__section">
+                  <p>Créez la réservation pour y associer un contrat ou une facture.</p>
+                </section> : [
                   {
                     visible: canSeeContracts,
                     label: "Contrats",

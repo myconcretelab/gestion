@@ -193,7 +193,7 @@ const ReservationOptionsEditor = (props: ReservationOptionsEditorProps) => {
     const priceDifference = Math.round((fees.total - preview.total - fees.amount) * 100) / 100;
     return (
       <div className="reservation-options-table-wrap">
-        <table className="table reservation-options-table" aria-label="Options du séjour">
+        <table className="table reservation-options-table" role="table" aria-label="Options du séjour">
           <thead>
             <tr>
               <th scope="col">Prévue</th>
@@ -215,9 +215,9 @@ const ReservationOptionsEditor = (props: ReservationOptionsEditorProps) => {
               return (
                 <tr
                   key={key}
-                  className={option.enabled ? undefined : "reservation-options-table__inactive"}
+                  className={`reservation-options-table__service${option.enabled ? "" : " reservation-options-table__inactive"}`}
                 >
-                  <td>
+                  <td className="reservation-options-table__toggle">
                     <input
                       type="checkbox"
                       aria-label={`${label} · Prévue`}
@@ -227,7 +227,7 @@ const ReservationOptionsEditor = (props: ReservationOptionsEditorProps) => {
                     />
                   </td>
                   <th scope="row">{label}</th>
-                  <td>
+                  <td className="reservation-options-table__count" data-label="Quantité">
                     {"count" in row && option.enabled ? (
                       quantityEditable ? (
                         <input
@@ -248,7 +248,7 @@ const ReservationOptionsEditor = (props: ReservationOptionsEditorProps) => {
                       "—"
                     )}
                   </td>
-                  <td>
+                  <td className="reservation-options-table__unit-price" data-label="Tarif">
                     <span className="reservation-options-table__rate">
                       {"editPrice" in row && quantityEditable ? (
                         <input
@@ -266,7 +266,7 @@ const ReservationOptionsEditor = (props: ReservationOptionsEditorProps) => {
                       <small>{unit}</small>
                     </span>
                   </td>
-                  <td>
+                  <td className="reservation-options-table__billing" data-label="Facturation">
                     {option.enabled ? (
                       editable ? (
                         <select
@@ -303,7 +303,7 @@ const ReservationOptionsEditor = (props: ReservationOptionsEditorProps) => {
                 </tr>
               );
             })}
-            <tr>
+            <tr className="reservation-options-table__fees">
               <td />
               <th scope="row">Frais complémentaires</th>
               <td colSpan={3}>

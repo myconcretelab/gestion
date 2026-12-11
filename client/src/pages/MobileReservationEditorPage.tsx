@@ -3,15 +3,12 @@ import CleaningBillingControl from "./shared/CleaningBillingControl";
 import { getBookingSource } from "@contrats/shared";
 import TouristTaxStayEditor from "./shared/TouristTaxStayEditor";
 import type { TouristTaxStay } from "@contrats/shared";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
-  buildAirbnbCalendarRefreshAppNotice,
-  handleAirbnbCalendarRefreshFailure,
-  waitForAirbnbCalendarRefreshJob,
+  announceAirbnbCalendarRefresh,
   type AirbnbCalendarRefreshCreateStatus,
 } from "../utils/airbnbCalendarRefresh";
-import { dispatchAppNotice } from "../utils/appNotices";
 import { apiFetch, isApiError } from "../utils/api";
 import { canCurrentUserAccessPage } from "../utils/auth";
 import { formatEuro } from "../utils/format";
@@ -112,8 +109,6 @@ type EditorParams = {
   exit: string;
 };
 
-type DialogActions = { onClose: () => void; onChange: () => void };
-
 const MobileReservationEditorPage = ({ smsEnabled }: { smsEnabled: boolean }) => {
   const location = useLocation();
   const searchParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
@@ -128,20 +123,9 @@ const MobileReservationEditorPage = ({ smsEnabled }: { smsEnabled: boolean }) =>
   }} />;
 };
 
-export function CalendarReservationCreateDialog({
-  giteId, entry, exit, smsEnabled, onClose, onChange,
-}: Pick<EditorParams, "giteId" | "entry" | "exit"> & DialogActions & { smsEnabled: boolean }) {
-  return <ReservationEditor
-    initial={{ mode: "create", origin: "calendar", backHref: "", reservationId: "", giteId, entry, exit }}
-    smsEnabled={smsEnabled}
-    dialog={{ onClose, onChange }}
-  />;
-}
-
-function ReservationEditor({ initial, smsEnabled, dialog }: { initial: EditorParams; smsEnabled: boolean; dialog?: DialogActions }) {
+function ReservationEditor({ initial, smsEnabled }: { initial: EditorParams; smsEnabled: boolean }) {
   const bookingSources = useBookingSourceOptions();
   const navigate = useNavigate();
-  const isDialog = Boolean(dialog);
   const { mode: initialMode, origin: initialOrigin, backHref: initialBackHref, reservationId: initialReservationId,
     giteId: initialGiteId, entry: initialEntry, exit: initialExit } = initial;
 
@@ -217,10 +201,6 @@ function ReservationEditor({ initial, smsEnabled, dialog }: { initial: EditorPar
         const [gitesData, smsTextSettings, reservation] = await Promise.all(requests);
         if (signal.aborted) return;
         const requestedGite = gitesData.find((gite) => gite.id === params.giteId);
-        if (isDialog && !requestedGite) {
-          setLoadingError("Ce gîte n’est plus disponible dans le formulaire.");
-          return;
-        }
         const nextSnippets =
           Array.isArray(smsTextSettings.texts) && smsTextSettings.texts.length > 0
             ? smsTextSettings.texts
@@ -268,7 +248,7 @@ function ReservationEditor({ initial, smsEnabled, dialog }: { initial: EditorPar
         if (!signal.aborted) setLoading(false);
       }
     },
-    [clearQuickReservationSavedTimeout, isDialog, smsEnabled]
+    [clearQuickReservationSavedTimeout, smsEnabled]
   );
 
   useEffect(() => {
@@ -414,46 +394,18 @@ function ReservationEditor({ initial, smsEnabled, dialog }: { initial: EditorPar
     });
   }, [editorMode, quickReservationNightlySuggestions, quickReservationSeasonalPrice]);
 
-  const startAirbnbCalendarRefreshPolling = useCallback(
-    (refresh: AirbnbCalendarRefreshCreateStatus | undefined) => {
-      if (!refresh) return;
+  const startAirbnbCalendarRefreshPolling = useCallback((refresh?: AirbnbCalendarRefreshCreateStatus) => {
+    if (!refresh) return;
+    const controller = new AbortController();
+    airbnbCalendarRefreshControllersRef.current.push(controller);
+    void announceAirbnbCalendarRefresh(refresh, controller.signal).finally(() => {
+      airbnbCalendarRefreshControllersRef.current = airbnbCalendarRefreshControllersRef.current.filter(
+        (current) => current !== controller
+      );
+    });
+  }, []);
 
-      dispatchAppNotice(buildAirbnbCalendarRefreshAppNotice(refresh));
-      if (refresh.status !== "queued" || !refresh.job_id) return;
-
-      const controller = new AbortController();
-      airbnbCalendarRefreshControllersRef.current.push(controller);
-
-      void waitForAirbnbCalendarRefreshJob(refresh.job_id, {
-        signal: controller.signal,
-        onUpdate: (status) => {
-          dispatchAppNotice(buildAirbnbCalendarRefreshAppNotice(status));
-        },
-      })
-        .catch((error) => {
-          handleAirbnbCalendarRefreshFailure(error, (message) =>
-            dispatchAppNotice({
-              label: "Airbnb",
-              tone: "error",
-              message,
-              timeoutMs: 5_200,
-              role: "alert",
-            })
-          );
-        })
-        .finally(() => {
-          airbnbCalendarRefreshControllersRef.current = airbnbCalendarRefreshControllersRef.current.filter(
-            (current) => current !== controller
-          );
-        });
-    },
-    []
-  );
-
-  const goBack = useCallback(() => {
-    if (dialog) dialog.onClose();
-    else navigate(backHref);
-  }, [backHref, dialog, navigate]);
+  const goBack = useCallback(() => navigate(backHref), [backHref, navigate]);
 
   const handleQuickReservationFieldChange = useCallback(
     (field: keyof QuickReservationDraft, value: string | number | boolean) => {
@@ -553,7 +505,7 @@ function ReservationEditor({ initial, smsEnabled, dialog }: { initial: EditorPar
             gite: nextGite,
           })
         );
-        if (!dialog) navigate(
+        navigate(
           buildMobileReservationEditorHref({
             mode: "edit",
             origin,
@@ -567,7 +519,6 @@ function ReservationEditor({ initial, smsEnabled, dialog }: { initial: EditorPar
       saveSucceeded = true;
       setQuickReservationSaveState("saved");
       scheduleQuickReservationSavedReset();
-      dialog?.onChange();
     } catch (error) {
       if (isApiError(error)) {
         setQuickReservationError(error.message);
@@ -583,7 +534,6 @@ function ReservationEditor({ initial, smsEnabled, dialog }: { initial: EditorPar
     touristTaxStay, taxChildren,
     backHref,
     clearQuickReservationSavedTimeout,
-    dialog,
     editorMode,
     editingReservation,
     gites,
@@ -660,12 +610,7 @@ function ReservationEditor({ initial, smsEnabled, dialog }: { initial: EditorPar
 
     try {
       await apiFetch(`/reservations/${editingReservation.id}`, { method: "DELETE" });
-      if (dialog) {
-        dialog.onChange();
-        dialog.onClose();
-      } else {
-        navigate(backHref, { replace: true });
-      }
+      navigate(backHref, { replace: true });
     } catch (error) {
       if (isApiError(error)) {
         setQuickReservationError(error.message);
@@ -675,64 +620,50 @@ function ReservationEditor({ initial, smsEnabled, dialog }: { initial: EditorPar
     } finally {
       setQuickReservationDeleting(false);
     }
-  }, [backHref, dialog, editingReservation, navigate, quickReservationDeleting]);
-
-  const renderEditor = (content: ReactNode) => {
-    const page = <div className="reservation-editor-page" style={pageStyle}>{content}</div>;
-    return dialog ? (
-      <ReservationEditorDialog
-        busy={quickReservationSaving || quickReservationDeleting}
-        onClose={dialog.onClose}
-      >
-        {page}
-      </ReservationEditorDialog>
-    ) : page;
-  };
+  }, [backHref, editingReservation, navigate, quickReservationDeleting]);
 
   if (loading) {
-    return renderEditor(
-      <section className="card reservation-editor-page__panel">
-        {!dialog && <div className="section-title">Réservation mobile</div>}
-        <p role="status">Chargement du formulaire…</p>
-      </section>
+    return (
+      <div className="reservation-editor-page" style={pageStyle}>
+        <section className="card reservation-editor-page__panel">
+          <div className="section-title">Réservation mobile</div>
+          <p role="status">Chargement du formulaire…</p>
+        </section>
+      </div>
     );
   }
 
   if (loadingError || !quickReservationDraft || !selectedGite) {
-    return renderEditor(
-      <>
-        {!dialog && (
-          <button type="button" className="reservation-editor-page__back" onClick={goBack}>
-            <ArrowLeftIcon />
-            <span>Retour</span>
-          </button>
-        )}
+    return (
+      <div className="reservation-editor-page" style={pageStyle}>
+        <button type="button" className="reservation-editor-page__back" onClick={goBack}>
+          <ArrowLeftIcon />
+          <span>Retour</span>
+        </button>
         <section className="card reservation-editor-page__panel">
-          {!dialog && <div className="section-title">Réservation mobile</div>}
+          <div className="section-title">Réservation mobile</div>
           <p role="alert">{loadingError ?? "Impossible d’ouvrir ce formulaire."}</p>
         </section>
-      </>
+      </div>
     );
   }
 
-  return renderEditor(
-    <>
-      {!dialog && (
-        <div className="reservation-editor-page__header-actions">
-          <button type="button" className="reservation-editor-page__back" onClick={goBack} disabled={quickReservationDeleting}>
-            <ArrowLeftIcon />
-            <span>Retour {origin === "calendar" ? "calendrier" : "today"}</span>
-          </button>
-          {renderSaveButton("reservation-editor-page__save reservation-editor-page__save--header")}
-        </div>
-      )}
+  return (
+    <div className="reservation-editor-page" style={pageStyle}>
+      <div className="reservation-editor-page__header-actions">
+        <button type="button" className="reservation-editor-page__back" onClick={goBack} disabled={quickReservationDeleting}>
+          <ArrowLeftIcon />
+          <span>Retour {origin === "calendar" ? "calendrier" : "today"}</span>
+        </button>
+        {renderSaveButton("reservation-editor-page__save reservation-editor-page__save--header")}
+      </div>
 
       <section className="reservation-editor-page__panel">
         <div className="calendar-quick-create-sheet__top">
           <div className="calendar-quick-create-sheet__header">
             <div>
               <p className="calendar-quick-create-sheet__eyebrow">{selectedGite.nom}</p>
-              {!dialog && <h2>{editorMode === "edit" ? "Réservation rapide" : "Nouvelle réservation"}</h2>}
+              <h2>{editorMode === "edit" ? "Réservation rapide" : "Nouvelle réservation"}</h2>
             </div>
           </div>
 
@@ -1147,9 +1078,9 @@ function ReservationEditor({ initial, smsEnabled, dialog }: { initial: EditorPar
           >
             Envoi SMS
           </button>}
-          <button type="button" className="reservation-editor-page__back reservation-editor-page__back--footer" onClick={goBack} disabled={isDialog && (quickReservationSaving || quickReservationDeleting)}>
-            {!dialog && <ArrowLeftIcon />}
-            <span>{dialog ? (editorMode === "create" ? "Annuler" : "Fermer") : "Retour"}</span>
+          <button type="button" className="reservation-editor-page__back reservation-editor-page__back--footer" onClick={goBack}>
+            <ArrowLeftIcon />
+            <span>Retour</span>
           </button>
           {editingReservation ? (
             <button
@@ -1163,39 +1094,7 @@ function ReservationEditor({ initial, smsEnabled, dialog }: { initial: EditorPar
           ) : null}
         </div>
       </section>
-    </>
-  );
-}
-
-function ReservationEditorDialog({ busy, onClose, children }: {
-  busy: boolean;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  const dialogRef = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  useEffect(() => {
-    const element = dialogRef.current;
-    element?.showModal();
-    return () => element?.close();
-  }, []);
-
-  return (
-    <dialog
-      ref={dialogRef}
-      className="multi-calendar-editor"
-      aria-labelledby={titleId}
-      onCancel={(event) => {
-        event.preventDefault();
-        if (!busy) onClose();
-      }}
-    >
-      <div className="multi-calendar-editor__heading">
-        <h2 id={titleId}>Nouvelle réservation</h2>
-        <button type="button" aria-label="Fermer" onClick={onClose} disabled={busy}>×</button>
-      </div>
-      {children}
-    </dialog>
+    </div>
   );
 }
 

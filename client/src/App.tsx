@@ -1011,7 +1011,7 @@ const App = () => {
             <Route path="/reservations/mobile" element={<PageAccess allowed={canAccessPage("reservations")}><MobileReservationEditorPage smsEnabled={moduleEnabled("sms")} /></PageAccess>} />
             <Route path="/reservations" element={<PageAccess allowed={canAccessPage("reservations")}><ReservationsPage reportsEnabled={canAccessReports} /></PageAccess>} />
             <Route path="/calendrier" element={<PageAccess allowed={canAccessPage("calendar")}><CalendrierPage /></PageAccess>} />
-            <Route path="/multicalendrier" element={<PageAccess allowed={canAccessPage("calendar") && moduleEnabled("reservations")}><MultiCalendarPage smsEnabled={moduleEnabled("sms")} /></PageAccess>} />
+            <Route path="/multicalendrier" element={<PageAccess allowed={canAccessPage("calendar") && moduleEnabled("reservations")}><MultiCalendarPage /></PageAccess>} />
             <Route path="/planning-relais" element={<Navigate to="/taches" replace />} />
             <Route path="/menages" element={<PageAccess allowed={canAccessPage("planning_relay")}><Navigate to="/taches?view=cleaning" replace /></PageAccess>} />
             <Route path="/taches" element={<PageAccess allowed={canAccessPage("planning_relay")}><TasksPage /></PageAccess>} />

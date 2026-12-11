@@ -1,4 +1,4 @@
-import { getBookingSource } from "@contrats/shared";
+import { createAutomaticTouristTaxStay, getBookingSource } from "@contrats/shared";
 import { areReservationOptionsAllDeclared, computeReservationOptionsPreview, mergeReservationOptions } from "../../utils/reservationOptions";
 import type { ContratOptions, Gite, Reservation } from "../../utils/types";
 
@@ -21,6 +21,34 @@ export type ReservationEditDraft = Pick<Reservation,
   additionalFeesLabel: string;
   feesChanged: boolean;
 };
+
+export type ReservationCreation = { giteId: string; giteName: string; entry: string; exit: string };
+
+export function createReservationDraft(creation: ReservationCreation, gite: Gite): ReservationEditDraft {
+  const capacity = Math.max(1, gite.capacite_max || 1);
+  return {
+    gite_id: gite.id,
+    hote_nom: "",
+    telephone: "",
+    email: "",
+    airbnb_url: "",
+    booking_source: "Direct",
+    date_entree: creation.entry,
+    date_sortie: creation.exit,
+    nb_adultes: Math.min(capacity, Math.max(1, gite.nb_adultes_habituel || 2)),
+    nb_enfants_2_17: 0,
+    prix_par_nuit: 0,
+    prix_total: 0,
+    commentaire: "",
+    options: mergeReservationOptions({
+      tourist_tax: gite.taxe_sejour_config ? createAutomaticTouristTaxStay(gite.taxe_sejour_config) : undefined,
+    }),
+    price_driver: "nightly",
+    additionalFeesAmount: 0,
+    additionalFeesLabel: "",
+    feesChanged: true,
+  };
+}
 
 export const reservationEditNights = (draft: Pick<ReservationEditDraft, "date_entree" | "date_sortie">) => {
   const start = Date.parse(`${draft.date_entree}T00:00:00Z`);
@@ -65,8 +93,8 @@ export const recalculateReservationEditPrice = (draft: ReservationEditDraft): Re
     : { ...draft, prix_par_nuit: nights > 0 ? money(draft.prix_total / nights) : 0 };
 };
 
-export const reservationEditFees = (draft: ReservationEditDraft, original: Reservation, gite: Gite | null) => {
-  if (!draft.feesChanged) return {
+export const reservationEditFees = (draft: ReservationEditDraft, original: Reservation | null, gite: Gite | null) => {
+  if (original && !draft.feesChanged) return {
     amount: original.frais_optionnels_montant ?? 0,
     label: original.frais_optionnels_libelle ?? null,
     declared: original.frais_optionnels_declares,
@@ -79,8 +107,9 @@ export const reservationEditFees = (draft: ReservationEditDraft, original: Reser
   };
 };
 
-export const buildReservationEditPayload = (draft: ReservationEditDraft, original: Reservation, gite: Gite | null) => {
+export const buildReservationEditPayload = (draft: ReservationEditDraft, original: Reservation | null, gite: Gite | null) => {
   if (!draft.hote_nom.trim()) throw new Error("Le nom de l’hôte est requis.");
+  if (!original && !gite) throw new Error("Sélectionnez un gîte.");
   const nights = reservationEditNights(draft);
   if (nights <= 0) throw new Error("La date de sortie doit être postérieure à la date d’entrée.");
   for (const value of [draft.prix_par_nuit, draft.prix_total, draft.additionalFeesAmount]) {
@@ -90,17 +119,17 @@ export const buildReservationEditPayload = (draft: ReservationEditDraft, origina
     if (!Number.isInteger(value) || value < 0) throw new Error("Le nombre de voyageurs doit être un entier positif ou nul.");
   }
   const fees = reservationEditFees(draft, original, gite);
-  const keepMarker = (original.commentaire ?? "").split(/\r?\n/).some((line) => line.trim() === ICAL_MARKER);
+  const keepMarker = (original?.commentaire ?? "").split(/\r?\n/).some((line) => line.trim() === ICAL_MARKER);
   const comment = cleanComment(draft.commentaire);
   return {
     gite_id: draft.gite_id || null,
-    placeholder_id: draft.gite_id ? null : original.placeholder_id ?? null,
+    placeholder_id: draft.gite_id ? null : original?.placeholder_id ?? null,
     hote_nom: draft.hote_nom.trim(),
     telephone: draft.telephone.trim() || null,
     email: draft.email.trim() || null,
     airbnb_url: draft.airbnb_url.trim() || null,
     booking_source: draft.booking_source,
-    source_paiement: original.source_paiement,
+    source_paiement: original?.source_paiement,
     date_entree: draft.date_entree,
     date_sortie: draft.date_sortie,
     nb_adultes: draft.nb_adultes,

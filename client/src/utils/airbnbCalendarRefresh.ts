@@ -1,5 +1,5 @@
 import { apiFetch, isAbortError } from "./api";
-import type { AppNotice } from "./appNotices";
+import { dispatchAppNotice, type AppNotice } from "./appNotices";
 
 export type AirbnbCalendarRefreshCreateStatus = {
   status: "skipped" | "queued";
@@ -143,3 +143,21 @@ export const handleAirbnbCalendarRefreshFailure = (
   const message = error instanceof Error ? error.message : "Le rafraîchissement Airbnb a échoué.";
   onFailure(message);
 };
+
+export async function announceAirbnbCalendarRefresh(refresh?: AirbnbCalendarRefreshCreateStatus, signal?: AbortSignal) {
+  if (!refresh) return;
+  dispatchAppNotice(buildAirbnbCalendarRefreshAppNotice(refresh));
+  if (refresh.status !== "queued" || !refresh.job_id) return;
+
+  try {
+    const outcome = await waitForAirbnbCalendarRefreshJob(refresh.job_id, {
+      signal,
+      onUpdate: (status) => dispatchAppNotice(buildAirbnbCalendarRefreshAppNotice(status)),
+    });
+    if (outcome.error_code === "timeout") dispatchAppNotice(buildAirbnbCalendarRefreshAppNotice(outcome));
+  } catch (error) {
+    handleAirbnbCalendarRefreshFailure(error, (message) =>
+      dispatchAppNotice({ label: "Airbnb", message, tone: "error", timeoutMs: 5_200, role: "alert" }),
+    );
+  }
+}

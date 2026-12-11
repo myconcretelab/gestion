@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createTouristTaxStay } from "@contrats/shared";
 import type { Gite, Reservation } from "../src/utils/types";
-import { buildReservationEditPayload, createReservationEditDraft, recalculateReservationEditPrice, reservationEditNights } from "../src/pages/shared/reservationEditDraft";
+import { buildReservationEditPayload, createReservationDraft, createReservationEditDraft, recalculateReservationEditPrice, reservationEditNights } from "../src/pages/shared/reservationEditDraft";
 
 const gite = { id: "g1", options_menage_forfait: 40, options_draps_par_lit: 15, options_chiens_forfait: 5 } as Gite;
 const original = {
@@ -13,6 +13,28 @@ const original = {
   commentaire: "[ICAL_TO_VERIFY]\nArrivée à 18h", source_paiement: "Virement", booking_source: "Direct",
   options: { menage: { enabled: true, inclus: false }, regle_animaux_acceptes: true },
 } as Reservation;
+
+test("la création depuis une case libre conserve le gîte, les dates et les options saisies", () => {
+  const capacityLimitedGite = { ...gite, capacite_max: 2, nb_adultes_habituel: 3 };
+  const draft = createReservationDraft({
+    giteId: gite.id, giteName: "Le Verger", entry: "2026-12-30", exit: "2027-01-02",
+  }, capacityLimitedGite);
+  draft.hote_nom = "Camille";
+  draft.options.draps = { enabled: true, nb_lits: 2, declared: true };
+  const payload = buildReservationEditPayload(
+    recalculateReservationEditPrice({ ...draft, prix_par_nuit: 100 }),
+    null,
+    capacityLimitedGite,
+  );
+  assert.equal(payload.gite_id, gite.id);
+  assert.equal(payload.date_entree, "2026-12-30");
+  assert.equal(payload.date_sortie, "2027-01-02");
+  assert.equal(payload.nb_adultes, 2);
+  assert.equal(payload.prix_total, 300);
+  assert.equal(payload.frais_optionnels_montant, 30);
+  assert.equal(payload.booking_source, "Direct");
+  assert.equal(payload.placeholder_id, null);
+});
 
 test("éditer les coordonnées conserve le prix global exact, les frais, les conditions et le marqueur iCal", () => {
   const draft = createReservationEditDraft(original, gite);

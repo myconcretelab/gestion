@@ -78,7 +78,7 @@ export default function ReservationPriceBreakdown({
   commissionActions,
   onChange,
 }: {
-  reservation: Reservation;
+  reservation: Reservation | null;
   draft: ReservationEditDraft;
   gite: Gite | null;
   editable: boolean;
@@ -89,7 +89,7 @@ export default function ReservationPriceBreakdown({
 }) {
   const [netPriceBasis, setNetPriceBasis] = useState(false);
   const nights = Math.max(0, reservationEditNights(draft));
-  const discount = reservation.remise_montant ?? 0;
+  const discount = reservation?.remise_montant ?? 0;
   const fees = reservationEditFees(draft, reservation, gite);
   const price = {
     ...draft,
@@ -204,14 +204,14 @@ export default function ReservationPriceBreakdown({
             </th>
             <td className="reservation-price__amount">{formatEuro(total)}</td>
           </tr>
-          <ReservationCommissionRows
+          {reservation && <ReservationCommissionRows
             key={reservation.id}
             reservation={reservation}
             draft={draft}
             editable={editable}
             onNetPriceBasis={setNetPriceBasis}
             {...commissionActions}
-          />
+          />}
         </tfoot>
       </table>
       {editable && (draft.options.tourist_tax || gite?.taxe_sejour_config) ? (

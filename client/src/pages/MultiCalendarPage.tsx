@@ -1,5 +1,6 @@
-import { lazy, Suspense, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { createPortal } from "react-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { getBookingSource } from "@contrats/shared";
 import { apiFetch } from "../utils/api";
 import { canCurrentUserAccessPage, canCurrentUserViewAmounts, canCurrentUserWritePage } from "../utils/auth";
@@ -13,11 +14,9 @@ import { formatUtcDateKey, parseIsoDateUtc, type SchoolHoliday } from "../utils/
 import type { Reservation } from "../utils/types";
 import DesktopReservationDialog from "./shared/DesktopReservationDialog";
 import HelpPopover from "./shared/HelpPopover";
+import ReservationDetailsDrawer from "./shared/ReservationDetailsDrawer";
+import type { ReservationCreation } from "./shared/reservationEditDraft";
 import "./multiCalendar.css";
-
-const CreateDialog = lazy(() => import("./MobileReservationEditorPage").then(
-  (module) => ({ default: module.CalendarReservationCreateDialog }),
-));
 
 const firstWeek = new Date(Date.UTC(2000, 0, 3));
 const lastDate = new Date(Date.UTC(2100, 11, 31));
@@ -30,8 +29,10 @@ const weekdays = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
 
 type CalendarData = Awaited<ReturnType<typeof fetchCalendarReservations>>;
 type DataState<T> = { key: string; data?: T; error?: boolean };
-type Creation = { giteId: string; entry: string; exit: string };
 type Selection = { anchor: HTMLButtonElement; boardId: string; reservation: CalendarReservation; gite: CalendarGite };
+type CalendarDialog =
+  | { kind: "create"; anchor: HTMLButtonElement; creation: ReservationCreation }
+  | { kind: "stay"; anchor: HTMLButtonElement; selection: Selection };
 type CalendarDays = ReturnType<typeof buildCalendarDays>;
 
 function useDaysPerBoard() {
@@ -92,62 +93,11 @@ function moveCalendarFocus(event: KeyboardEvent<HTMLElement>) {
   candidates[0].focus();
 }
 
-function ReservationPopover({ selection, source, onDismiss, onOpen, optionHref }: {
-  selection: Selection;
-  source: string;
-  onDismiss: () => void;
-  onOpen: () => void;
-  optionHref?: string;
-}) {
-  const panel = useRef<HTMLDivElement>(null);
-  const titleId = useId();
-  const { anchor, gite, reservation } = selection;
+function ReservationOverview({ reservation, source }: { reservation: CalendarReservation; source: string }) {
   const { date_entree, date_sortie, nb_adultes, nb_nuits, optionExpiresAt } = reservation;
   const guests = nb_adultes + (reservation.nb_enfants_2_17 ?? 0);
-
-  useLayoutEffect(() => {
-    const element = panel.current;
-    if (!element) return;
-    element.setAttribute("popover", "auto");
-    element.showPopover();
-    const position = () => {
-      const rect = anchor.getBoundingClientRect();
-      const bounds = element.getBoundingClientRect();
-      const gutter = 12;
-      const below = window.innerHeight - rect.bottom - gutter;
-      const above = rect.top - gutter;
-      const top = below >= bounds.height + 8 || below >= above ? rect.bottom + 8 : rect.top - bounds.height - 8;
-      element.style.left = `${Math.max(gutter, Math.min(rect.left, window.innerWidth - bounds.width - gutter))}px`;
-      element.style.top = `${Math.max(gutter, Math.min(top, window.innerHeight - bounds.height - gutter))}px`;
-    };
-    position();
-    element.querySelector<HTMLElement>("button, a")?.focus({ preventScroll: true });
-    const onToggle = () => {
-      if (!element.matches(":popover-open")) onDismiss();
-    };
-    element.addEventListener("toggle", onToggle);
-    window.addEventListener("resize", position);
-    window.addEventListener("scroll", position, true);
-    return () => {
-      element.removeEventListener("toggle", onToggle);
-      element.hidePopover();
-      window.removeEventListener("resize", position);
-      window.removeEventListener("scroll", position, true);
-    };
-  }, [anchor, onDismiss]);
-
   return (
-    <div ref={panel} role="dialog" aria-labelledby={titleId} className="multi-calendar-popover">
-      <div className="multi-calendar-popover__heading">
-        <div>
-          <div className="multi-calendar-popover__gite">{gite.nom}</div>
-          <strong id={titleId}>{reservationName(reservation)}</strong>
-        </div>
-        <button type="button" className="multi-calendar-icon" aria-label="Fermer l’aperçu" onClick={() => {
-          onDismiss();
-          anchor.focus();
-        }}><CalendarIcon name="close" /></button>
-      </div>
+    <>
       <dl>
         <dt>Arrivée</dt><dd>{formatDay.format(parseIsoDateUtc(date_entree)!)}</dd>
         <dt>Départ</dt><dd>{formatDay.format(parseIsoDateUtc(date_sortie)!)}</dd>
@@ -155,27 +105,74 @@ function ReservationPopover({ selection, source, onDismiss, onOpen, optionHref }
       <div className="multi-calendar-popover__meta">
         <span>{nb_nuits} nuit{nb_nuits > 1 ? "s" : ""}</span>
         {guests > 0 && <span>{guests} voyageur{guests > 1 ? "s" : ""}</span>}
-        {!optionExpiresAt && <span>{source}</span>}
+        <span>{optionExpiresAt ? `Option jusqu’au ${formatDay.format(new Date(optionExpiresAt))}` : source}</span>
       </div>
-      {optionExpiresAt ? (
-        <div className="multi-calendar-popover__footer">
-          <span>Option jusqu’au {formatDay.format(new Date(optionExpiresAt))}</span>
-          {optionHref && <Link to={optionHref}>Ouvrir la demande <CalendarIcon name="next" /></Link>}
-        </div>
-      ) : (
-        <div className="multi-calendar-popover__footer">
-          <button type="button" onClick={onOpen}>Ouvrir la réservation <CalendarIcon name="next" /></button>
-        </div>
-      )}
-    </div>
+    </>
+  );
+}
+
+function ReservationPopover({ id, selection, source, onDismiss, onEnter, onLeave }: {
+  id: string;
+  selection: Selection;
+  source: string;
+  onDismiss: () => void;
+  onEnter: () => void;
+  onLeave: () => void;
+}) {
+  const panel = useRef<HTMLDivElement>(null);
+  const { anchor, gite, reservation } = selection;
+
+  useLayoutEffect(() => {
+    const element = panel.current;
+    if (!element) return;
+    if (element.showPopover) {
+      element.setAttribute("popover", "manual");
+      element.showPopover();
+    }
+    const position = () => {
+      const rect = anchor.getBoundingClientRect();
+      if (!anchor.isConnected || rect.bottom < 0 || rect.top > window.innerHeight) {
+        onDismiss();
+        return;
+      }
+      const gutter = 12;
+      const { offsetWidth, offsetHeight } = element;
+      const below = window.innerHeight - rect.bottom - gutter;
+      const above = rect.top - gutter;
+      const placeBelow = below >= offsetHeight + 8 || below >= above;
+      const top = placeBelow ? rect.bottom + 8 : rect.top - offsetHeight - 8;
+      element.dataset.position = placeBelow ? "below" : "above";
+      element.style.left = `${Math.max(gutter, Math.min(rect.left, window.innerWidth - offsetWidth - gutter))}px`;
+      element.style.top = `${Math.max(gutter, Math.min(top, window.innerHeight - offsetHeight - gutter))}px`;
+    };
+    const escape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") onDismiss();
+    };
+    position();
+    window.addEventListener("keydown", escape);
+    window.addEventListener("resize", position);
+    window.addEventListener("scroll", position, true);
+    return () => {
+      element.hidePopover?.();
+      window.removeEventListener("keydown", escape);
+      window.removeEventListener("resize", position);
+      window.removeEventListener("scroll", position, true);
+    };
+  }, [anchor, onDismiss]);
+
+  return createPortal(
+    <div ref={panel} id={id} role="tooltip" className="multi-calendar-popover" onPointerEnter={onEnter} onPointerLeave={onLeave}>
+      <div className="multi-calendar-popover__gite">{gite.nom}</div>
+      <strong>{reservationName(reservation)}</strong>
+      <ReservationOverview reservation={reservation} source={source} />
+    </div>,
+    document.body,
   );
 }
 
 const icons = {
   previous: "m14.5 6-6 6 6 6",
   next: "m9.5 6 6 6-6 6",
-  close: "m6 6 12 12M18 6 6 18",
-  calendar: "M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm2-2v4m10-4v4M3 10h18",
 };
 
 function CalendarIcon({ name }: { name: keyof typeof icons }) {
@@ -224,15 +221,21 @@ function HolidayBands({ days, today, state }: {
   );
 }
 
-function CalendarBoard({ days, today, data, holidays, canCreate, selection, onCreate, onSelect }: {
+function CalendarBoard({
+  days, today, data, holidays, canCreate, preview, previewId, onCreate, onSelect, onPreview, onLeave, onBlur,
+}: {
   days: CalendarDays;
   today: string;
   data: CalendarData;
   holidays?: DataState<SchoolHoliday[]>;
   canCreate: boolean;
-  selection: Selection | null;
-  onCreate: (creation: Creation) => void;
+  preview: Selection | null;
+  previewId: string;
+  onCreate: (creation: ReservationCreation, anchor: HTMLButtonElement) => void;
   onSelect: (selection: Selection) => void;
+  onPreview: (selection: Selection, delay?: number) => void;
+  onLeave: () => void;
+  onBlur: () => void;
 }) {
   const titleId = useId();
   const months = days.flatMap((day, index) => index === 0 || day.monthStart ? [{ date: day.date, index }] : []);
@@ -288,27 +291,42 @@ function CalendarBoard({ days, today, data, holidays, canCreate, selection, onCr
                   aria-label={`Réserver ${gite.nom} le ${formatFullDay.format(day.date)}`}
                   data-day={index}
                   tabIndex={index === firstFreeDay ? 0 : -1}
-                  onClick={() => onCreate({ giteId: gite.id, entry: day.iso, exit: formatUtcDateKey(shiftCalendarDay(day.date, 1)) })}
+                  onClick={(event) => onCreate({
+                    giteId: gite.id, giteName: gite.nom, entry: day.iso, exit: formatUtcDateKey(shiftCalendarDay(day.date, 1)),
+                  }, event.currentTarget)}
                 ><span aria-hidden="true">+</span></button>
               ) : <span aria-hidden="true" key={day.iso} className={className} style={style} />;
             })}
             {stays.map(({ reservation, first, end, lane, continuesBefore, continuesAfter }) => {
               const name = reservationName(reservation);
               const guests = reservation.nb_adultes + (reservation.nb_enfants_2_17 ?? 0);
+              const previewed = preview?.boardId === titleId && preview.reservation.id === reservation.id;
+              const selectedStay = (anchor: HTMLButtonElement): Selection => ({ anchor, boardId: titleId, reservation, gite });
               return (
                 <button
                   key={reservation.id}
                   type="button"
-                  className={`multi-calendar-stay${reservation.optionExpiresAt ? " is-option" : ""}${continuesBefore ? " continues-before" : ""}${continuesAfter ? " continues-after" : ""}`}
+                  className={`multi-calendar-stay${reservation.optionExpiresAt ? " is-option" : ""}${continuesBefore ? " continues-before" : ""}${continuesAfter ? " continues-after" : ""}${previewed ? " is-previewed" : ""}`}
                   style={{
                     ...spanStyle(first, end, lane),
                     "--stay-color": reservation.optionExpiresAt ? "var(--primary)" : getPaymentColorFromMap(getBookingSource(reservation), colors),
                   } as CSSProperties}
                   aria-haspopup="dialog"
-                  aria-expanded={selection?.boardId === titleId && selection.reservation.id === reservation.id}
+                  aria-describedby={previewed ? previewId : undefined}
                   aria-label={`${name}, ${gite.nom}, ${reservation.optionExpiresAt ? "option" : "réservation"}, arrivée le ${formatDay.format(parseIsoDateUtc(reservation.date_entree)!)}, départ le ${formatDay.format(parseIsoDateUtc(reservation.date_sortie)!)}`}
                   data-day={first}
-                  onClick={(event) => onSelect({ anchor: event.currentTarget, boardId: titleId, reservation, gite })}
+                  data-reservation-id={reservation.id}
+                  onPointerEnter={(event) => {
+                    if (event.pointerType === "mouse") onPreview(selectedStay(event.currentTarget));
+                  }}
+                  onPointerLeave={(event) => {
+                    if (event.pointerType === "mouse") onLeave();
+                  }}
+                  onFocus={(event) => {
+                    if (event.currentTarget.matches(":focus-visible")) onPreview(selectedStay(event.currentTarget), 0);
+                  }}
+                  onBlur={onBlur}
+                  onClick={(event) => onSelect(selectedStay(event.currentTarget))}
                 >
                   <span>{name}</span>
                   {guests > 0 && end - first >= 3 && <small aria-hidden="true">×{guests}</small>}
@@ -323,7 +341,7 @@ function CalendarBoard({ days, today, data, holidays, canCreate, selection, onCr
   );
 }
 
-export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean }) {
+export default function MultiCalendarPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const daysPerBoard = useDaysPerBoard();
@@ -341,15 +359,61 @@ export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean 
   const [calendar, setCalendar] = useState<DataState<CalendarData>>();
   const [holidayState, setHolidays] = useState<DataState<SchoolHoliday[]>>();
   const [revision, setRevision] = useState(0);
-  const [selection, select] = useState<Selection | null>(null);
-  const dismissSelection = useCallback(() => select(null), []);
-  const [creation, setCreation] = useState<Creation | null>(null);
-  const [detail, setDetail] = useState<Selection | null>(null);
+  const [preview, setPreview] = useState<Selection | null>(null);
+  const previewId = useId();
+  const previewTimer = useRef<number>();
+  const [dialog, setDialog] = useState<CalendarDialog | null>(null);
+  const savedId = useRef<string>();
   const sources = useBookingSourceOptions();
   const displayedHolidays = holidayState?.key === startIso + lastIso ? holidayState : undefined;
   const displayedCalendar = calendar?.key === key ? calendar : undefined;
   const data = displayedCalendar?.data;
   const canCreate = canCurrentUserWritePage("reservations") && canCurrentUserAccessPage("gites") && canCurrentUserViewAmounts();
+
+  const clearPreviewTimer = useCallback(() => window.clearTimeout(previewTimer.current), []);
+  const dismissPreview = useCallback(() => {
+    clearPreviewTimer();
+    setPreview(null);
+  }, [clearPreviewTimer]);
+  useEffect(() => clearPreviewTimer, [clearPreviewTimer]);
+
+  function showPreview(selection: Selection, delay = 140) {
+    clearPreviewTimer();
+    if (dialog) return;
+    previewTimer.current = window.setTimeout(() => setPreview(selection), delay);
+  }
+
+  function leavePreview() {
+    clearPreviewTimer();
+    previewTimer.current = window.setTimeout(dismissPreview, 140);
+  }
+
+  function openStay(selection: Selection) {
+    dismissPreview();
+    savedId.current = undefined;
+    if (selection.reservation.optionExpiresAt && canCurrentUserAccessPage("booking_requests")) {
+      navigate(`/demandes/${encodeURIComponent(selection.reservation.id.slice("option:".length))}`);
+      return;
+    }
+    setDialog({ kind: "stay", anchor: selection.anchor, selection });
+  }
+
+  function closeDialog() {
+    const anchor = dialog?.anchor;
+    setDialog(null);
+    window.requestAnimationFrame(() => {
+      const replacement = savedId.current && document.querySelector<HTMLElement>(
+        `.multi-calendar-stay[data-reservation-id="${CSS.escape(savedId.current)}"]`,
+      );
+      const target = anchor?.isConnected ? anchor : replacement || document.querySelector<HTMLElement>(".multi-calendar-page h1");
+      target?.focus({ preventScroll: true });
+    });
+  }
+
+  const refreshCalendar = (reservation: Reservation) => {
+    savedId.current = reservation.id;
+    setRevision((value) => value + 1);
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -385,7 +449,7 @@ export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean 
         ...current,
         data: { ...data, reservations: data.reservations.filter((stay) => !stay.optionExpiresAt || Date.parse(stay.optionExpiresAt) > Date.now()) },
       } : current);
-      select((current) => current?.reservation.optionExpiresAt && Date.parse(current.reservation.optionExpiresAt) <= Date.now() ? null : current);
+      setPreview((current) => current?.reservation.optionExpiresAt && Date.parse(current.reservation.optionExpiresAt) <= Date.now() ? null : current);
     }, Math.min(Math.max(0, nextExpiration - Date.now() + 1), 2_147_483_647));
     return () => window.clearTimeout(timer);
   }, [data]);
@@ -396,7 +460,7 @@ export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean 
   }, [startIso, daysPerBoard]);
 
   function goTo(next: Date) {
-    select(null);
+    dismissPreview();
     const target = next < firstWeek ? firstWeek : next > lastDate ? lastDate : next;
     setParams({ date: formatUtcDateKey(target) }, { replace: true });
   }
@@ -413,9 +477,9 @@ export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean 
     <div className="multi-calendar-page">
       <header className="multi-calendar-page__header">
         <div className="multi-calendar-page__title">
-          <h1>Multicalendrier</h1>
+          <h1 tabIndex={-1}>Multicalendrier</h1>
           <HelpPopover label="Multicalendrier">
-            Sélectionnez une réservation pour voir son aperçu{canCreate ? ", ou une nuit libre pour réserver." : "."} Utilisez les flèches du clavier pour parcourir la grille.
+            Survolez une réservation pour un aperçu. Cliquez ou touchez pour ouvrir la fiche{canCreate ? ", ou choisissez une nuit libre pour réserver." : "."} Les flèches du clavier parcourent la grille.
           </HelpPopover>
         </div>
         <div className="multi-calendar-controls" aria-label="Période affichée">
@@ -466,45 +530,60 @@ export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean 
           data={data}
           holidays={displayedHolidays}
           canCreate={canCreate}
-          selection={selection}
-          onCreate={setCreation}
-          onSelect={select}
+          preview={preview}
+          previewId={previewId}
+          onCreate={(creation, anchor) => {
+            dismissPreview();
+            savedId.current = undefined;
+            setDialog({ kind: "create", creation, anchor });
+          }}
+          onSelect={openStay}
+          onPreview={showPreview}
+          onLeave={leavePreview}
+          onBlur={dismissPreview}
         />
       ))}
 
-      {selection && (
+      {preview && (
         <ReservationPopover
-          key={selection.boardId + selection.reservation.id}
-          selection={selection}
-          source={sources.label(getBookingSource(selection.reservation))}
-          optionHref={selection.reservation.optionExpiresAt && canCurrentUserAccessPage("booking_requests")
-            ? `/demandes/${encodeURIComponent(selection.reservation.id.slice("option:".length))}` : undefined}
-          onDismiss={dismissSelection}
-          onOpen={() => { setDetail(selection); select(null); }}
+          id={previewId}
+          selection={preview}
+          source={sources.label(getBookingSource(preview.reservation))}
+          onDismiss={dismissPreview}
+          onEnter={clearPreviewTimer}
+          onLeave={leavePreview}
         />
       )}
-      {detail && (
+      {dialog?.kind === "create" ? (
         <DesktopReservationDialog
-          reservations={[{ label: "Séjour", reservation: { ...detail.reservation, gite: detail.gite } }]}
-          initialReservationId={detail.reservation.id}
-          onClose={() => {
-            setDetail(null);
-            window.requestAnimationFrame(() => detail.anchor.focus());
-          }}
+          className="multi-calendar-reservation-dialog"
+          creation={dialog.creation}
+          onClose={closeDialog}
           onOpenReservation={openInReservations}
-          onSaved={() => setRevision((value) => value + 1)}
+          onSaved={refreshCalendar}
         />
-      )}
-      {creation && (
-        <Suspense fallback={<div className="multi-calendar-state" role="status">Ouverture du formulaire…</div>}>
-          <CreateDialog
-            {...creation}
-            smsEnabled={smsEnabled}
-            onClose={() => setCreation(null)}
-            onChange={() => setRevision((value) => value + 1)}
-          />
-        </Suspense>
-      )}
+      ) : dialog?.selection.reservation.optionExpiresAt ? (
+        <ReservationDetailsDrawer
+          open
+          variant="dialog"
+          className="multi-calendar-option-dialog"
+          title={reservationName(dialog.selection.reservation)}
+          eyebrow="Option"
+          summary={[dialog.selection.gite.nom]}
+          onClose={closeDialog}
+        >
+          <ReservationOverview reservation={dialog.selection.reservation} source="" />
+        </ReservationDetailsDrawer>
+      ) : dialog ? (
+        <DesktopReservationDialog
+          className="multi-calendar-reservation-dialog"
+          reservations={[{ label: "Séjour", reservation: { ...dialog.selection.reservation, gite: dialog.selection.gite } }]}
+          initialReservationId={dialog.selection.reservation.id}
+          onClose={closeDialog}
+          onOpenReservation={openInReservations}
+          onSaved={refreshCalendar}
+        />
+      ) : null}
     </div>
   );
 }

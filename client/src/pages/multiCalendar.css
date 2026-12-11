@@ -82,7 +82,7 @@
   padding: 0;
 }
 
-.multi-calendar-icon svg, .multi-calendar-popover__footer svg {
+.multi-calendar-icon svg {
   width: 16px;
   height: 16px;
 }
@@ -337,8 +337,7 @@ button.multi-calendar-night:focus-visible span {
 }
 
 .multi-calendar-page :is(button, input):focus-visible,
-.multi-calendar-popover :is(button, a):focus-visible,
-.multi-calendar-editor button:focus-visible {
+.multi-calendar-reservation-dialog :is(button, input, select):focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: -2px;
 }
@@ -380,7 +379,7 @@ button.multi-calendar-stay {
 }
 
 button.multi-calendar-stay:hover,
-button.multi-calendar-stay[aria-expanded="true"] {
+button.multi-calendar-stay.is-previewed {
   z-index: 2;
   background: color-mix(in srgb, var(--stay-color) 23%, var(--card));
   border-color: var(--stay-color);
@@ -470,7 +469,9 @@ button.multi-calendar-stay.continues-after {
 }
 
 .multi-calendar-popover {
+  --preview-offset: -5px;
   position: fixed;
+  z-index: 1249;
   inset: auto;
   width: min(310px, calc(100vw - 24px));
   margin: 0;
@@ -480,14 +481,21 @@ button.multi-calendar-stay.continues-after {
   background: var(--card);
   box-shadow: var(--shadow-strong);
   color: var(--ink);
+  overflow-wrap: anywhere;
+  animation: multi-calendar-preview-in 160ms ease-out both;
 }
 
-.multi-calendar-popover__heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 8px;
-  overflow-wrap: anywhere;
+.multi-calendar-popover[data-position="above"] {
+  --preview-offset: 5px;
+}
+
+@keyframes multi-calendar-preview-in {
+  from { opacity: 0; transform: translateY(var(--preview-offset)) scale(.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .multi-calendar-popover { animation: none; }
 }
 
 .multi-calendar-popover__gite {
@@ -502,7 +510,7 @@ button.multi-calendar-stay.continues-after {
   line-height: 1.2;
 }
 
-.multi-calendar-popover dl {
+:is(.multi-calendar-popover, .multi-calendar-option-dialog) dl {
   display: grid;
   grid-template-columns: max-content 1fr;
   gap: 5px 12px;
@@ -510,12 +518,11 @@ button.multi-calendar-stay.continues-after {
   font-size: .78rem;
 }
 
-.multi-calendar-popover dt,
-.multi-calendar-popover__footer > span {
+:is(.multi-calendar-popover, .multi-calendar-option-dialog) dt {
   color: var(--muted);
 }
 
-.multi-calendar-popover dd {
+:is(.multi-calendar-popover, .multi-calendar-option-dialog) dd {
   margin: 0;
   font-weight: 650;
 }
@@ -534,158 +541,12 @@ button.multi-calendar-stay.continues-after {
   font-weight: 650;
 }
 
-.multi-calendar-popover__footer {
-  display: grid;
-  gap: 6px;
-  margin-top: 12px;
-  padding-top: 9px;
-  border-top: 1px solid var(--border);
-  font-size: .76rem;
-}
-
-.multi-calendar-popover__footer :is(a, button) {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 5px 4px;
-  border-radius: 5px;
-  background: transparent;
-  box-shadow: none;
-  color: var(--primary-ink);
-  font-size: inherit;
-  font-weight: 750;
-  text-decoration: none;
-}
-
-.multi-calendar-popover__footer :is(a, button):hover {
-  background: var(--primary-soft);
-}
-
-.multi-calendar-editor {
-  width: min(590px, calc(100% - 24px));
-  max-height: min(88dvh, 900px);
-  padding: 0;
-  border: 1px solid var(--border);
+.reservation-details-drawer.multi-calendar-option-dialog {
+  width: min(390px, 100%);
+  height: auto;
   border-radius: 16px;
   background: var(--card);
   color: var(--ink);
-  box-shadow: var(--shadow-strong);
-}
-
-.multi-calendar-editor[open] {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.multi-calendar-editor::backdrop {
-  background: rgb(17 24 39 / 38%);
-}
-
-.multi-calendar-editor__heading {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 12px 17px;
-  border-bottom: 1px solid var(--border);
-  background: var(--card);
-}
-
-.multi-calendar-editor__heading h2 {
-  margin: 0;
-  font-size: 1.15rem;
-}
-
-.multi-calendar-editor__heading button {
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border-radius: 7px;
-  background: var(--chip);
-  box-shadow: none;
-  color: var(--ink);
-  font-size: 1.25rem;
-}
-
-.multi-calendar-editor .reservation-editor-page {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  width: 100%;
-  padding: 8px 16px 12px;
-  --calendar-accent: var(--primary);
-  --calendar-accent-soft: var(--primary-soft);
-}
-
-.multi-calendar-editor .reservation-editor-page__panel {
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: var(--card);
-  box-shadow: none;
-}
-
-.multi-calendar-editor .calendar-quick-create-sheet__eyebrow {
-  margin-top: 7px;
-  color: var(--primary-ink);
-}
-
-.multi-calendar-editor .reservation-editor-page__body {
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-}
-
-.multi-calendar-editor .calendar-quick-create-sheet__form {
-  margin-top: 0;
-}
-
-.multi-calendar-editor .reservation-editor-page__footer {
-  display: flex;
-  flex-wrap: wrap;
-  background: var(--card);
-}
-
-.multi-calendar-editor .reservation-editor-page__footer button {
-  flex: 0 1 auto;
-  width: auto;
-  min-height: 39px;
-  border-radius: 8px;
-  box-shadow: none;
-  font-size: .79rem;
-}
-
-@media (min-width: 500px) {
-  .multi-calendar-editor .calendar-quick-create-sheet__section:has(> .calendar-quick-create-sheet__dates-band) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px 12px;
-  }
-  .multi-calendar-editor :is(.calendar-quick-create-sheet__dates-band, .calendar-quick-create-sheet__stats-grid, .calendar-quick-create-sheet__note-field) {
-    grid-column: 1 / -1;
-  }
-  .multi-calendar-editor .calendar-quick-create-sheet__note-field textarea {
-    width: 100%;
-  }
-  .multi-calendar-editor .calendar-quick-create-sheet__host-field--source {
-    padding: 0;
-    gap: 4px;
-    border: 0;
-    background: transparent;
-    box-shadow: none;
-  }
-  .multi-calendar-editor .calendar-quick-create-sheet__source-label {
-    font: inherit;
-    letter-spacing: normal;
-    text-transform: none;
-  }
-  .multi-calendar-editor .calendar-quick-create-sheet__host-field--source select {
-    min-height: 38px;
-    font-size: inherit;
-    font-weight: inherit;
-  }
 }
 
 @media (max-width: 689px) {
@@ -707,5 +568,163 @@ button.multi-calendar-stay.continues-after {
     padding: 19px 11px calc(88px + var(--safe-area-bottom));
   }
   .multi-calendar-legend { justify-content: flex-start; }
-  .multi-calendar-editor { max-height: 92dvh; }
+
+  .reservation-details-drawer-backdrop:has(.multi-calendar-reservation-dialog) {
+    height: var(--app-height);
+    padding: 0;
+  }
+
+  .reservation-details-drawer.multi-calendar-reservation-dialog {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .multi-calendar-reservation-dialog .reservation-details-drawer__header {
+    gap: 6px;
+    padding-top: max(12px, env(safe-area-inset-top));
+    padding-bottom: 8px;
+  }
+
+  .multi-calendar-reservation-dialog .reservation-dialog__summary {
+    gap: 0 3px;
+    margin-top: 5px;
+  }
+
+  .multi-calendar-reservation-dialog .reservation-dialog__summary-item:not([data-field="hote_nom"], [data-field="gite_id"], [data-field="date_entree"], [data-field="date_sortie"]) {
+    display: none;
+  }
+
+  .multi-calendar-reservation-dialog .reservation-dialog__summary-item[data-field="hote_nom"] {
+    flex-basis: 100%;
+  }
+
+  .multi-calendar-reservation-dialog .reservation-dialog__summary-item > :is(button, span) {
+    min-height: 35px;
+    padding: 3px 4px;
+  }
+
+  .multi-calendar-reservation-dialog .reservation-dialog__tabs {
+    flex: none;
+    gap: 1px;
+    overflow-x: auto;
+    padding-inline: 5px;
+  }
+
+  .multi-calendar-reservation-dialog .reservation-dialog__tabs [role="tab"] {
+    flex: 1 0 auto;
+    min-height: 44px;
+    padding-inline: 6px;
+    font-size: .79rem;
+  }
+
+  .multi-calendar-reservation-dialog .reservation-details-drawer__body {
+    padding-block: 12px;
+  }
+
+  .multi-calendar-reservation-dialog .reservation-stay__facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .multi-calendar-reservation-dialog .reservation-stay__facts :is(input, select) {
+    font-size: 16px;
+  }
+
+  .multi-calendar-reservation-dialog .reservation-dialog__date:has(input[id$="-date_sortie"]) .reservation-dialog__date-picker {
+    inset-inline: auto 0;
+  }
+
+  .multi-calendar-reservation-dialog .reservation-options-table {
+    display: block;
+    min-width: 0;
+  }
+
+  .multi-calendar-reservation-dialog .reservation-options-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .multi-calendar-reservation-dialog .reservation-options-table :is(tbody, tfoot) {
+    display: block;
+  }
+
+  .multi-calendar-reservation-dialog .reservation-options-table tr {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 5px;
+    padding-block: 6px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .multi-calendar-reservation-dialog .reservation-options-table :is(th, td) {
+    min-width: 0;
+    padding: 4px 2px;
+    border: 0;
+  }
+
+  .multi-calendar-reservation-dialog .reservation-options-table th[scope="row"] {
+    grid-column: 2 / 4;
+  }
+
+  .multi-calendar-reservation-dialog .reservation-options-table__amount {
+    grid-area: 1 / 4;
+  }
+
+  .multi-calendar-reservation-dialog .reservation-options-table__count {
+    grid-column: 2;
+  }
+
+  .multi-calendar-reservation-dialog .reservation-options-table__unit-price {
+    grid-column: 3 / -1;
+    font-size: .79rem;
+  }
+
+  .multi-calendar-reservation-dialog .reservation-options-table__billing {
+    grid-column: 2 / -1;
+  }
+
+  .multi-calendar-reservation-dialog .reservation-options-table__service:not(.reservation-options-table__inactive) [data-label]::before {
+    display: block;
+    margin-bottom: 3px;
+    color: var(--muted);
+    content: attr(data-label);
+    font-size: .68rem;
+  }
+
+  .multi-calendar-reservation-dialog .reservation-options-table__inactive :is(.reservation-options-table__count, .reservation-options-table__billing, .reservation-options-table__amount) {
+    display: none;
+  }
+
+  .multi-calendar-reservation-dialog .reservation-options-table__inactive .reservation-options-table__unit-price {
+    grid-area: 1 / 4;
+    text-align: right;
+  }
+
+  .multi-calendar-reservation-dialog .reservation-options-table__fees td[colspan] {
+    grid-column: 2 / -1;
+  }
+
+  .multi-calendar-reservation-dialog .reservation-details-drawer__footer {
+    flex: none;
+    padding-top: 8px;
+    padding-bottom: max(8px, var(--safe-area-bottom));
+  }
+
+  .multi-calendar-reservation-dialog .reservation-dialog__footer,
+  .multi-calendar-reservation-dialog .reservation-dialog__footer > div {
+    gap: 6px;
+  }
+
+  .multi-calendar-reservation-dialog .reservation-dialog__footer button {
+    min-height: 38px;
+    padding-inline: 10px;
+    font-size: .75rem;
+  }
 }

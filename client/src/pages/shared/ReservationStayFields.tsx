@@ -38,7 +38,7 @@ export default function ReservationStayFields({
   onOpenOptions,
   commissionActions,
 }: {
-  reservation: Reservation;
+  reservation: Reservation | null;
   draft: ReservationEditDraft;
   gite: Gite | null;
   gites: Gite[];
@@ -73,7 +73,7 @@ export default function ReservationStayFields({
               >
                 {!gite ? (
                   <option value={draft.gite_id}>
-                    {reservation.gite?.nom ?? reservation.placeholder?.label ?? "Gîte non renseigné"}
+                    {reservation?.gite?.nom ?? reservation?.placeholder?.label ?? "Gîte non renseigné"}
                   </option>
                 ) : null}
                 {gites.map((item) => (
