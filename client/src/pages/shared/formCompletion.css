@@ -18,7 +18,7 @@
   border-radius: 20px;
   box-shadow: 0 8px 35px #11182718;
 }
-.form-assistant__toggle > span:nth-child(2) {
+.form-assistant__copy {
   display: grid;
   gap: 4px;
   flex: 1;
@@ -160,6 +160,54 @@
   transform: translateX(-100%);
   animation: form-progress-shimmer 1.4s ease-in-out infinite;
 }
+
+.form-assistant--footer {
+  position: static;
+  width: min(250px, 100%);
+  justify-self: center;
+  z-index: auto;
+}
+
+.form-assistant--footer .form-assistant__summary {
+  padding-bottom: 6px;
+  border-color: var(--border);
+  border-radius: 12px;
+  box-shadow: none;
+}
+
+.form-assistant--footer .form-assistant__toggle {
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: inherit;
+  font-size: .8rem;
+}
+
+.form-assistant--footer .form-assistant__copy {
+  gap: 1px;
+}
+
+.form-assistant--footer .form-assistant__progress {
+  height: 3px;
+  margin-inline: 10px;
+}
+
+.form-assistant--footer .form-assistant__panel {
+  position: absolute;
+  z-index: 1;
+  inset-inline: 0;
+  bottom: calc(100% + 10px);
+  width: min(360px, 100%);
+  max-height: min(46dvh, 360px);
+  margin: 0 auto;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.form-assistant--footer .form-assistant__panel ul {
+  max-height: none;
+  overflow: visible;
+}
+
 @keyframes form-progress-shimmer {
   to {
     transform: translateX(100%);

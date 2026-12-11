@@ -162,9 +162,18 @@
   display: none;
 }
 
-.gite-details-dialog .form-assistant {
-  position: static;
-  width: min(360px, 100%);
+.gite-details-dialog__address {
+  grid-column: 1 / -1;
+}
+
+.reservation-dialog__footer.gite-details-dialog__footer {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.gite-details-dialog__footer > p {
+  grid-column: 1 / -1;
 }
 
 .reservation-details-drawer-backdrop:has(> .gite-photo-drawer) {
@@ -198,5 +207,23 @@
 
   .gite-details-dialog .gites-editor-section {
     padding: 12px;
+  }
+}
+
+@media (max-width: 360px) {
+  .reservation-dialog__footer.gite-details-dialog__footer {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .gite-details-dialog__footer .form-assistant--footer {
+    grid-area: 1 / 1 / 2 / -1;
+  }
+
+  .gite-details-dialog__footer > button:first-of-type {
+    justify-self: start;
+  }
+
+  .gite-details-dialog__footer > button:nth-of-type(2) {
+    justify-self: end;
   }
 }

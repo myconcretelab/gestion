@@ -11,6 +11,7 @@ export default function FormCompletionAssistant({
   completeMessage,
   checkingLabel = "Vérification en cours…",
   onNavigate = focusFormField,
+  placement = "floating",
 }: {
   items: FormCompletionItem[];
   progress: number;
@@ -20,14 +21,20 @@ export default function FormCompletionAssistant({
   completeMessage: string;
   checkingLabel?: string;
   onNavigate?: (target: string) => void;
+  placement?: "floating" | "footer";
 }) {
   const panelId = useId();
   const [open, setOpen] = useState(false);
   const assistantRef = useRef<HTMLElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const inFooter = placement === "footer";
   const remaining = items.length;
   const progress = Math.min(Math.max(0, suppliedProgress), checking ? 99 : 100);
   useEffect(() => {
     if (!open) return;
+    if (inFooter) panelRef.current?.querySelector("button")?.focus({ preventScroll: true });
+
     const closeOutside = (event: PointerEvent) => {
       if (
         event.target instanceof Node &&
@@ -36,7 +43,12 @@ export default function FormCompletionAssistant({
         setOpen(false);
     };
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key !== "Escape") return;
+      if (inFooter && assistantRef.current?.contains(document.activeElement)) {
+        event.preventDefault();
+        toggleRef.current?.focus({ preventScroll: true });
+      }
+      setOpen(false);
     };
     document.addEventListener("pointerdown", closeOutside, true);
     document.addEventListener("keydown", closeOnEscape);
@@ -44,11 +56,11 @@ export default function FormCompletionAssistant({
       document.removeEventListener("pointerdown", closeOutside, true);
       document.removeEventListener("keydown", closeOnEscape);
     };
-  }, [open]);
+  }, [inFooter, open]);
   return (
-    <aside ref={assistantRef} className="form-assistant" aria-label={ariaLabel}>
+    <aside ref={assistantRef} className={inFooter ? "form-assistant form-assistant--footer" : "form-assistant"} aria-label={ariaLabel}>
       {open && (
-        <div className="form-assistant__panel" id={panelId}>
+        <div ref={panelRef} className="form-assistant__panel" id={panelId}>
           <strong>Les petits détails à compléter</strong>
           <p>{description}</p>
           {remaining ? (
@@ -76,20 +88,21 @@ export default function FormCompletionAssistant({
       )}
       <div className="form-assistant__summary">
         <button
+          ref={toggleRef}
           type="button"
           className="form-assistant__toggle"
           aria-expanded={open}
-          aria-controls={panelId}
+          aria-controls={open ? panelId : undefined}
           onClick={() => setOpen(!open)}
         >
-          <span
+          {!inFooter && <span
             className="form-assistant__orb"
             aria-hidden="true"
             key={remaining}
           >
             {checking ? "…" : remaining ? remaining : "✓"}
-          </span>
-          <span aria-live="polite">
+          </span>}
+          <span className="form-assistant__copy" aria-live="polite">
             <strong>
               {checking
                 ? checkingLabel
@@ -98,8 +111,8 @@ export default function FormCompletionAssistant({
                   : "Formulaire complété"}
             </strong>
             <small>
-              {open ? "Réduire l’assistant" : "Votre guide vers la validation"}{" "}
-              · {progress} %
+              {!inFooter && (open ? "Réduire l’assistant · " : "Votre guide vers la validation · ")}
+              {progress} %
             </small>
           </span>
           <span aria-hidden="true">{open ? "⌄" : "⌃"}</span>

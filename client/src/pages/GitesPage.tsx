@@ -283,7 +283,8 @@ const PLACEHOLDER_FADE_OUT_MS = 320;
 const GITE_PHOTO_ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]);
 const GITE_PHOTO_MAX_BYTES = 12 * 1024 * 1024;
 const GITE_EDITOR_SECTIONS = [
-  { id: "base-fiche", label: "Fiche gîte" },
+  { id: "base-fiche", label: "Identité" },
+  { id: "gestion-contact", label: "Propriétaires & contact" },
   { id: "web-presentation", label: "Présentation" },
   { id: "web-donnees", label: "Pièces et équipement" },
   { id: "web-chambres", label: "Infos complémentaires" },
@@ -291,7 +292,6 @@ const GITE_EDITOR_SECTIONS = [
   { id: "gestion-finance", label: "Fiscalité & banque" },
   { id: "gestion-frais", label: "Gestion des frais" },
   { id: "gestion-frais-statistiques", label: "Statistiques des frais" },
-  { id: "gestion-contact", label: "Propriétaires & contact" },
   { id: "sejour-services", label: "Services & horaires" },
   { id: "sejour-tarifs", label: "Tarifs & garanties" },
   { id: "sejour-regles", label: "Règles & descriptif" },
@@ -300,7 +300,7 @@ const GITE_EDITOR_SECTION_GROUPS = [
   {
     id: "identity",
     title: "Fiche gîte",
-    items: ["base-fiche"],
+    items: ["base-fiche", "gestion-contact"],
   },
   {
     id: "stay",
@@ -310,7 +310,7 @@ const GITE_EDITOR_SECTION_GROUPS = [
   {
     id: "management",
     title: "Gestion",
-    items: ["gestion-finance", "gestion-frais", "gestion-frais-statistiques", "gestion-contact"],
+    items: ["gestion-finance", "gestion-frais", "gestion-frais-statistiques"],
   },
   {
     id: "website",
@@ -3114,12 +3114,27 @@ const GitesPage = () => {
               </div>
             </div>
           ) : (
-            <div className="reservation-dialog__footer">
+            <div className="reservation-dialog__footer gite-details-dialog__footer">
               <button type="button" className="secondary" onClick={requestCloseEditor} disabled={editorBusy}>{creating ? "Annuler" : "Fermer"}</button>
               {canEdit && editorReady && (
-                <button type="button" onClick={() => void save()} disabled={editorBusy || (!creating && !dirty)}>
-                  {loading ? "Enregistrement…" : creating ? "Créer le gîte" : "Enregistrer"}
-                </button>
+                <>
+                  <FormCompletionAssistant
+                    key={editorId}
+                    placement="footer"
+                    items={completionItems}
+                    progress={giteCompletionProgress(completionItems, form.public_is_published)}
+                    ariaLabel="Assistant de validation de la fiche gîte"
+                    description="Sélectionnez un point pour ouvrir le champ à compléter."
+                    completeMessage="La fiche est complète. Pensez à enregistrer vos dernières modifications."
+                    onNavigate={target => {
+                      const item = completionItems.find(candidate => candidate.target === target);
+                      if (item) editFromSummary(item.group, target);
+                    }}
+                  />
+                  <button type="button" onClick={() => void save()} disabled={editorBusy || (!creating && !dirty)}>
+                    {loading ? "Enregistrement…" : creating ? "Créer le gîte" : "Enregistrer"}
+                  </button>
+                </>
               )}
               <p role="status">{notice || (dirty ? "Modifications non enregistrées." : "")}</p>
             </div>
@@ -3175,6 +3190,24 @@ const GitesPage = () => {
                 onChange={(e) => handleChange("prefixe_contrat", e.target.value.toUpperCase())}
               />
             </label>
+            <div id="gite-editor-adresse" className="grid-2 gite-details-dialog__address">
+              <label className="field">
+                Adresse ligne 1
+                <input
+                  id="gite-adresse_ligne1"
+                  value={form.adresse_ligne1}
+                  onChange={(e) => handleChange("adresse_ligne1", e.target.value)}
+                />
+              </label>
+              <label className="field">
+                Adresse ligne 2
+                <input
+                  id="gite-adresse_ligne2"
+                  value={form.adresse_ligne2}
+                  onChange={(e) => handleChange("adresse_ligne2", e.target.value)}
+                />
+              </label>
+            </div>
             <label className="field">
               Propriétaire
               <select
@@ -3286,24 +3319,42 @@ const GitesPage = () => {
           </div>
         </div>
 
-        <div id="gite-editor-adresse" className="form-section gites-editor-section" hidden={activeEditorSection !== "base-fiche"}>
-          <div className="section-subtitle">Adresse</div>
+        <div id="gite-editor-proprietaires" className="form-section gites-editor-section" hidden={activeEditorSection !== "gestion-contact"}>
+          <div className="section-subtitle">Propriétaires</div>
           <div className="grid-2">
             <label className="field">
-              Adresse ligne 1
+              Propriétaires
               <input
-                id="gite-adresse_ligne1"
-                value={form.adresse_ligne1}
-                onChange={(e) => handleChange("adresse_ligne1", e.target.value)}
+                id="gite-proprietaires_noms"
+                value={form.proprietaires_noms}
+                onChange={(e) => handleChange("proprietaires_noms", e.target.value)}
               />
             </label>
             <label className="field">
-              Adresse ligne 2
+              Adresse propriétaires
               <input
-                id="gite-adresse_ligne2"
-                value={form.adresse_ligne2}
-                onChange={(e) => handleChange("adresse_ligne2", e.target.value)}
+                id="gite-proprietaires_adresse"
+                value={form.proprietaires_adresse}
+                onChange={(e) => handleChange("proprietaires_adresse", e.target.value)}
               />
+            </label>
+          </div>
+        </div>
+
+        <div id="gite-editor-contact" className="form-section gites-editor-section" hidden={activeEditorSection !== "gestion-contact"}>
+          <div className="section-subtitle">Contact</div>
+          <div className="grid-2">
+            <label className="field">
+              Site web
+              <input id="gite-site_web" value={form.site_web} onChange={(e) => handleChange("site_web", e.target.value)} />
+            </label>
+            <label className="field">
+              Email
+              <input id="gite-email" value={form.email} onChange={(e) => handleChange("email", e.target.value)} />
+            </label>
+            <label className="field">
+              Téléphones (séparés par des virgules)
+              <input id="gite-telephones" value={form.telephones} onChange={(e) => handleChange("telephones", e.target.value)} />
             </label>
           </div>
         </div>
@@ -3868,46 +3919,6 @@ const GitesPage = () => {
             </div>
           </ReservationDetailsDrawer>
         ) : null}
-
-        <div id="gite-editor-proprietaires" className="form-section gites-editor-section" hidden={activeEditorSection !== "gestion-contact"}>
-          <div className="section-subtitle">Propriétaires</div>
-          <div className="grid-2">
-            <label className="field">
-              Propriétaires
-              <input
-                id="gite-proprietaires_noms"
-                value={form.proprietaires_noms}
-                onChange={(e) => handleChange("proprietaires_noms", e.target.value)}
-              />
-            </label>
-            <label className="field">
-              Adresse propriétaires
-              <input
-                id="gite-proprietaires_adresse"
-                value={form.proprietaires_adresse}
-                onChange={(e) => handleChange("proprietaires_adresse", e.target.value)}
-              />
-            </label>
-          </div>
-        </div>
-
-        <div id="gite-editor-contact" className="form-section gites-editor-section" hidden={activeEditorSection !== "gestion-contact"}>
-          <div className="section-subtitle">Contact</div>
-          <div className="grid-2">
-            <label className="field">
-              Site web
-              <input id="gite-site_web" value={form.site_web} onChange={(e) => handleChange("site_web", e.target.value)} />
-            </label>
-            <label className="field">
-              Email
-              <input id="gite-email" value={form.email} onChange={(e) => handleChange("email", e.target.value)} />
-            </label>
-            <label className="field">
-              Téléphones (séparés par des virgules)
-              <input id="gite-telephones" value={form.telephones} onChange={(e) => handleChange("telephones", e.target.value)} />
-            </label>
-          </div>
-        </div>
 
         <div id="gite-editor-fiscalite" className="form-section gites-editor-section" hidden={activeEditorSection !== "gestion-finance"}>
           <div className="section-subtitle">Fiscalité</div>
@@ -4629,18 +4640,6 @@ const GitesPage = () => {
         </div>
 
               </fieldset>
-              {canEdit && <FormCompletionAssistant
-                key={editorId}
-                items={completionItems}
-                progress={giteCompletionProgress(completionItems, form.public_is_published)}
-                ariaLabel="Assistant de validation de la fiche gîte"
-                description="Complétez la fiche à votre rythme. Vous pouvez enregistrer vos informations à tout moment."
-                completeMessage="La fiche est complète. Pensez à enregistrer vos dernières modifications."
-                onNavigate={target => {
-                  const item = completionItems.find(candidate => candidate.target === target);
-                  if (item) editFromSummary(item.group, target);
-                }}
-              />}
             </div>
           ) : !error && <p role="status">{gitesLoaded ? "Gîte introuvable." : "Chargement de la fiche…"}</p>}
         </ReservationDetailsDrawer>
