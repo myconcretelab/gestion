@@ -54,6 +54,8 @@ const emptyPublicWebInfo = (): PublicWebInfoForm => ({
 const emptyForm = {
   nom: "",
   linked_gite_ids: [] as string[],
+  component_gite_ids: [] as string[],
+  is_virtual: false,
   nom_avec_preposition: "",
   prefixe_contrat: "",
   adresse_ligne1: "",
@@ -1607,6 +1609,8 @@ const LocationStructuredEditor = ({ value, onChange }: StructuredEditorProps) =>
 const giteFormFromRecord = (gite: Gite): FormState => ({
   nom: gite.nom,
   linked_gite_ids: gite.linked_gite_ids ?? [],
+  component_gite_ids: gite.component_gite_ids ?? [],
+  is_virtual: Boolean(gite.component_gite_ids?.length),
   nom_avec_preposition: gite.nom_avec_preposition ?? "",
   prefixe_contrat: gite.prefixe_contrat,
   adresse_ligne1: gite.adresse_ligne1,
@@ -1735,6 +1739,11 @@ const GitesPage = () => {
   const suppressPhotoClickRef = useRef(false);
   const wordpressPhotoSyncWatchRef = useRef(0);
 
+  const availableComponents = gites.filter((gite) => gite.id !== selectedId && !gite.component_gite_ids?.length);
+  const availableLinkedGites = gites.filter((gite) =>
+    gite.id !== selectedId && (!form.is_virtual || !form.component_gite_ids.includes(gite.id))
+    && !gite.component_gite_ids?.includes(selectedId ?? "")
+  );
   const selected = useMemo(() => gites.find((g) => g.id === selectedId) ?? null, [gites, selectedId]);
   const editorReady = Boolean(editorId && draftId === editorId && (selected || creating));
   const editorBusy = loading || uploadingPhoto || Boolean(savingPhotoId) || importingEquipmentInfo;
@@ -2256,6 +2265,12 @@ const GitesPage = () => {
       editFromSummary("base-fiche", form.nom.trim() ? "gite-prefixe_contrat" : "gite-nom");
       return;
     }
+    if (form.is_virtual && form.component_gite_ids.length === 0) {
+      setPendingClose(false);
+      setError("Choisissez au moins une chambre pour cet hébergement virtuel.");
+      editFromSummary("base-fiche", "gite-type");
+      return;
+    }
     setLoading(true);
     setError(null);
     setNotice(null);
@@ -2266,8 +2281,13 @@ const GitesPage = () => {
         .filter((value) => value.length > 0)
         .map((value) => Number(value))
         .filter((value) => Number.isFinite(value) && value >= 0);
+      const { is_virtual, component_gite_ids, ...fields } = form;
+      const components = is_virtual ? component_gite_ids : [];
       const payload = {
-        ...form,
+        ...fields,
+        component_gite_ids: JSON.stringify(components) !== JSON.stringify(initialForm.component_gite_ids)
+          ? components : undefined,
+        expected_component_gite_ids: selectedId ? initialForm.component_gite_ids : undefined,
         linked_gite_ids: JSON.stringify(form.linked_gite_ids) !== JSON.stringify(initialForm.linked_gite_ids)
           ? form.linked_gite_ids : undefined,
         expected_linked_gite_ids: selectedId ? initialForm.linked_gite_ids : undefined,
@@ -3283,16 +3303,52 @@ const GitesPage = () => {
         </div>
 
         <div className="form-section gites-editor-section" hidden={activeEditorSection !== "base-fiche"}>
+          <div className="help-field">
+            <div className="field">
+              <label htmlFor="gite-type">Type d’hébergement</label>
+              <select id="gite-type" value={form.is_virtual ? "virtual" : "physical"}
+                onChange={(event) => handleChange("is_virtual", event.target.value === "virtual")}
+              >
+                <option value="physical">Hébergement physique</option>
+                <option value="virtual">Hébergement virtuel</option>
+              </select>
+            </div>
+            <HelpPopover label="Type d’hébergement">
+              Un hébergement virtuel permet de louer plusieurs chambres ensemble. Le séjour compte comme une seule vente et occupe chaque chambre sélectionnée.
+            </HelpPopover>
+          </div>
+          {form.is_virtual && (
+            <div className="gite-composition">
+              <div id="gite-components-title" className="section-subtitle">Chambres qui le composent</div>
+              {availableComponents.length > 0 ? (
+                <div className="checkbox-grid" role="group" aria-labelledby="gite-components-title">
+                  {availableComponents.map((gite) => (
+                    <label key={gite.id} className="checkbox-inline">
+                      <input type="checkbox" checked={form.component_gite_ids.includes(gite.id)}
+                        onChange={(event) => handleChange("component_gite_ids", event.target.checked
+                          ? [...form.component_gite_ids, gite.id].sort()
+                          : form.component_gite_ids.filter((id) => id !== gite.id))}
+                      />
+                      {gite.nom}
+                    </label>
+                  ))}
+                </div>
+              ) : <p>Aucun hébergement physique à ajouter.</p>}
+            </div>
+          )}
+        </div>
+
+        <div className="form-section gites-editor-section" hidden={activeEditorSection !== "base-fiche"}>
           <div className="section-subtitle">
-            <span id="gite-linked-title">Hébergements liés</span>
+            <span id="gite-linked-title">{form.is_virtual ? "Autres hébergements liés" : "Hébergements liés"}</span>
             <HelpPopover label="Hébergements liés">
               Une réservation ou une option sur cet hébergement bloque les hébergements cochés aux mêmes dates.
               Le blocage fonctionne dans les deux sens.
             </HelpPopover>
           </div>
-          {gites.some((gite) => gite.id !== selectedId) ? (
+          {availableLinkedGites.length > 0 ? (
             <div className="checkbox-grid" role="group" aria-labelledby="gite-linked-title">
-              {gites.filter((gite) => gite.id !== selectedId).map((gite) => (
+              {availableLinkedGites.map((gite) => (
                 <label key={gite.id} className="checkbox-inline">
                   <input
                     type="checkbox"

@@ -1,8 +1,10 @@
 import { getBookingSource } from "@contrats/shared";
+import { getOccupiedNights } from "../../utils/giteOccupancy";
 import { getPaymentColor } from "../../utils/paymentColors";
 
 export type StatisticsGite = {
   id: string;
+  component_gite_ids?: string[];
   nom: string;
   ordre: number;
   prefixe_contrat: string;
@@ -54,6 +56,7 @@ export type StatisticsExpenseSettings = {
 
 export type StatisticsEntry = {
   reservationId: string;
+  stayGroupId?: string;
   giteId: string;
   debut: string;
   fin: string;
@@ -460,13 +463,17 @@ export const computeExpenseReport = (params: {
   };
 };
 
+const getSaleId = (entry: StatisticsEntry) => entry.stayGroupId || entry.reservationId;
+
+const countSales = (entries: StatisticsEntry[]) => new Set(entries.map(getSaleId)).size;
+
 export const computeGlobalStats = (
   entriesByGite: Record<string, ParsedStatisticsEntry[]>,
   year: PeriodYear,
   month: PeriodMonth,
   now = new Date()
 ) => {
-  let totalReservations = 0;
+  const sales = new Set<string>();
   let totalNights = 0;
   let totalCA = 0;
   let totalWithoutOptions = 0;
@@ -474,14 +481,14 @@ export const computeGlobalStats = (
 
   for (const entries of Object.values(entriesByGite)) {
     const filtered = getEntriesByPeriod(entries, year, month, { now });
-    totalReservations += filtered.length;
+    filtered.forEach((entry) => sales.add(getSaleId(entry)));
     totalNights += filtered.reduce((sum, entry) => sum + (entry.nuits || 0), 0);
     totalCA += filtered.reduce((sum, entry) => sum + getEntryGrossCA(entry), 0);
     totalWithoutOptions += filtered.reduce((sum, entry) => sum + (Number(entry.revenus) || 0), 0);
     totalOptions += filtered.reduce((sum, entry) => sum + (Number(entry.fraisOptionnelsTotal) || 0), 0);
   }
 
-  return { totalReservations, totalNights, totalCA, totalWithoutOptions, totalOptions };
+  return { totalReservations: sales.size, totalNights, totalCA, totalWithoutOptions, totalOptions };
 };
 
 export const computeGiteStats = (
@@ -491,7 +498,7 @@ export const computeGiteStats = (
   now = new Date()
 ) => {
   const filtered = getEntriesByPeriod(entries, year, month, { now });
-  const reservations = filtered.length;
+  const reservations = countSales(filtered);
   const totalNights = filtered.reduce((sum, entry) => sum + (entry.nuits || 0), 0);
   const totalCA = filtered.reduce((sum, entry) => sum + getEntryGrossCA(entry), 0);
   const meanStay = reservations ? totalNights / reservations : 0;
@@ -515,7 +522,7 @@ export const computeGiteStats = (
 
 const computeValue = (entries: ParsedStatisticsEntry[], metric: "CA" | "reservations" | "nights" | "price") => {
   if (metric === "CA") return entries.reduce((sum, entry) => sum + getEntryGrossCA(entry), 0);
-  if (metric === "reservations") return entries.length;
+  if (metric === "reservations") return countSales(entries);
   if (metric === "nights") return entries.reduce((sum, entry) => sum + (entry.nuits || 0), 0);
   const totalCA = entries.reduce((sum, entry) => sum + getEntryGrossCA(entry), 0);
   const totalNights = entries.reduce((sum, entry) => sum + (entry.nuits || 0), 0);
@@ -610,14 +617,6 @@ export const computeAveragePrice = (
   activityStart?: ActivityStart
 ) => computeAverageMetric(entries, selectedYear, selectedMonth, "price", activityStart);
 
-const getEntryNightsInPeriod = (entry: ParsedStatisticsEntry, periodStart: number, periodEnd: number) => {
-  const entryStart = entry.debutDate.getTime();
-  const entryEnd = entryStart + Math.max(0, Number(entry.nuits) || 0) * DAY_MS;
-  const overlapStart = Math.max(entryStart, periodStart);
-  const overlapEnd = Math.min(entryEnd, periodEnd);
-  return overlapEnd > overlapStart ? Math.round((overlapEnd - overlapStart) / DAY_MS) : 0;
-};
-
 export const computeOccupation = (
   entries: ParsedStatisticsEntry[],
   year: number,
@@ -625,20 +624,20 @@ export const computeOccupation = (
   activityStart: ActivityStart = null,
   now = new Date()
 ) => {
-  const filtered = filterByPeriod(entries, year, month);
+  const filtered = month ? entries : getEntriesByPeriod(entries, year, month, { includeHomeExchange: true, now });
   const bounds = getPeriodBounds(year, month, now);
   const activityStartTime = getActivityStartTime(activityStart);
   const periodStart = activityStartTime === null ? bounds.start : Math.max(bounds.start, activityStartTime);
   const periodEnd = bounds.end;
   if (periodStart >= periodEnd) return 0;
 
-  const totalNights = filtered.reduce(
-    (sum, entry) => sum + getEntryNightsInPeriod(entry, periodStart, periodEnd),
-    0
-  );
+  const occupiedNights = getOccupiedNights(filtered.map((entry) => ({
+    start: entry.debutDate.getTime(),
+    end: entry.debutDate.getTime() + entry.nuits * DAY_MS,
+  })), periodStart, periodEnd);
   const daysInPeriod = Math.round((periodEnd - periodStart) / DAY_MS);
 
-  return daysInPeriod > 0 ? totalNights / daysInPeriod : 0;
+  return daysInPeriod > 0 ? occupiedNights.size / daysInPeriod : 0;
 };
 
 export const getOccupationPerYear = (

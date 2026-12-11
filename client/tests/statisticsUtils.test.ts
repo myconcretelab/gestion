@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { groupStaysByOccupiedGite } from "../src/utils/giteOccupancy.ts";
 import {
   computeAverageCA,
   computeAveragePrice,
   computeExpenseReport,
   computeGiteStats,
   computeGlobalStats,
+  computeOccupation,
   getEntryGrossCA,
   getEntryUrssafBase,
   getMonthlyCAByYear,
@@ -308,4 +310,38 @@ test("la répartition utilise l'origine tandis que le classement historique des 
   assert.deepEqual(computeGiteStats(parsed.entriesByGite.g1, 2026, 5).payments, { Direct: 250 });
   assert.equal(getEntryUrssafBase(entry), 0, "le changement d'origine ne reclassifie pas l'historique");
   assert.equal(getEntryUrssafBase({ ...entry, paiement: "Direct" }), 220);
+});
+
+test("un hébergement virtuel vend un séjour et occupe chaque chambre de sa composition", () => {
+  const gites = [
+    { ...payload.gites[0], id: "blue" },
+    { ...payload.gites[0], id: "green" },
+    { ...payload.gites[0], id: "house", component_gite_ids: ["blue", "green"] },
+  ];
+  const segment = { ...payload.entriesByGite.g1[0], giteId: "house", stayGroupId: "house-stay", fraisOptionnelsTotal: 0 };
+  const parsed = parseStatisticsPayload({
+    gites,
+    entriesByGite: {
+      house: [
+        { ...segment, reservationId: "may", debut: "2026-05-30", nuits: 2 },
+        { ...segment, reservationId: "jun", debut: "2026-06-01", mois: 6, nuits: 2 },
+      ],
+    },
+    availableYears: [2026],
+  });
+  const now = new Date("2026-07-01");
+  const stats = computeGlobalStats(parsed.entriesByGite, 2026, "", now);
+  assert.equal(stats.totalReservations, 1);
+  assert.equal(stats.totalNights, 4);
+  assert.equal(stats.totalCA, 400);
+
+  const entries = parsed.entriesByGite.house;
+  const rooms = groupStaysByOccupiedGite(gites, entries, (entry) => entry.giteId);
+  assert.equal(rooms.has("house"), false);
+  assert.equal(computeOccupation(rooms.get("blue") ?? [], 2026, 6, null, now), 2 / 30);
+  assert.equal(computeOccupation(rooms.get("green") ?? [], 2026, 6, null, now), 2 / 30);
+
+  const overlapping = { ...entries[1], giteId: "blue", reservationId: "overlap", stayGroupId: undefined };
+  const withOverlap = groupStaysByOccupiedGite(gites, [...entries, overlapping], (entry) => entry.giteId);
+  assert.equal(computeOccupation(withOverlap.get("blue") ?? [], 2026, 6, null, now), 2 / 30);
 });

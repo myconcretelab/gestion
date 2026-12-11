@@ -1,3 +1,4 @@
+import { giteCompositionSelect, serializeGiteComposition } from "../services/giteAvailabilityLinks.js";
 import { Router } from "express";
 import { z } from "zod";
 import prisma from "../db/prisma.js";
@@ -31,6 +32,7 @@ router.get("/", async (req, res, next) => {
           id: true,
           nom: true,
           ordre: true,
+          ...giteCompositionSelect,
           prefixe_contrat: true,
           proprietaires_noms: true,
           gestionnaire_id: true,
@@ -59,6 +61,7 @@ router.get("/", async (req, res, next) => {
         select: {
           id: true,
           gite_id: true,
+          stay_group_id: true,
           date_entree: true,
           date_sortie: true,
           nb_nuits: true,
@@ -96,7 +99,7 @@ router.get("/", async (req, res, next) => {
       }),
     ]);
     const hydratedGites = gites.map((gite) => ({
-      ...gite,
+      ...serializeGiteComposition(gite),
       frais_gestion: fromJsonString(gite.frais_gestion, { version: 1, categories: [], expenses: [] }),
     }));
     const reservations = rawReservations.map(hydrateStatisticsReservation);

@@ -146,11 +146,12 @@ const main = async () => {
       process.exit(1);
     }
 
-    const [gestionnaires, gites, giteAvailabilityLinks, counters, contrats, factures, factureCounters, placeholders, reservations, planningRelayPeriods, planningRelayWorkers, planningRelayAssignments, guestNightDeclarations, urssafDeclarations, fiscalEntities, fiscalEstablishments, invoiceSequences, superPdpConnections, recordedPayments, bookingRequests, bookingPayments, reservationPaymentLinks, financeReportStores, otaTransactions] =
+    const [gestionnaires, gites, giteAvailabilityLinks, giteCompositions, counters, contrats, factures, factureCounters, placeholders, reservations, planningRelayPeriods, planningRelayWorkers, planningRelayAssignments, guestNightDeclarations, urssafDeclarations, fiscalEntities, fiscalEstablishments, invoiceSequences, superPdpConnections, recordedPayments, bookingRequests, bookingPayments, reservationPaymentLinks, financeReportStores, otaTransactions] =
       await Promise.all([
         tableNames.has("gestionnaires") ? sqlite.gestionnaire.findMany() : Promise.resolve([]),
         sqlite.gite.findMany(),
         tableNames.has("gite_availability_links") ? sqlite.giteAvailabilityLink.findMany() : Promise.resolve([]),
+        tableNames.has("gite_compositions") ? sqlite.giteComposition.findMany() : Promise.resolve([]),
         sqlite.contratCounter.findMany(),
         sqlite.contrat.findMany(),
         tableNames.has("factures") ? sqlite.facture.findMany() : Promise.resolve([]),
@@ -223,6 +224,7 @@ const main = async () => {
         postgres.factureCounter.deleteMany(),
         postgres.contrat.deleteMany(),
         postgres.contratCounter.deleteMany(),
+        postgres.giteComposition.deleteMany(),
         postgres.gite.deleteMany(),
         postgres.fiscalEstablishment.deleteMany(),
         postgres.invoiceSequence.deleteMany(),
@@ -280,6 +282,10 @@ const main = async () => {
 
     if (giteAvailabilityLinks.length) {
       await postgres.giteAvailabilityLink.createMany({ data: giteAvailabilityLinks, skipDuplicates: true });
+    }
+
+    if (giteCompositions.length) {
+      await postgres.giteComposition.createMany({ data: giteCompositions, skipDuplicates: true });
     }
 
     for (const counter of counters) {

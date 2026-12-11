@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
-test("linked accommodations share availability in both directions without blocking siblings", async (t) => {
+test("linked and virtual accommodations share availability in both directions", async (t) => {
   const temp = await mkdtemp(path.join(os.tmpdir(), "contrats-gite-links-"));
   const database = path.join(temp, "test.db");
   await writeFile(database, "");
@@ -29,7 +29,7 @@ test("linked accommodations share availability in both directions without blocki
   const { getOrganizationId } = await import("../src/modules/organizations/context.js");
   await prisma.organizationSettings.update({
     where: { organization_id: getOrganizationId() },
-    data: { setup_completed: true, modules_json: JSON.stringify({ reservations: true, web_publication: true }) },
+    data: { setup_completed: true, modules_json: JSON.stringify({ reservations: true, web_publication: true, finances: true }) },
   });
   const http = createApp().listen(0, "127.0.0.1");
   t.after(async () => {
@@ -124,4 +124,53 @@ test("linked accommodations share availability in both directions without blocki
   await request(`/reservations/${greenStay.id}`, 204, "DELETE");
   await request("/reservations", 201, "POST", stay(house.id));
   assert.equal((await availability(blue.id)).blocked_ranges[0]?.id, blueStay.id);
+  const virtual = await request(`/gites/${house.id}`, 200, "PUT", {
+    ...houseInput, component_gite_ids: [blue.id, green.id], expected_component_gite_ids: [],
+  });
+  assert.deepEqual(virtual.component_gite_ids, [blue.id, green.id].sort());
+  assert.deepEqual(virtual.linked_gite_ids, []);
+  const annex = await request("/gites", 201, "POST", {
+    ...lodging("Annexe", "AN"), component_gite_ids: [blue.id],
+  });
+  await request("/gites", 400, "POST", {
+    ...lodging("Composition imbriquée", "IM"), component_gite_ids: [annex.id],
+  });
+  await request(`/gites/${blue.id}`, 400, "PUT", {
+    ...lodging("Chambre Bleue", "BL"), component_gite_ids: [green.id],
+  });
+  await request(`/gites/${blue.id}`, 409, "DELETE");
+  await request(`/gites/${house.id}`, 409, "PUT", {
+    ...houseInput, component_gite_ids: [green.id], expected_component_gite_ids: [],
+  });
+
+  const virtualStay = await request("/reservations", 201, "POST", stay(house.id, "2030-09-29", "2030-10-02"));
+  for (const id of [blue.id, green.id, annex.id]) {
+    const block = await request("/reservations", 409, "POST", stay(id, "2030-09-30", "2030-10-01"));
+    assert.equal(block.conflicts[0].id, virtualStay.id);
+  }
+  const virtualAvailability = await request(`/booked/gites/${annex.id}/availability?from=2030-09-30&to=2030-10-01`);
+  assert.equal(virtualAvailability.blocked_ranges[0]?.id, virtualStay.id);
+
+  const virtualCalendar = await request("/reservations/calendar?year=2030&startMonth=9&months=2");
+  const annexRow = virtualCalendar.gites.find(({ id }: { id: string }) => id === annex.id);
+  assert.deepEqual(annexRow.linked_gite_ids.sort(), [house.id, blue.id].sort());
+  assert.equal(virtualCalendar.reservations.length, 1);
+
+  const statistics = await request("/statistics?year=2030");
+  assert.deepEqual(statistics.gites.find(({ id }: { id: string }) => id === house.id).component_gite_ids, virtual.component_gite_ids);
+  const virtualSegments = statistics.entriesByGite[house.id].filter(({ reservationId }: { reservationId: string }) => reservationId === virtualStay.id);
+  assert.equal(virtualSegments.length, 2);
+  assert.equal(virtualSegments.reduce((sum: number, entry: { revenus: number }) => sum + entry.revenus, 0), 300);
+  const overview = await request("/today/overview/primary");
+  assert.deepEqual(overview.gites.find(({ id }: { id: string }) => id === house.id).component_gite_ids, virtual.component_gite_ids);
+
+  await request(`/reservations/${virtualStay.id}`, 204, "DELETE");
+  await request("/reservations", 201, "POST", stay(blue.id, "2030-09-29", "2030-10-02"));
+  await request("/reservations", 201, "POST", stay(green.id, "2030-09-29", "2030-10-02"));
+  await request("/reservations", 409, "POST", stay(annex.id, "2030-09-29", "2030-10-02"));
+
+  const exported = await request("/gites/export");
+  await request("/gites/import", 200, "POST", { gites: exported.gites });
+  assert.deepEqual((await request(`/gites/${house.id}`)).component_gite_ids, virtual.component_gite_ids);
+
 });

@@ -21,6 +21,7 @@ import ReservationOptionBadges from "./shared/ReservationOptionBadges";
 import { apiFetch, isApiError } from "../utils/api";
 import { dispatchAppNotice } from "../utils/appNotices";
 import { formatEuro } from "../utils/format";
+import { getOccupiedNights, groupStaysByOccupiedGite, isVirtualGite } from "../utils/giteOccupancy";
 import { getGiteColor } from "../utils/giteColors";
 import {
   DEFAULT_PAYMENT_SOURCE_COLORS,
@@ -886,7 +887,7 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, c
   const lastVisibleDate = useMemo(() => addUtcDays(todayDate, totalDays - 1), [todayDate, totalDays]);
   const lastVisibleIso = useMemo(() => toIsoDate(lastVisibleDate), [lastVisibleDate]);
 
-  const gites = primaryOverview?.gites ?? [];
+  const gites = useMemo(() => primaryOverview?.gites ?? [], [primaryOverview?.gites]);
   const revenueAverages = primaryOverview?.revenue_averages ?? [];
   const visibleRevenueAverages = revenueAverages.filter((metric) =>
     widgetPreferences.options.revenue.visibleMetrics.includes(metric.id)
@@ -1097,22 +1098,34 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, c
     return map;
   }, [todayEvents]);
 
+  const reservationsByGite = useMemo(() => {
+    const byGite = new Map<string, Reservation[]>();
+    for (const reservation of reservations) {
+      if (!reservation.gite_id) continue;
+      const stays = byGite.get(reservation.gite_id) ?? [];
+      stays.push(reservation);
+      byGite.set(reservation.gite_id, stays);
+    }
+    return byGite;
+  }, [reservations]);
+  const visiblePeriodStart = todayDate.getTime();
+  const visiblePeriodEnd = addUtcDays(todayDate, totalDays).getTime();
+
   const timelineRows = useMemo<TimelineRow[]>(
     () =>
       gites.map((gite) => {
-        const reservationsForGite = reservations.filter((reservation) => reservation.gite_id === gite.id);
-        const blockedDateIsos = new Set<string>();
+        const reservationsForGite = reservationsByGite.get(gite.id) ?? [];
+        const blockingStays = [gite.id, ...(gite.linked_gite_ids ?? [])]
+          .flatMap((id) => reservationsByGite.get(id) ?? []);
+        const blockedDateIsos = new Set([...getOccupiedNights(blockingStays.map((stay) => ({
+          start: parseIsoDate(stay.date_entree).getTime(),
+          end: parseIsoDate(stay.date_sortie).getTime(),
+        })), visiblePeriodStart, visiblePeriodEnd)].map((day) => toIsoDate(new Date(day))));
 
         const stays = reservationsForGite
           .map((reservation) => {
             const startIndex = clamp(diffUtcDays(parseIsoDate(reservation.date_entree), todayDate), 0, totalDays - 1);
             const endIndex = clamp(diffUtcDays(parseIsoDate(reservation.date_sortie), todayDate), 0, totalDays - 1);
-            const occupiedStartIndex = Math.max(diffUtcDays(parseIsoDate(reservation.date_entree), todayDate), 0);
-            const occupiedEndIndexExclusive = Math.min(diffUtcDays(parseIsoDate(reservation.date_sortie), todayDate), totalDays);
-
-            for (let index = occupiedStartIndex; index < occupiedEndIndexExclusive; index += 1) {
-              blockedDateIsos.add(toIsoDate(addUtcDays(todayDate, index)));
-            }
 
             return {
               id: reservation.id,
@@ -1142,44 +1155,30 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, c
           blockedDateIsos,
         };
       }),
-    [eventsByGite, gites, paymentColorMap, reservations, todayDate, totalDays]
+    [eventsByGite, gites, paymentColorMap, reservationsByGite, todayDate, totalDays, visiblePeriodStart, visiblePeriodEnd]
   );
 
   const eventsToday = useMemo(() => todayEvents.filter((event) => event.dateIso === todayIso), [todayEvents, todayIso]);
   const eventsTomorrow = useMemo(() => todayEvents.filter((event) => event.dateIso === tomorrowIso), [todayEvents, tomorrowIso]);
-  const filledGiteCount = useMemo(
-    () =>
-      new Set(
-        reservations
-          .filter(
-            (reservation) =>
-              reservation.gite_id &&
-              parseIsoDate(reservation.date_entree).getTime() <= todayDate.getTime() &&
-              parseIsoDate(reservation.date_sortie).getTime() > todayDate.getTime()
-          )
-          .map((reservation) => reservation.gite_id as string)
-      ).size,
-    [reservations, todayDate]
-  );
-  const filledGiteRate = useMemo(() => (gites.length > 0 ? filledGiteCount / gites.length : 0), [filledGiteCount, gites.length]);
-  const currentViewOccupation = useMemo(() => {
-    const totalSlots = timelineRows.length * totalDays;
-    if (totalSlots <= 0) {
-      return {
-        occupiedSlots: 0,
-        totalSlots: 0,
-        rate: 0,
-      };
+  const occupancy = useMemo(() => {
+    const staysByRoom = groupStaysByOccupiedGite(gites, reservations, (stay) => stay.gite_id);
+    const physicalGites = gites.filter((gite) => !isVirtualGite(gite));
+    let occupiedToday = 0;
+    let occupiedSlots = 0;
+    for (const gite of physicalGites) {
+      const nights = getOccupiedNights((staysByRoom.get(gite.id) ?? []).map((stay) => ({
+        start: parseIsoDate(stay.date_entree).getTime(),
+        end: parseIsoDate(stay.date_sortie).getTime(),
+      })), visiblePeriodStart, visiblePeriodEnd);
+      if (nights.has(visiblePeriodStart)) occupiedToday += 1;
+      occupiedSlots += nights.size;
     }
+    return { occupiedToday, occupiedSlots, totalRooms: physicalGites.length };
+  }, [gites, reservations, visiblePeriodStart, visiblePeriodEnd]);
 
-    const occupiedSlots = timelineRows.reduce((sum, row) => sum + row.blockedDateIsos.size, 0);
-
-    return {
-      occupiedSlots,
-      totalSlots,
-      rate: occupiedSlots / totalSlots,
-    };
-  }, [timelineRows, totalDays]);
+  const filledGiteRate = occupancy.totalRooms ? occupancy.occupiedToday / occupancy.totalRooms : 0;
+  const totalPhysicalSlots = occupancy.totalRooms * totalDays;
+  const currentViewOccupation = totalPhysicalSlots ? occupancy.occupiedSlots / totalPhysicalSlots : 0;
 
   const notificationItems = useMemo<TodayNotificationItem[]>(
     () =>
@@ -1644,17 +1643,17 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, c
             )}
           </div>
           <div className="field-hint today-calendar-period">
-            {totalDays} jours glissants · {gites.length} gîte{gites.length > 1 ? "s" : ""}
+            {totalDays} jours glissants · {occupancy.totalRooms} {occupancy.totalRooms > 1 ? "hébergements physiques" : "hébergement physique"}
           </div>
           <div className="today-calendar-occupation">
             <div className="today-calendar-occupation__copy">
               <strong>
-                {currentViewOccupation.occupiedSlots}/{currentViewOccupation.totalSlots}
+                {occupancy.occupiedSlots}/{totalPhysicalSlots}
               </strong>
             </div>
             <OccupationGaugeDial
               id={`today-view-occupation-${todayIso}`}
-              occupation={currentViewOccupation.rate}
+              occupation={currentViewOccupation}
               highlighted={false}
               animate={false}
               size={{ width: 56, height: 26 }}
@@ -1880,7 +1879,7 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, c
               <div className="today-utility-strip__fill-copy">
                 {widgetPreferences.options.occupancy.showPercentage ? <strong>{Math.round(filledGiteRate * 100)}%</strong> : null}
                 {widgetPreferences.options.occupancy.showCount ? (
-                  <span>{filledGiteCount}/{gites.length || 0} gîte{gites.length > 1 ? "s" : ""}</span>
+                  <span>{occupancy.occupiedToday}/{occupancy.totalRooms} hébergement{occupancy.totalRooms > 1 ? "s" : ""}</span>
                 ) : null}
               </div>
             </div>

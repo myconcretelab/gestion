@@ -1,6 +1,7 @@
 import { touristTaxSettingsSchema, parseTouristTaxSettings } from "@contrats/shared";
 import { giteTranslationsSchema } from "../services/giteTranslations.js";
 import { Router } from "express";
+import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import path from "path";
 import fs from "fs/promises";
@@ -8,9 +9,12 @@ import crypto from "crypto";
 import prisma from "../db/prisma.js";
 import {
   giteAvailabilityLinkSelect,
-  loadLinkedGiteIds,
+  giteCompositionSelect,
+  invalidGiteComposition,
   lockGiteRows,
+  readComponentGiteIds,
   readLinkedGiteIds,
+  replaceGiteComposition,
   replaceGiteAvailabilityLinks,
 } from "../services/giteAvailabilityLinks.js";
 import { fromJsonString, encodeJsonField } from "../utils/jsonFields.js";
@@ -309,7 +313,7 @@ const validateGiteInput = (
   }
 };
 
-const linkedGiteIdsSchema = z.array(z.string().trim().min(1)).transform((ids) => [...new Set(ids)].sort());
+const giteIdsSchema = z.array(z.string().trim().min(1)).transform((ids) => [...new Set(ids)].sort());
 const giteSchema = z.object(giteSchemaShape).superRefine(validateGiteInput);
 const giteReorderSchema = z.object({
   ids: z.array(z.string().trim().min(1)).min(1),
@@ -319,6 +323,7 @@ const giteImportItemSchema = z.object({
   nb_adultes_max: z.coerce.number().int().min(1).optional(),
   id: z.string().trim().min(1).optional(),
   ordre: z.coerce.number().int().min(0).optional(),
+  component_gite_ids: giteIdsSchema.optional(),
 }).superRefine((value, ctx) =>
   validateGiteInput(
     {
@@ -406,7 +411,7 @@ const toGitePersistenceData = ({ taxe_sejour_config, ...payload }: GiteInput) =>
 });
 
 const toGiteInput = (payload: GiteImportInput): GiteInput => {
-  const { id: _id, ordre: _ordre, ...data } = payload;
+  const { id: _id, ordre: _ordre, component_gite_ids: _components, ...data } = payload;
   const nb_adultes_max = payload.nb_adultes_max ?? payload.capacite_max;
   return {
     ...data,
@@ -441,7 +446,7 @@ const ownerExists = async (gestionnaireId?: string | null) => {
 };
 
 const hydrateGite = (gite: any) => {
-  const { _count, availability_links_as_first, availability_links_as_second, ...rest } = gite ?? {};
+  const { _count, availability_links_as_first, availability_links_as_second, virtual_components, ...rest } = gite ?? {};
   const telephonesRaw = fromJsonString<unknown>(gite.telephones, []);
   const prixNuitListeRaw = fromJsonString<unknown>(gite.prix_nuit_liste, []);
   const photos = Array.isArray(gite.photos)
@@ -463,6 +468,7 @@ const hydrateGite = (gite: any) => {
   return {
     ...rest,
     linked_gite_ids: readLinkedGiteIds({ availability_links_as_first, availability_links_as_second }),
+    component_gite_ids: readComponentGiteIds({ virtual_components }),
     telephones,
     taxe_sejour_par_personne_par_nuit: toNumber(rest.taxe_sejour_par_personne_par_nuit),
     taxe_sejour_config: parseTouristTaxSettings(rest.taxe_sejour_config),
@@ -641,6 +647,7 @@ router.get("/", async (_req, res, next) => {
       orderBy: [{ ordre: "asc" }, { nom: "asc" }],
       include: {
         ...giteAvailabilityLinkSelect,
+        ...giteCompositionSelect,
         gestionnaire: { select: { id: true, prenom: true, nom: true } },
         photos: { orderBy: [{ ordre: "asc" }, { createdAt: "asc" }] },
         _count: { select: { contrats: true, factures: true, reservations: true } },
@@ -682,6 +689,7 @@ router.post("/reorder", async (req, res, next) => {
       orderBy: [{ ordre: "asc" }, { nom: "asc" }],
       include: {
         ...giteAvailabilityLinkSelect,
+        ...giteCompositionSelect,
         gestionnaire: { select: { id: true, prenom: true, nom: true } },
         photos: { orderBy: [{ ordre: "asc" }, { createdAt: "asc" }] },
         _count: { select: { contrats: true, factures: true, reservations: true } },
@@ -695,29 +703,44 @@ router.post("/reorder", async (req, res, next) => {
 
 const giteEditorInclude = {
   ...giteAvailabilityLinkSelect,
+  ...giteCompositionSelect,
   gestionnaire: { select: { id: true, prenom: true, nom: true } },
   photos: { orderBy: [{ ordre: "asc" as const }, { createdAt: "asc" as const }] },
 };
 
 const linkedGiteError = (error: string, status = 400) => Object.assign(new Error(error), { statusCode: status });
 
+const createGiteWithLinks = (
+  data: Prisma.GiteUncheckedCreateInput,
+  linkedIds: string[],
+  componentIds: string[],
+) => {
+  const targets = [...new Set([...linkedIds, ...componentIds])];
+  if (!targets.length) return prisma.gite.create({ data, include: giteEditorInclude });
+
+  return prisma.$transaction(async (tx) => {
+    const targetCount = await tx.gite.count({ where: { id: { in: targets } } });
+    if (targetCount !== targets.length) throw linkedGiteError("Un hébergement sélectionné est introuvable.");
+    await lockGiteRows(tx, targets);
+    const created = await tx.gite.create({ data, select: { id: true } });
+    await replaceGiteComposition(tx, created.id, [], componentIds);
+    await replaceGiteAvailabilityLinks(tx, created.id, [], linkedIds.filter((id) => !componentIds.includes(id)));
+    return tx.gite.findUniqueOrThrow({ where: { id: created.id }, include: giteEditorInclude });
+  });
+};
+
 router.post("/", async (req, res, next) => {
   try {
     const parsed = giteSchema.parse(req.body);
-    const linkedIds = linkedGiteIdsSchema.optional().parse(req.body?.linked_gite_ids) ?? [];
+    const linkedIds = giteIdsSchema.optional().parse(req.body?.linked_gite_ids) ?? [];
+    const componentIds = giteIdsSchema.optional().parse(req.body?.component_gite_ids) ?? [];
     await assertFiscalEstablishment(parsed.fiscal_establishment_id);
     if (!(await ownerExists(parsed.gestionnaire_id))) {
       return res.status(400).json({ error: "Propriétaire introuvable ou inactif." });
     }
     const ordre = await getNextGiteOrder();
     const data = { ordre, ical_export_token: generateIcalExportToken(), ...toGitePersistenceData(parsed) };
-    const gite = linkedIds.length ? await prisma.$transaction(async (tx) => {
-      const targets = await tx.gite.count({ where: { id: { in: linkedIds } } });
-      if (targets !== linkedIds.length) throw linkedGiteError("Un hébergement lié est introuvable.");
-      const created = await tx.gite.create({ data, select: { id: true } });
-      await replaceGiteAvailabilityLinks(tx, created.id, [], linkedIds);
-      return tx.gite.findUniqueOrThrow({ where: { id: created.id }, include: giteEditorInclude });
-    }) : await prisma.gite.create({ data, include: giteEditorInclude });
+    const gite = await createGiteWithLinks(data, linkedIds, componentIds);
     res.status(201).json(hydrateGite(gite));
   } catch (err) {
     next(err);
@@ -727,10 +750,18 @@ router.post("/", async (req, res, next) => {
 router.put("/:id", async (req, res, next) => {
   try {
     const parsed = giteSchema.parse(req.body);
-    const { expected_fiscal_establishment_id, linked_gite_ids, expected_linked_gite_ids } = z.object({
+    const {
+      expected_fiscal_establishment_id,
+      linked_gite_ids,
+      expected_linked_gite_ids,
+      component_gite_ids,
+      expected_component_gite_ids,
+    } = z.object({
       expected_fiscal_establishment_id: z.string().min(1).nullable().optional(),
-      linked_gite_ids: linkedGiteIdsSchema.optional(),
-      expected_linked_gite_ids: linkedGiteIdsSchema.optional(),
+      linked_gite_ids: giteIdsSchema.optional(),
+      expected_linked_gite_ids: giteIdsSchema.optional(),
+      component_gite_ids: giteIdsSchema.optional(),
+      expected_component_gite_ids: giteIdsSchema.optional(),
     }).parse(req.body);
     const giteId = req.params.id;
     if (linked_gite_ids?.includes(giteId)) {
@@ -743,19 +774,36 @@ router.put("/:id", async (req, res, next) => {
     const where = { id: giteId, ...(expected_fiscal_establishment_id !== undefined
       ? { fiscal_establishment_id: expected_fiscal_establishment_id } : {}) };
     const data = toGitePersistenceData(parsed);
-    const gite = linked_gite_ids ? await prisma.$transaction(async (tx) => {
-      const previousIds = expected_linked_gite_ids ?? await loadLinkedGiteIds(giteId, tx);
-      const lockIds = [...new Set([giteId, ...previousIds, ...linked_gite_ids])];
+    const gite = linked_gite_ids || component_gite_ids ? await prisma.$transaction(async (tx) => {
+      const current = await tx.gite.findUnique({
+        where: { id: giteId },
+        select: { ...giteAvailabilityLinkSelect, ...giteCompositionSelect },
+      });
+      if (!current) throw linkedGiteError("Hébergement introuvable.", 404);
+      const previousLinks = expected_linked_gite_ids ?? readLinkedGiteIds(current);
+      const previousComponents = expected_component_gite_ids ?? readComponentGiteIds(current);
+      const nextComponents = component_gite_ids ?? previousComponents;
+      const nextLinks = (linked_gite_ids ?? previousLinks).filter((id) => !nextComponents.includes(id));
+      const lockIds = [...new Set([giteId, ...previousLinks, ...nextLinks, ...previousComponents, ...nextComponents])];
       const targets = await tx.gite.count({ where: { id: { in: lockIds } } });
       if (targets !== lockIds.length) {
         throw linkedGiteError("Un hébergement a été supprimé ou est introuvable. Rechargez la fiche avant de réessayer.", 409);
       }
       await lockGiteRows(tx, lockIds);
-      const currentIds = await loadLinkedGiteIds(giteId, tx);
-      if (JSON.stringify(currentIds) !== JSON.stringify(previousIds)) {
+      const locked = await tx.gite.findUniqueOrThrow({
+        where: { id: giteId },
+        select: { ...giteAvailabilityLinkSelect, ...giteCompositionSelect },
+      });
+      if (JSON.stringify(readLinkedGiteIds(locked)) !== JSON.stringify(previousLinks)) {
         throw linkedGiteError("Les hébergements liés ont changé. Rechargez la fiche avant de réessayer.", 409);
       }
-      await replaceGiteAvailabilityLinks(tx, giteId, currentIds, linked_gite_ids);
+      if (JSON.stringify(readComponentGiteIds(locked)) !== JSON.stringify(previousComponents)) {
+        throw invalidGiteComposition("La composition a changé. Rechargez la fiche avant de réessayer.", 409);
+      }
+      if (component_gite_ids) {
+        await replaceGiteComposition(tx, giteId, previousComponents, nextComponents);
+      }
+      await replaceGiteAvailabilityLinks(tx, giteId, previousLinks, nextLinks);
       return tx.gite.update({ where, data, include: giteEditorInclude });
     }) : await prisma.gite.update({ where, data, include: giteEditorInclude });
 
@@ -773,6 +821,7 @@ router.get("/export", async (_req, res, next) => {
     const gites = await prisma.gite.findMany({
       orderBy: [{ ordre: "asc" }, { nom: "asc" }],
       include: {
+        ...giteCompositionSelect,
         photos: { orderBy: [{ ordre: "asc" }, { createdAt: "asc" }] },
         _count: { select: { contrats: true, factures: true, reservations: true } },
       },
@@ -1062,6 +1111,11 @@ router.post("/import", async (req, res, next) => {
     await prisma.$transaction(async (tx) => {
       const importedIds: string[] = [];
       const importedIdSet = new Set<string>();
+      const compositions = new Map<string, string[]>();
+
+      if (normalized.some((row) => row.component_gite_ids !== undefined)) {
+        await lockGiteRows(tx, existing.map((gite) => gite.id));
+      }
 
       for (const row of normalized) {
         const data = toGitePersistenceData(toGiteInput(row));
@@ -1073,6 +1127,7 @@ router.post("/import", async (req, res, next) => {
           updatedCount += 1;
           importedIds.push(row.id);
           importedIdSet.add(row.id);
+          if (row.component_gite_ids) compositions.set(row.id, row.component_gite_ids);
           continue;
         }
 
@@ -1087,6 +1142,14 @@ router.post("/import", async (req, res, next) => {
         createdCount += 1;
         importedIds.push(created.id);
         importedIdSet.add(created.id);
+        if (row.component_gite_ids) compositions.set(created.id, row.component_gite_ids);
+      }
+
+      if (compositions.size) {
+        await tx.giteComposition.deleteMany({ where: { virtual_gite_id: { in: [...compositions.keys()] } } });
+        for (const [id, componentIds] of compositions) {
+          await replaceGiteComposition(tx, id, [], componentIds);
+        }
       }
 
       const remainingIds = existing
@@ -1108,6 +1171,7 @@ router.post("/import", async (req, res, next) => {
       orderBy: [{ ordre: "asc" }, { nom: "asc" }],
       include: {
         ...giteAvailabilityLinkSelect,
+        ...giteCompositionSelect,
         gestionnaire: { select: { id: true, prenom: true, nom: true } },
         photos: { orderBy: [{ ordre: "asc" }, { createdAt: "asc" }] },
         _count: { select: { contrats: true, factures: true, reservations: true } },
@@ -1346,6 +1410,7 @@ router.get("/:id", async (req, res, next) => {
       where: { id: req.params.id },
       include: {
         ...giteAvailabilityLinkSelect,
+        ...giteCompositionSelect,
         gestionnaire: { select: { id: true, prenom: true, nom: true } },
         photos: { orderBy: [{ ordre: "asc" }, { createdAt: "asc" }] },
       },
@@ -1359,7 +1424,10 @@ router.get("/:id", async (req, res, next) => {
 
 router.post("/:id/duplicate", async (req, res, next) => {
   try {
-    const existing = await prisma.gite.findUnique({ where: { id: req.params.id } });
+    const existing = await prisma.gite.findUnique({
+      where: { id: req.params.id },
+      include: giteCompositionSelect,
+    });
     if (!existing) return res.status(404).json({ error: "Gite introuvable" });
 
     const prefixes = (await prisma.gite.findMany({
@@ -1375,73 +1443,67 @@ router.post("/:id/duplicate", async (req, res, next) => {
     }
     const ordre = await getNextGiteOrder();
 
-    const duplicated = await prisma.gite.create({
-      data: {
-        ordre,
-        ical_export_token: generateIcalExportToken(),
-        nom: `${existing.nom} (copie)`,
-        prefixe_contrat: nextPrefix,
-        adresse_ligne1: existing.adresse_ligne1,
-        adresse_ligne2: existing.adresse_ligne2,
-        capacite_max: existing.capacite_max,
-        nb_adultes_max: existing.nb_adultes_max,
-        nb_adultes_habituel: existing.nb_adultes_habituel,
-        nb_enfants_max: existing.nb_enfants_max,
-        proprietaires_noms: existing.proprietaires_noms,
-        proprietaires_adresse: existing.proprietaires_adresse,
-        site_web: existing.site_web,
-        public_slug: null,
-        public_translations: encodeJsonField(existing.public_translations),
-        public_title: existing.public_title,
-        public_summary: existing.public_summary,
-        public_description: existing.public_description,
-        public_technical_description: existing.public_technical_description,
-        public_seo_title: existing.public_seo_title,
-        public_seo_description: existing.public_seo_description,
-        public_is_published: false,
-        public_structured_content: encodeJsonField(existing.public_structured_content),
-        public_equipment: encodeJsonField(existing.public_equipment),
-        public_rooms: encodeJsonField(existing.public_rooms),
-        public_practical_info: encodeJsonField(existing.public_practical_info),
-        public_location_info: encodeJsonField(existing.public_location_info),
-        public_web_info: encodeJsonField(existing.public_web_info),
-        public_latitude: existing.public_latitude,
-        public_longitude: existing.public_longitude,
-        email: existing.email,
-        caracteristiques: existing.caracteristiques,
-        airbnb_listing_id: existing.airbnb_listing_id,
-        date_debut_activite: null,
-        telephones: encodeJsonField(fromJsonString<string[]>(existing.telephones, [])),
-        taxe_sejour_par_personne_par_nuit: existing.taxe_sejour_par_personne_par_nuit,
-        taxe_sejour_config: existing.taxe_sejour_config,
-        iban: existing.iban,
-        bic: existing.bic,
-        titulaire: existing.titulaire,
-        regle_animaux_acceptes: existing.regle_animaux_acceptes,
-        regle_bois_premiere_flambee: existing.regle_bois_premiere_flambee,
-        regle_tiers_personnes_info: existing.regle_tiers_personnes_info,
-        options_draps_par_lit: existing.options_draps_par_lit,
-        options_linge_toilette_par_personne: existing.options_linge_toilette_par_personne,
-        options_menage_forfait: existing.options_menage_forfait,
-        options_depart_tardif_forfait: existing.options_depart_tardif_forfait,
-        options_chiens_forfait: existing.options_chiens_forfait,
-        heure_arrivee_defaut: existing.heure_arrivee_defaut,
-        heure_depart_defaut: existing.heure_depart_defaut,
-        caution_montant_defaut: existing.caution_montant_defaut,
-        cheque_menage_montant_defaut: existing.cheque_menage_montant_defaut,
-        arrhes_taux_defaut: existing.arrhes_taux_defaut,
-        booking_contract_required: existing.booking_contract_required,
-        electricity_price_per_kwh: existing.electricity_price_per_kwh,
-        frais_gestion: encodeJsonField(fromJsonString<unknown>(existing.frais_gestion, { version: 1, categories: [], expenses: [] })),
-        prix_nuit_liste: encodeJsonField(fromJsonString<number[]>(existing.prix_nuit_liste, [])),
-        gestionnaire_id: existing.gestionnaire_id,
-        fiscal_establishment_id: existing.fiscal_establishment_id,
-      },
-      include: {
-        gestionnaire: { select: { id: true, prenom: true, nom: true } },
-        photos: { orderBy: [{ ordre: "asc" }, { createdAt: "asc" }] },
-      },
-    });
+    const duplicated = await createGiteWithLinks({
+      ordre,
+      ical_export_token: generateIcalExportToken(),
+      nom: `${existing.nom} (copie)`,
+      prefixe_contrat: nextPrefix,
+      adresse_ligne1: existing.adresse_ligne1,
+      adresse_ligne2: existing.adresse_ligne2,
+      capacite_max: existing.capacite_max,
+      nb_adultes_max: existing.nb_adultes_max,
+      nb_adultes_habituel: existing.nb_adultes_habituel,
+      nb_enfants_max: existing.nb_enfants_max,
+      proprietaires_noms: existing.proprietaires_noms,
+      proprietaires_adresse: existing.proprietaires_adresse,
+      site_web: existing.site_web,
+      public_slug: null,
+      public_translations: encodeJsonField(existing.public_translations),
+      public_title: existing.public_title,
+      public_summary: existing.public_summary,
+      public_description: existing.public_description,
+      public_technical_description: existing.public_technical_description,
+      public_seo_title: existing.public_seo_title,
+      public_seo_description: existing.public_seo_description,
+      public_is_published: false,
+      public_structured_content: encodeJsonField(existing.public_structured_content),
+      public_equipment: encodeJsonField(existing.public_equipment),
+      public_rooms: encodeJsonField(existing.public_rooms),
+      public_practical_info: encodeJsonField(existing.public_practical_info),
+      public_location_info: encodeJsonField(existing.public_location_info),
+      public_web_info: encodeJsonField(existing.public_web_info),
+      public_latitude: existing.public_latitude,
+      public_longitude: existing.public_longitude,
+      email: existing.email,
+      caracteristiques: existing.caracteristiques,
+      airbnb_listing_id: existing.airbnb_listing_id,
+      date_debut_activite: null,
+      telephones: encodeJsonField(fromJsonString<string[]>(existing.telephones, [])),
+      taxe_sejour_par_personne_par_nuit: existing.taxe_sejour_par_personne_par_nuit,
+      taxe_sejour_config: existing.taxe_sejour_config,
+      iban: existing.iban,
+      bic: existing.bic,
+      titulaire: existing.titulaire,
+      regle_animaux_acceptes: existing.regle_animaux_acceptes,
+      regle_bois_premiere_flambee: existing.regle_bois_premiere_flambee,
+      regle_tiers_personnes_info: existing.regle_tiers_personnes_info,
+      options_draps_par_lit: existing.options_draps_par_lit,
+      options_linge_toilette_par_personne: existing.options_linge_toilette_par_personne,
+      options_menage_forfait: existing.options_menage_forfait,
+      options_depart_tardif_forfait: existing.options_depart_tardif_forfait,
+      options_chiens_forfait: existing.options_chiens_forfait,
+      heure_arrivee_defaut: existing.heure_arrivee_defaut,
+      heure_depart_defaut: existing.heure_depart_defaut,
+      caution_montant_defaut: existing.caution_montant_defaut,
+      cheque_menage_montant_defaut: existing.cheque_menage_montant_defaut,
+      arrhes_taux_defaut: existing.arrhes_taux_defaut,
+      booking_contract_required: existing.booking_contract_required,
+      electricity_price_per_kwh: existing.electricity_price_per_kwh,
+      frais_gestion: encodeJsonField(fromJsonString<unknown>(existing.frais_gestion, { version: 1, categories: [], expenses: [] })),
+      prix_nuit_liste: encodeJsonField(fromJsonString<number[]>(existing.prix_nuit_liste, [])),
+      gestionnaire_id: existing.gestionnaire_id,
+      fiscal_establishment_id: existing.fiscal_establishment_id,
+    }, [], readComponentGiteIds(existing));
 
     res.status(201).json(hydrateGite(duplicated));
   } catch (err) {
@@ -1451,6 +1513,15 @@ router.post("/:id/duplicate", async (req, res, next) => {
 
 router.delete("/:id", async (req, res, next) => {
   try {
+    const component = await prisma.giteComposition.findFirst({
+      where: { component_gite_id: req.params.id },
+      select: { virtual_gite: { select: { nom: true } } },
+    });
+    if (component) {
+      return res.status(409).json({
+        error: `Cet hébergement fait partie de « ${component.virtual_gite.nom} ». Retirez-le de sa composition avant de le supprimer.`,
+      });
+    }
     const documents = await deleteGitePreservingInvoices(req.params.id);
 
     await Promise.all(

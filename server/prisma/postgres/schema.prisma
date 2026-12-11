@@ -561,6 +561,8 @@ model Gite {
   intervenant_expenses     IntervenantExpense[]
   user_interventions       UserIntervention[]
 
+  virtual_components           GiteComposition[] @relation("VirtualGite")
+  parent_compositions          GiteComposition[] @relation("ComponentGite")
   availability_links_as_first  GiteAvailabilityLink[] @relation("AvailabilityLinkFirst")
   availability_links_as_second GiteAvailabilityLink[] @relation("AvailabilityLinkSecond")
 
@@ -585,6 +587,19 @@ model GiteAvailabilityLink {
   @@id([organization_id, first_gite_id, second_gite_id])
   @@index([organization_id, second_gite_id])
   @@map("gite_availability_links")
+}
+
+model GiteComposition {
+  organization_id   String
+  virtual_gite_id   String
+  component_gite_id String
+
+  virtual_gite   Gite @relation("VirtualGite", fields: [virtual_gite_id, organization_id], references: [id, organization_id], onDelete: Cascade)
+  component_gite Gite @relation("ComponentGite", fields: [component_gite_id, organization_id], references: [id, organization_id], onDelete: Restrict)
+
+  @@id([organization_id, virtual_gite_id, component_gite_id])
+  @@index([organization_id, component_gite_id])
+  @@map("gite_compositions")
 }
 
 model GitePhoto {

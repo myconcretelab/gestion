@@ -3,16 +3,14 @@ import { BOOKING_BLOCKING_STATUSES, BookedValidationError } from "../../services
 
 import {
   blockingGiteWhere,
-  giteAvailabilityLinkSelect,
-  loadLinkedGiteIds,
+  loadBookingGiteIds,
   lockGiteRows,
-  readLinkedGiteIds,
 } from "../../services/giteAvailabilityLinks.js";
 
 // Lock all directly linked gîtes in the same order, including when a link is edited.
 export const lockBookingGite = async (tx: TenantTransactionClient, giteId: string) => {
   // Acquiring SQLite's write lock before reading avoids upgrading a stale read transaction.
-  if (process.env.DATABASE_URL?.startsWith("file:")) {
+  if (!process.env.DATABASE_URL?.startsWith("postgres")) {
     return tx.gite.update({
       where: { id: giteId },
       data: { updatedAt: new Date() },
@@ -20,13 +18,13 @@ export const lockBookingGite = async (tx: TenantTransactionClient, giteId: strin
     });
   }
 
-  const linkedIds = await loadLinkedGiteIds(giteId, tx);
+  const linkedIds = await loadBookingGiteIds(tx, giteId);
   await lockGiteRows(tx, [giteId, ...linkedIds]);
-  const gite = await tx.gite.findUnique({
-    where: { id: giteId },
-    select: { booking_contract_required: true, ...giteAvailabilityLinkSelect },
-  });
-  if (!gite || readLinkedGiteIds(gite).some((id) => !linkedIds.includes(id))) {
+  const [gite, currentIds] = await Promise.all([
+    tx.gite.findUniqueOrThrow({ where: { id: giteId }, select: { booking_contract_required: true } }),
+    loadBookingGiteIds(tx, giteId),
+  ]);
+  if (currentIds.some((id) => !linkedIds.includes(id))) {
     throw new BookedValidationError({
       statusCode: 409,
       code: "availability_links_changed",

@@ -3,6 +3,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type StatisticsGite = {
   id: string;
+  component_gite_ids?: string[];
   nom: string;
   ordre: number;
   prefixe_contrat: string;
@@ -20,6 +21,7 @@ export type StatisticsGite = {
 export type StatisticsReservation = {
   id: string;
   gite_id: string | null;
+  stay_group_id?: string | null;
   date_entree: Date;
   date_sortie: Date;
   nb_nuits: number;
@@ -37,6 +39,7 @@ export type StatisticsReservation = {
 
 export type StatisticsEntry = {
   reservationId: string;
+  stayGroupId?: string;
   giteId: string;
   debut: string;
   fin: string;
@@ -242,6 +245,7 @@ export const buildStatisticsPayload = (params: {
       years.add(segment.year);
       entriesByGite[gite.id].push({
         reservationId: reservation.id,
+        ...(reservation.stay_group_id ? { stayGroupId: reservation.stay_group_id } : {}),
         giteId: gite.id,
         debut: segment.debut,
         fin: segment.fin,

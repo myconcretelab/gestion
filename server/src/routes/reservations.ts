@@ -1,4 +1,4 @@
-import { blockingGiteWhere, giteAvailabilityLinkSelect, readLinkedGiteIds } from "../services/giteAvailabilityLinks.js";
+import { blockingGiteWhere, buildAvailabilityLinksByGite, giteAvailabilityLinkSelect, giteCompositionSelect } from "../services/giteAvailabilityLinks.js";
 import { assertNoContractOption, lockBookingGite } from "../modules/bookingPayments/locking.js";
 import reportAllocationRouter from "../modules/finance/reports/allocationRoutes.js";
 import reservationPaymentsRouter from "./reservationPayments.js";
@@ -2049,6 +2049,7 @@ router.get("/calendar", async (req, res, next) => {
           prefixe_contrat: true,
           ordre: true,
           ...giteAvailabilityLinkSelect,
+          ...giteCompositionSelect,
         },
         orderBy: [{ ordre: "asc" }, { nom: "asc" }],
       }),
@@ -2121,11 +2122,12 @@ router.get("/calendar", async (req, res, next) => {
         .filter((stayGroupId): stayGroupId is string => Boolean(stayGroupId))
     );
 
+    const linkedIds = buildAvailabilityLinksByGite(gites);
     return res.json({
       year,
-      gites: gites.map(({ availability_links_as_first, availability_links_as_second, ...gite }) => ({
-        ...gite,
-        linked_gite_ids: readLinkedGiteIds({ availability_links_as_first, availability_links_as_second }),
+      gites: gites.map(({ id, nom, prefixe_contrat, ordre }) => ({
+        id, nom, prefixe_contrat, ordre,
+        linked_gite_ids: [...(linkedIds.get(id) ?? [])],
       })),
       reservations: coalescedReservationRows.map(({ options, ...reservation }) => ({
         ...reservation,
@@ -2964,10 +2966,10 @@ router.post("/import", async (req, res, next) => {
     }
 
     const gites = await prisma.gite.findMany({
-      select: { id: true, prefixe_contrat: true, ...giteAvailabilityLinkSelect },
+      select: { id: true, prefixe_contrat: true, ...giteAvailabilityLinkSelect, ...giteCompositionSelect },
     });
     const giteByPrefix = new Map(gites.map((gite) => [gite.prefixe_contrat.toUpperCase(), gite.id]));
-    const gitesById = new Map(gites.map((gite) => [gite.id, gite]));
+    const availabilityLinks = buildAvailabilityLinksByGite(gites);
 
     const normalizedMap = new Map<string, string>();
     for (const [abbr, giteId] of Object.entries(payload.abbreviation_map ?? {})) {
@@ -3007,7 +3009,7 @@ router.post("/import", async (req, res, next) => {
       if (sourceAbbreviation) {
         const mappedGiteId = normalizedMap.get(sourceAbbreviation) ?? giteByPrefix.get(sourceAbbreviation) ?? null;
         if (mappedGiteId) {
-          if (!gitesById.has(mappedGiteId)) {
+          if (!availabilityLinks.has(mappedGiteId)) {
             importIssues.push({
               row: row.rowNumber,
               message: `Mapping invalide: le gîte ${mappedGiteId} n'existe pas.`,
@@ -3060,7 +3062,7 @@ router.post("/import", async (req, res, next) => {
 
       const slotKey = association.gite_id ? `gite:${association.gite_id}` : `placeholder:${association.placeholder_id}`;
       const linkedSlots = association.gite_id
-        ? readLinkedGiteIds(gitesById.get(association.gite_id) ?? {}).map((id) => `gite:${id}`)
+        ? [...(availabilityLinks.get(association.gite_id) ?? [])].map((id) => `gite:${id}`)
         : [];
       const plannedIntervals = intervalsBySlot.get(slotKey) ?? [];
       const plannedConflict = [slotKey, ...linkedSlots]

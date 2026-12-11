@@ -1,3 +1,5 @@
+import HelpPopover from "./shared/HelpPopover";
+import { groupStaysByOccupiedGite, isVirtualGite } from "../utils/giteOccupancy";
 import { type CSSProperties, useCallback, useEffect, useMemo, useState } from "react";
 import { apiFetch, isApiError } from "../utils/api";
 import { formatEuro } from "../utils/format";
@@ -330,13 +332,18 @@ const StatisticsPage = () => {
     if (!exists) setSelectedItem("Tous");
   }, [dataset, selectedItem]);
 
-  const gites = dataset?.gites ?? [];
-  const entriesByGite = dataset?.entriesByGite ?? {};
+  const gites = useMemo(() => dataset?.gites ?? [], [dataset?.gites]);
+  const entriesByGite = useMemo(() => dataset?.entriesByGite ?? {}, [dataset?.entriesByGite]);
   const availableYears = useMemo(
     () => [...new Set([currentYear, ...(dataset?.availableYears ?? [])])].sort((left, right) => right - left),
     [currentYear, dataset?.availableYears]
   );
   const allEntries = useMemo(() => Object.values(entriesByGite).flat(), [entriesByGite]);
+  const occupancyEntriesByGite = useMemo(
+    () => groupStaysByOccupiedGite(gites, allEntries, (entry) => entry.giteId),
+    [gites, allEntries],
+  );
+  const componentIds = useMemo(() => new Set(gites.flatMap((gite) => gite.component_gite_ids ?? [])), [gites]);
 
   const globalStats = useMemo(() => computeGlobalStats(entriesByGite, selectedYear, selectedMonth), [entriesByGite, selectedMonth, selectedYear]);
   const reservedYearStats = useMemo(() => {
@@ -397,8 +404,9 @@ const StatisticsPage = () => {
     let leaderId: string | null = null;
 
     for (const [index, gite] of gites.entries()) {
+      if (isVirtualGite(gite)) continue;
       const occupation = computeOccupation(
-        entriesByGite[gite.id] ?? [],
+        occupancyEntriesByGite.get(gite.id) ?? [],
         selectedYear,
         selectedMonth,
         gite.date_debut_activite
@@ -427,7 +435,7 @@ const StatisticsPage = () => {
     }
 
     return leaderId;
-  }, [entriesByGite, gites, selectedMonth, selectedYear]);
+  }, [occupancyEntriesByGite, gites, selectedMonth, selectedYear]);
 
   const chartGroups = useMemo(
     () =>
@@ -690,7 +698,16 @@ const StatisticsPage = () => {
           const entries = entriesByGite[gite.id] ?? [];
           const stats = computeGiteStats(entries, selectedYear, selectedMonth);
           const expenseRow = expenseRowsByGite.get(gite.id);
-          if (stats.reservations === 0 && !expenseRow?.expenses) return null;
+          const virtual = isVirtualGite(gite);
+          const occupations = virtual ? [] : getOccupationPerYear(
+            occupancyEntriesByGite.get(gite.id) ?? [],
+            selectedYear === "all" ? availableYears : [selectedYear],
+            selectedMonth,
+            gite.date_debut_activite
+          );
+          if (stats.reservations === 0 && !expenseRow?.expenses && !occupations.some(({ occupation }) => occupation > 0)) {
+            return null;
+          }
           const avgReservations = computeAverageReservations(
             entries,
             selectedYear,
@@ -715,13 +732,6 @@ const StatisticsPage = () => {
             selectedMonth,
             gite.date_debut_activite
           );
-          const occupations = getOccupationPerYear(
-            entries,
-            selectedYear === "all" ? availableYears : [selectedYear],
-            selectedMonth,
-            gite.date_debut_activite
-          );
-
           return (
             <article
               key={gite.id}
@@ -740,7 +750,7 @@ const StatisticsPage = () => {
                   {showStats ? renderTrend(stats.reservations, avgReservations) : null}
                 </div>
                 <div>
-                  <p>Nuits</p>
+                  <p>{virtual || componentIds.has(gite.id) ? "Nuits vendues" : "Nuits"}</p>
                   <strong>{stats.totalNights}</strong>
                   {showStats ? renderTrend(stats.totalNights, avgNightsByGite) : null}
                 </div>
@@ -790,14 +800,23 @@ const StatisticsPage = () => {
                   <p className="stats-subtitle">Origine des réservations</p>
                   <PaymentPieChart payments={stats.payments} sourceColors={sourceColors} />
                 </div>
-                <div>
-                  <p className="stats-subtitle">Taux d'occupation</p>
-                  <OccupationGauge
-                    occupations={occupations}
-                    selectedYear={selectedYear}
-                    crownedYear={selectedMonth && selectedYear !== "all" && topOccupationGiteId === gite.id ? selectedYear : null}
-                  />
-                </div>
+                {!virtual && (
+                  <div>
+                    <p className="stats-subtitle">
+                      Taux d’occupation
+                      {componentIds.has(gite.id) && (
+                        <HelpPopover label="Taux d’occupation">
+                          Ce taux inclut les nuits occupées via une réservation d’un hébergement virtuel qui comprend cette chambre.
+                        </HelpPopover>
+                      )}
+                    </p>
+                    <OccupationGauge
+                      occupations={occupations}
+                      selectedYear={selectedYear}
+                      crownedYear={selectedMonth && selectedYear !== "all" && topOccupationGiteId === gite.id ? selectedYear : null}
+                    />
+                  </div>
+                )}
               </div>
             </article>
           );

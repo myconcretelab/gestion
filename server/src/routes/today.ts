@@ -1,3 +1,9 @@
+import {
+  buildAvailabilityLinksByGite,
+  giteAvailabilityLinkSelect,
+  giteCompositionSelect,
+  serializeGiteComposition,
+} from "../services/giteAvailabilityLinks.js";
 import { Router } from "express";
 import { z } from "zod";
 import prisma from "../db/prisma.js";
@@ -539,7 +545,7 @@ router.get("/overview/primary", async (req, res, next) => {
     const { days, notificationDays, today, endExclusive } = parseOverviewParams(req.query as Record<string, unknown>);
     const [gites, reservations, revenueAverages] = await Promise.all([
       prisma.gite.findMany({
-        select: todayGiteSelect,
+        select: { ...todayGiteSelect, ...giteAvailabilityLinkSelect, ...giteCompositionSelect },
         orderBy: [{ ordre: "asc" }, { nom: "asc" }],
       }),
       loadOverviewReservations(today, endExclusive),
@@ -596,11 +602,15 @@ router.get("/overview/primary", async (req, res, next) => {
           : null,
       }));
 
+    const availabilityLinks = buildAvailabilityLinksByGite(gites);
     return res.json({
       today: toIsoDate(today),
       days,
       notification_days: notificationDays,
-      gites,
+      gites: gites.map(({ availability_links_as_first, availability_links_as_second, ...gite }) => ({
+        ...serializeGiteComposition(gite),
+        linked_gite_ids: [...(availabilityLinks.get(gite.id) ?? [])],
+      })),
       reservations: reservations.map((reservation) => {
         const contract = contractByReservationId.get(reservation.id);
         if (!contract) return reservation;
