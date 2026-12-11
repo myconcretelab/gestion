@@ -98,6 +98,13 @@
   color: var(--primary-ink);
 }
 
+.today-action-bar__task-count {
+  flex: none;
+  min-width: 24px;
+  padding: 3px 6px;
+  font-size: .75rem;
+}
+
 .today-action-bar__shortcut,
 .today-action-bar__initials { text-transform: uppercase; }
 .today-action-bar__shortcut[data-tone="short"] .today-action-bar__badge,
@@ -118,10 +125,11 @@
 
 .today-action-bar__panels {
   position: absolute;
-  inset: calc(100% + 13px) 0 auto auto;
+  inset: 100% 0 auto auto;
   display: grid;
   gap: 6px;
   width: min(390px, calc(100vw - 42px));
+  padding-block-start: 13px;
 }
 
 .today-action-bar__panels[data-anchored] { inset-inline-end: auto; }
@@ -196,13 +204,11 @@
   .today-action-bar__chevron { display: inline-flex; }
   .today-action-bar__shortcuts { display: flex; padding-left: 4px; border-left: 1px solid var(--border); }
   .today-action-bar .today-action-bar__shortcut { min-width: 35px; padding-inline: 5px; }
-  .today-action-bar__shortcuts button:nth-child(n + 4),
-  .today-action-bar__group + .today-action-bar__group .today-action-bar__shortcuts button:nth-child(n + 3) { display: none; }
+  .today-action-bar__group + .today-action-bar__group .today-action-bar__shortcuts button:nth-child(3) { display: none; }
 }
 
 @container (min-width: 810px) {
-  .today-action-bar__shortcuts button:nth-child(n + 4),
-  .today-action-bar__group + .today-action-bar__group .today-action-bar__shortcuts button:nth-child(n + 3) { display: inline-flex; }
+  .today-action-bar__group + .today-action-bar__group .today-action-bar__shortcuts button:nth-child(3) { display: inline-flex; }
 }
 
 @container (min-width: 420px) {
@@ -220,13 +226,12 @@
 }
 
 @container (820px <= width < 1040px) {
-  .today-action-bar[data-movement] .today-action-bar__shortcuts button:nth-child(n + 4),
-  .today-action-bar[data-movement] .today-action-bar__group + .today-action-bar__group .today-action-bar__shortcuts button:nth-child(n + 3) { display: none; }
+  .today-action-bar[data-movement] .today-action-bar__group + .today-action-bar__group .today-action-bar__shortcuts button:nth-child(3) { display: none; }
 }
 
 @media (max-width: 600px) {
   .today-action-bar button:not(.help-popover__trigger) { min-height: 44px; }
-  .today-action-bar__panels { inset-block-start: calc(100% + 10px); }
+  .today-action-bar__panels { padding-block-start: 10px; }
 }
 
 @media (max-width: 420px) {
