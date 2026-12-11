@@ -292,9 +292,8 @@ const GITE_EDITOR_SECTIONS = [
   { id: "gestion-finance", label: "Fiscalité & banque" },
   { id: "gestion-frais", label: "Gestion des frais" },
   { id: "gestion-frais-statistiques", label: "Statistiques des frais" },
-  { id: "sejour-services", label: "Services & horaires" },
-  { id: "sejour-tarifs", label: "Tarifs & garanties" },
-  { id: "sejour-regles", label: "Règles & descriptif" },
+  { id: "sejour-tarifs", label: "Tarifs" },
+  { id: "sejour-regles", label: "Horaires, garanties et règles" },
 ] as const;
 const GITE_EDITOR_SECTION_GROUPS = [
   {
@@ -305,7 +304,7 @@ const GITE_EDITOR_SECTION_GROUPS = [
   {
     id: "stay",
     title: "Séjour",
-    items: ["sejour-services", "sejour-tarifs", "sejour-regles"],
+    items: ["sejour-tarifs", "sejour-regles"],
   },
   {
     id: "management",
@@ -1679,7 +1678,8 @@ const GitesPage = () => {
   const creating = !selectedId && searchParams.get("nouveau") === "1";
   const editorId = selectedId ?? (creating ? "new" : null);
   const section = searchParams.get("section");
-  const activeEditorSection = isGiteEditorSectionId(section) ? section : "base-fiche";
+  const activeEditorSection = section === "sejour-services" ? "sejour-regles"
+    : isGiteEditorSectionId(section) ? section : "base-fiche";
   const activeGroup = GITE_EDITOR_SECTION_GROUPS.find(({ items }) =>
     items.some((item) => item === activeEditorSection),
   ) ?? GITE_EDITOR_SECTION_GROUPS[0];
@@ -3081,8 +3081,8 @@ const GitesPage = () => {
             {summaryField("Adresse", form.adresse_ligne1, "base-fiche", "gite-adresse_ligne1")}
             {summaryField("Capacité", form.capacite_max ? `${form.capacite_max} voyageurs` : "", "base-fiche", "gite-capacite_max")}
             {summaryField("Propriétaire", form.proprietaires_noms, "gestion-contact", "gite-proprietaires_noms")}
-            {summaryField("Arrivée", form.heure_arrivee_defaut, "sejour-services", "gite-heure_arrivee_defaut")}
-            {summaryField("Départ", form.heure_depart_defaut, "sejour-services", "gite-heure_depart_defaut")}
+            {summaryField("Arrivée", form.heure_arrivee_defaut, "sejour-regles", "gite-heure_arrivee_defaut")}
+            {summaryField("Départ", form.heure_depart_defaut, "sejour-regles", "gite-heure_depart_defaut")}
           </div>}
           navigation={editorReady && <div className="reservation-dialog__tabs" role="tablist" aria-label="Fiche du gîte">
             {GITE_EDITOR_SECTION_GROUPS.map((group, index) => (
@@ -4374,11 +4374,95 @@ const GitesPage = () => {
           </div>
         </div>
 
-        <div id="gite-editor-services" className="form-section gites-editor-section" hidden={activeEditorSection !== "sejour-services"}>
-          <div className="section-subtitle">Services</div>
-          <div className="grid-2">
+        <div id="gite-editor-tarifs" className="form-section gites-editor-section" hidden={activeEditorSection !== "sejour-tarifs"}>
+          <div className="gite-details-dialog__tariff-groups">
+            <div>
+              <div className="section-subtitle">Tarifs de nuit</div>
+              <div className="grid-2 gite-details-dialog__compact-grid">
+                <label className="field">
+                  Basse saison (€/nuit)
+                  <input
+                    type="number"
+                    min={0}
+                    step={1}
+                    id="gite-prix_nuit_basse_saison"
+                    value={form.prix_nuit_basse_saison}
+                    onChange={(e) => handleChange("prix_nuit_basse_saison", readNumberInput(e.target.value))}
+                  />
+                </label>
+                <label className="field">
+                  Haute saison, vacances scolaires (€/nuit)
+                  <input
+                    type="number"
+                    min={0}
+                    step={1}
+                    id="gite-prix_nuit_haute_saison"
+                    value={form.prix_nuit_haute_saison}
+                    onChange={(e) => handleChange("prix_nuit_haute_saison", readNumberInput(e.target.value))}
+                  />
+                </label>
+                <div className="help-field">
+                  <label className="field">
+                    Autres prix par nuit (€)
+                    <textarea
+                      id="gite-prix_nuit_liste"
+                      value={form.prix_nuit_liste}
+                      onChange={(e) => handleChange("prix_nuit_liste", e.target.value)}
+                      rows={1}
+                    />
+                  </label>
+                  <HelpPopover label="Autres prix par nuit">
+                    Séparez les montants par des virgules ou des retours à la ligne.
+                  </HelpPopover>
+                </div>
+              </div>
+            </div>
+            <div>
+              <div className="section-subtitle">Nombre de nuits minimum</div>
+              <div className="grid-2 gite-details-dialog__compact-grid">
+                <label className="field">
+                  Toute l'année
+                  <input
+                    type="number"
+                    min={1}
+                    step={1}
+                    id="gite-min_nuits_toute_annee"
+                    value={form.min_nuits_toute_annee}
+                    onChange={(e) => handleChange("min_nuits_toute_annee", readNumberInput(e.target.value))}
+                  />
+                </label>
+                <label className="field">
+                  Vacances scolaires
+                  <input
+                    type="number"
+                    min={1}
+                    step={1}
+                    id="gite-min_nuits_vacances_scolaires"
+                    value={form.min_nuits_vacances_scolaires}
+                    onChange={(e) => handleChange("min_nuits_vacances_scolaires", readNumberInput(e.target.value))}
+                  />
+                </label>
+                <label className="field">
+                  Juillet / août
+                  <input
+                    type="number"
+                    min={1}
+                    step={1}
+                    id="gite-min_nuits_juillet_aout"
+                    value={form.min_nuits_juillet_aout}
+                    onChange={(e) => handleChange("min_nuits_juillet_aout", readNumberInput(e.target.value))}
+                  />
+                </label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="gite-editor-services" className="form-section gites-editor-section" hidden={activeEditorSection !== "sejour-tarifs"}>
+          <div className="section-subtitle">Tarifs des services</div>
+          <div className="grid-2 gite-details-dialog__compact-grid">
             <label className="field">
-              Draps / lit (par séjour)
+              Draps (€/lit par séjour)
               <input
                 type="number"
                 step={1}
@@ -4388,7 +4472,7 @@ const GitesPage = () => {
               />
             </label>
             <label className="field">
-              Linge toilette / personne (par séjour)
+              Linge de toilette (€/personne par séjour)
               <input
                 type="number"
                 step={1}
@@ -4398,7 +4482,7 @@ const GitesPage = () => {
               />
             </label>
             <label className="field">
-              Ménage forfait
+              Forfait ménage (€)
               <input
                 type="number"
                 step={1}
@@ -4408,7 +4492,7 @@ const GitesPage = () => {
               />
             </label>
             <label className="field">
-              Départ tardif forfait
+              Départ tardif (€)
               <input
                 type="number"
                 step={1}
@@ -4418,7 +4502,7 @@ const GitesPage = () => {
               />
             </label>
             <label className="field">
-              Chiens / nuit
+              Chiens (€/nuit)
               <input
                 type="number"
                 step={1}
@@ -4430,9 +4514,9 @@ const GitesPage = () => {
           </div>
         </div>
 
-        <div id="gite-editor-horaires" className="form-section gites-editor-section" hidden={activeEditorSection !== "sejour-services"}>
-          <div className="section-subtitle">Horaires</div>
-          <div className="grid-2">
+        <div id="gite-editor-horaires" className="form-section gites-editor-section" hidden={activeEditorSection !== "sejour-regles"}>
+          <div className="section-subtitle">Horaires et garanties</div>
+          <div className="grid-2 gite-details-dialog__compact-grid">
             <label className="field">
               Heure d'arrivée par défaut
               <input
@@ -4451,14 +4535,8 @@ const GitesPage = () => {
                 onChange={(e) => handleChange("heure_depart_defaut", e.target.value)}
               />
             </label>
-          </div>
-        </div>
-
-        <div id="gite-editor-garanties" className="form-section gites-editor-section" hidden={activeEditorSection !== "sejour-tarifs"}>
-          <div className="section-subtitle">Garanties & arrhes</div>
-          <div className="grid-2">
             <label className="field">
-              Caution par défaut
+              Caution par défaut (€)
               <input
                 type="number"
                 step={1}
@@ -4468,7 +4546,7 @@ const GitesPage = () => {
               />
             </label>
             <label className="field">
-              Chèque ménage par défaut
+              Chèque ménage par défaut (€)
               <input
                 type="number"
                 step={1}
@@ -4476,17 +4554,6 @@ const GitesPage = () => {
                 value={form.cheque_menage_montant_defaut}
                 onChange={(e) => handleChange("cheque_menage_montant_defaut", readNumberInput(e.target.value))}
               />
-            </label>
-            <label className="field">
-              Confirmation des demandes sans paiement en ligne
-              <select
-                value={form.booking_contract_required ? "contract" : "direct"}
-                onChange={(event) => handleChange("booking_contract_required", event.target.value === "contract")}
-              >
-                <option value="direct">Confirmation directe</option>
-                <option value="contract">Après retour du contrat signé</option>
-              </select>
-              <small>S’applique aux demandes sans paiement en ligne encore en attente. Sur Stripe, le voyageur accepte les conditions générales au moment de payer.</small>
             </label>
             <label className="field">
               Arrhes par défaut (%)
@@ -4498,94 +4565,6 @@ const GitesPage = () => {
                 onChange={(e) =>
                   handleChange("arrhes_taux_defaut", e.target.value === "" ? "" : Number(e.target.value) / 100)
                 }
-              />
-            </label>
-          </div>
-        </div>
-
-        <div id="gite-editor-caracteristiques" className="form-section gites-editor-section" hidden={activeEditorSection !== "sejour-regles"}>
-          <div className="section-subtitle">Caractéristiques</div>
-          <div className="grid-2">
-            <label className="field" style={{ gridColumn: "1 / -1" }}>
-              Caractéristiques (1 ligne = 1 bullet PDF)
-              <textarea
-                id="gite-caracteristiques"
-                value={form.caracteristiques}
-                onChange={(e) => handleChange("caracteristiques", e.target.value)}
-                rows={3}
-              />
-            </label>
-          </div>
-        </div>
-
-        <div id="gite-editor-tarifs" className="form-section gites-editor-section" hidden={activeEditorSection !== "sejour-tarifs"}>
-          <div className="section-subtitle">Tarifs de nuit</div>
-          <div className="grid-2">
-            <label className="field">
-              Prix/nuit basse saison
-              <input
-                type="number"
-                min={0}
-                step={1}
-                id="gite-prix_nuit_basse_saison"
-                value={form.prix_nuit_basse_saison}
-                onChange={(e) => handleChange("prix_nuit_basse_saison", readNumberInput(e.target.value))}
-              />
-            </label>
-            <label className="field">
-              Prix/nuit haute saison (vacances scolaires)
-              <input
-                type="number"
-                min={0}
-                step={1}
-                id="gite-prix_nuit_haute_saison"
-                value={form.prix_nuit_haute_saison}
-                onChange={(e) => handleChange("prix_nuit_haute_saison", readNumberInput(e.target.value))}
-              />
-            </label>
-            <label className="field">
-              Autres prix/nuit proposés (liste séparée par virgules ou retours ligne)
-              <textarea
-                id="gite-prix_nuit_liste"
-                value={form.prix_nuit_liste}
-                onChange={(e) => handleChange("prix_nuit_liste", e.target.value)}
-                rows={3}
-              />
-            </label>
-          </div>
-          <div className="section-subtitle">Nombre de nuits minimum</div>
-          <div className="grid-2">
-            <label className="field">
-              Toute l'année
-              <input
-                type="number"
-                min={1}
-                step={1}
-                id="gite-min_nuits_toute_annee"
-                value={form.min_nuits_toute_annee}
-                onChange={(e) => handleChange("min_nuits_toute_annee", readNumberInput(e.target.value))}
-              />
-            </label>
-            <label className="field">
-              Vacances scolaires
-              <input
-                type="number"
-                min={1}
-                step={1}
-                id="gite-min_nuits_vacances_scolaires"
-                value={form.min_nuits_vacances_scolaires}
-                onChange={(e) => handleChange("min_nuits_vacances_scolaires", readNumberInput(e.target.value))}
-              />
-            </label>
-            <label className="field">
-              Juillet / août
-              <input
-                type="number"
-                min={1}
-                step={1}
-                id="gite-min_nuits_juillet_aout"
-                value={form.min_nuits_juillet_aout}
-                onChange={(e) => handleChange("min_nuits_juillet_aout", readNumberInput(e.target.value))}
               />
             </label>
           </div>
@@ -4636,6 +4615,35 @@ const GitesPage = () => {
                 <span className="slider" />
               </label>
             </div>
+          </div>
+          <label className="field gite-details-dialog__booking-rule">
+            Confirmation des demandes sans paiement en ligne
+            <select
+              value={form.booking_contract_required ? "contract" : "direct"}
+              onChange={(event) => handleChange("booking_contract_required", event.target.value === "contract")}
+            >
+              <option value="direct">Confirmation directe</option>
+              <option value="contract">Après retour du contrat signé</option>
+            </select>
+            <small>S’applique aux demandes sans paiement en ligne encore en attente. Sur Stripe, le voyageur accepte les conditions générales au moment de payer.</small>
+          </label>
+        </div>
+
+        <div id="gite-editor-caracteristiques" className="form-section gites-editor-section" hidden={activeEditorSection !== "sejour-regles"}>
+          <div className="section-subtitle">Caractéristiques</div>
+          <div className="help-field">
+            <label className="field">
+              Une caractéristique par ligne
+              <textarea
+                id="gite-caracteristiques"
+                value={form.caracteristiques}
+                onChange={(e) => handleChange("caracteristiques", e.target.value)}
+                rows={3}
+              />
+            </label>
+            <HelpPopover label="Caractéristiques du gîte">
+              Chaque ligne renseignée devient une puce dans le contrat PDF, sous « Caractéristiques du gîte ». La liste est aussi transmise par l’API publique quand le gîte est publié.
+            </HelpPopover>
           </div>
         </div>
 

@@ -83,8 +83,23 @@ test("les manques pointent vers les champs de leur rubrique, avec une progressio
       ["gite-tax-configure", "gestion-finance"],
     ],
   );
-  assert.equal(giteCompletionProgress(items, false), 83);
-  assert.equal(giteCompletionProgress(items.slice(1), false), 83);
+  assert.equal(giteCompletionProgress(items, false), 80);
+  assert.equal(giteCompletionProgress(items.slice(1), false), 80);
+});
+
+test("les points à compléter du séjour ouvrent les tarifs ou les règles", () => {
+  const form = completeForm();
+  form.options_draps_par_lit = "";
+  form.caution_montant_defaut = "";
+  form.heure_arrivee_defaut = "";
+  assert.deepEqual(
+    giteFormCompletion(form, context).map(({ target, group }) => [target, group]),
+    [
+      ["gite-options_draps_par_lit", "sejour-tarifs"],
+      ["gite-caution_montant_defaut", "sejour-regles"],
+      ["gite-heure_arrivee_defaut", "sejour-regles"],
+    ],
+  );
 });
 
 test("la taxe utilise le même validateur que le calcul et cible le plafond manquant", () => {

@@ -12,7 +12,6 @@ export type GiteCompletionSection =
   | "base-fiche"
   | "gestion-contact"
   | "gestion-finance"
-  | "sejour-services"
   | "sejour-tarifs"
   | "sejour-regles"
   | "web-presentation"
@@ -161,33 +160,33 @@ export function giteFormCompletion(
       0,
       "gestion-finance",
     ],
-    ["options_draps_par_lit", "le tarif des draps", 0, "sejour-services"],
+    ["options_draps_par_lit", "le tarif des draps", 0, "sejour-tarifs"],
     [
       "options_linge_toilette_par_personne",
       "le tarif du linge de toilette",
       0,
-      "sejour-services",
+      "sejour-tarifs",
     ],
-    ["options_menage_forfait", "le forfait ménage", 0, "sejour-services"],
+    ["options_menage_forfait", "le forfait ménage", 0, "sejour-tarifs"],
     [
       "options_depart_tardif_forfait",
       "le forfait de départ tardif",
       0,
-      "sejour-services",
+      "sejour-tarifs",
     ],
     [
       "options_chiens_forfait",
       "le tarif pour les chiens",
       0,
-      "sejour-services",
+      "sejour-tarifs",
     ],
-    ["caution_montant_defaut", "la caution", 0, "sejour-tarifs"],
-    ["cheque_menage_montant_defaut", "le chèque ménage", 0, "sejour-tarifs"],
+    ["caution_montant_defaut", "la caution", 0, "sejour-regles"],
+    ["cheque_menage_montant_defaut", "le chèque ménage", 0, "sejour-regles"],
     [
       "arrhes_taux_defaut",
       "le taux d’arrhes (de 0 à 100 %)",
       0,
-      "sejour-tarifs",
+      "sejour-regles",
     ],
     [
       "prix_nuit_basse_saison",
@@ -251,7 +250,7 @@ export function giteFormCompletion(
     ["heure_depart_defaut", "de départ"],
   ] as const)
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(form[key]))
-      add(`Renseigner l’heure ${label}`, key, "sejour-services");
+      add(`Renseigner l’heure ${label}`, key, "sejour-regles");
 
   if (!form.taxe_sejour_config) {
     add("Configurer la taxe de séjour", "tax-configure", "gestion-finance");
@@ -354,7 +353,6 @@ export function giteCompletionProgress(
     "base-fiche",
     "gestion-contact",
     "gestion-finance",
-    "sejour-services",
     "sejour-tarifs",
     "sejour-regles",
     ...(published ? ["web-presentation", "web-photos"] : []),

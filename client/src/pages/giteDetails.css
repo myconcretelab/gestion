@@ -151,8 +151,14 @@
   color: var(--ink);
 }
 
+.gite-details-dialog .reservation-dialog__fieldset {
+  gap: 12px;
+}
+
 .gite-details-dialog .gites-editor-section {
   min-width: 0;
+  margin-top: 0;
+  padding: 12px;
   background: var(--card);
   border-color: var(--border);
   scroll-margin: 12px;
@@ -160,6 +166,60 @@
 
 .gite-details-dialog .gites-editor-section[hidden] {
   display: none;
+}
+
+.gite-details-dialog .gites-editor-section .section-subtitle {
+  margin-bottom: 8px;
+}
+
+.gite-details-dialog .gites-editor-section .grid-2 {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--gite-field-width, 176px)), 1fr));
+  gap: 10px 12px;
+}
+
+.gite-details-dialog__compact-grid {
+  --gite-field-width: 128px;
+  align-items: end;
+}
+
+.gite-details-dialog__tariff-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 410px), 1fr));
+  gap: 12px 20px;
+}
+
+.gite-details-dialog__tariff-groups > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.gite-details-dialog__tariff-groups .grid-2 {
+  flex: 1;
+}
+
+.gite-details-dialog .gites-editor-section .field {
+  min-width: 0;
+  gap: 4px;
+}
+
+.gite-details-dialog .gites-editor-section .field > :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea) {
+  min-width: 0;
+  min-height: 36px;
+  padding: 7px 9px;
+}
+
+.gite-details-dialog .gites-editor-section .rules-grid {
+  gap: 8px;
+}
+
+.gite-details-dialog .gites-editor-section .rule-card {
+  padding: 8px 10px;
+}
+
+.gite-details-dialog__booking-rule {
+  margin-top: 12px;
+  max-width: 460px;
 }
 
 .gite-details-dialog__address {
@@ -203,10 +263,6 @@
 
   .desktop-reservation-dialog.gite-details-dialog .reservation-details-drawer__body {
     padding-inline: 12px;
-  }
-
-  .gite-details-dialog .gites-editor-section {
-    padding: 12px;
   }
 }
 
