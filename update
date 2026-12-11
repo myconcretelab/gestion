@@ -72,14 +72,18 @@ run_step() {
   local label="$1"
   shift
 
-  local started_at ended_at
+  local started_at ended_at status
   started_at=$(date +%s)
   echo "==> ${label}"
 
-  "$@"
-
-  ended_at=$(date +%s)
-  echo "==> ${label} done in $(format_elapsed $((ended_at - started_at)))"
+  if "$@"; then
+    ended_at=$(date +%s)
+    echo "==> ${label} done in $(format_elapsed $((ended_at - started_at)))"
+  else
+    status=$?
+    printf '==> %s failed (exit %s)\n' "$label" "$status" >&2
+    return "$status"
+  fi
 }
 
 resolve_playwright_browsers_path() {
@@ -290,7 +294,7 @@ if [[ "${SKIP_BUILD:-0}" != "1" ]]; then
   # Vite needs room for native allocations above its JS heap on the host.
   # Keep the full server typecheck, with room for its type graph and native memory.
   client_build_heap="${CLIENT_BUILD_HEAP_MB:-640}"
-  server_build_heap="${SERVER_BUILD_HEAP_MB:-896}"
+  server_build_heap="${SERVER_BUILD_HEAP_MB:-912}"
   if [[ ! "$client_build_heap" =~ ^[1-9][0-9]*$ || ! "$server_build_heap" =~ ^[1-9][0-9]*$ ]]; then
     echo "CLIENT_BUILD_HEAP_MB and SERVER_BUILD_HEAP_MB must be positive integers."
     exit 1
