@@ -50,8 +50,15 @@ test("GET /reservations/:id expose le moyen des arrhes et conserve le total d'un
   };
   const contract = {
     id: "c", reservation_id: "r", numero_contrat: "TEST", arrhes_montant: 280, solde_montant: 1120,
+    statut_reception_contrat: "recu", date_reception_contrat: new Date("2026-10-12T12:00:00Z"),
     statut_paiement_arrhes: "recu", statut_paiement_solde: "regle",
     mode_paiement_arrhes: "Chèque", date_paiement_arrhes: new Date("2026-10-13T12:00:00Z"),
+  };
+  const siblingContract = {
+    id: "c2", reservation_id: "sibling", numero_contrat: "SIBLING", arrhes_montant: 80, solde_montant: 320,
+    statut_reception_contrat: "non_recu", date_reception_contrat: null,
+    statut_paiement_arrhes: "non_recu", statut_paiement_solde: "non_regle",
+    mode_paiement_arrhes: null, date_paiement_arrhes: null,
   };
   let includeGroup = false;
   try {
@@ -64,9 +71,11 @@ test("GET /reservations/:id expose le moyen des arrhes et conserve le total d'un
       ? [{ id: "r", stay_group_id: "stay" }, { id: "sibling", stay_group_id: "stay" }]
       : [];
     prisma.contrat.findMany = async ({ select }: any) => {
+      assert.equal(select.statut_reception_contrat, true);
+      assert.equal(select.date_reception_contrat, true);
       assert.equal(select.mode_paiement_arrhes, true);
       assert.equal(select.date_paiement_arrhes, true);
-      return [contract];
+      return includeGroup ? [contract, siblingContract] : [contract];
     };
     prisma.facture.findMany = async ({ where }: any) => {
       assert.equal(where.document_kind, "invoice");
@@ -82,9 +91,11 @@ test("GET /reservations/:id expose le moyen des arrhes et conserve le total d'un
     };
     prisma.bookingPayment.findMany = async () => [];
     prisma.$queryRaw = async (query: any) => {
+      assert.match(query.strings.join(""), /"statut_reception_contrat"/);
+      assert.match(query.strings.join(""), /"date_reception_contrat"/);
       assert.match(query.strings.join(""), /"mode_paiement_arrhes"/);
       assert.match(query.strings.join(""), /"date_paiement_arrhes"/);
-      return [contract];
+      return includeGroup ? [contract, siblingContract] : [contract];
     };
     const router = (await import("../src/routes/reservations.ts")).default;
     for (const url of ["postgresql://fixture", "file:fixture.db"]) {
@@ -99,13 +110,27 @@ test("GET /reservations/:id expose le moyen des arrhes et conserve le total d'un
       assert.equal(linked.solde_montant, 0);
       assert.equal(linked.mode_paiement_arrhes, "Chèque");
       assert.equal(linked.date_paiement_arrhes.toISOString(), "2026-10-13T12:00:00.000Z");
+      assert.equal(linked.statut_reception_contrat, undefined);
       assert.deepEqual((response.body as any).linked_invoice, { id: "f", numero_facture: "FACT-TEST" });
 
       includeGroup = true;
       await getRouteHandler(router, "get", "/:id")({ params: { id: "r" }, query: { documents: "1" }, headers: {} }, response, (error) => { nextError = error; });
       assert.equal(nextError, null);
       assert.deepEqual((response.body as any).linked_documents, {
-        contracts: [{ id: "c", numero_contrat: "TEST" }],
+        contracts: [
+          {
+            id: "c", numero_contrat: "TEST", arrhes_montant: 280, solde_montant: 0,
+            statut_reception_contrat: "recu", date_reception_contrat: contract.date_reception_contrat,
+            statut_paiement_arrhes: "recu", statut_paiement_solde: "regle",
+            mode_paiement_arrhes: "Chèque", date_paiement_arrhes: contract.date_paiement_arrhes,
+          },
+          {
+            id: "c2", numero_contrat: "SIBLING", arrhes_montant: 80, solde_montant: 320,
+            statut_reception_contrat: "non_recu", date_reception_contrat: null,
+            statut_paiement_arrhes: "non_recu", statut_paiement_solde: "non_regle",
+            mode_paiement_arrhes: null, date_paiement_arrhes: null,
+          },
+        ],
         invoices: [{ id: "f", numero_facture: "FACT-TEST" }, { id: "split", numero_facture: "FACT-SPLIT" }],
       });
 

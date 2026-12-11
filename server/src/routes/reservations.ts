@@ -264,6 +264,8 @@ const reservationLinkedContractSelect = {
   numero_contrat: true,
   heure_arrivee: true,
   heure_depart: true,
+  statut_reception_contrat: true,
+  date_reception_contrat: true,
   statut_paiement_arrhes: true,
   mode_paiement_arrhes: true,
   date_paiement_arrhes: true,
@@ -1010,36 +1012,12 @@ const hydrateReservationLinkedContract = (contract: any) => ({
 const loadLinkedContracts = async (reservationIds: string[]) => {
   const uniqueReservationIds = [...new Set(reservationIds.filter(Boolean))];
   if (uniqueReservationIds.length === 0) {
-    return [] as Array<{
-      id: string;
-      reservation_id: string | null;
-      numero_contrat: string;
-      heure_arrivee: string | null;
-      heure_depart: string | null;
-      statut_paiement_arrhes: string;
-      mode_paiement_arrhes: string | null;
-      date_paiement_arrhes: Date | null;
-      statut_paiement_solde: string;
-      arrhes_montant: number;
-      solde_montant: number;
-    }>;
+    return [];
   }
 
   if ((process.env.DATABASE_URL ?? "").startsWith("file:")) {
     return prisma.$queryRaw<
-      Array<{
-        id: string;
-        reservation_id: string | null;
-        numero_contrat: string;
-        heure_arrivee: string | null;
-        heure_depart: string | null;
-        statut_paiement_arrhes: string;
-        mode_paiement_arrhes: string | null;
-        date_paiement_arrhes: Date | null;
-        statut_paiement_solde: string;
-        arrhes_montant: number;
-        solde_montant: number;
-      }>
+      Prisma.ContratGetPayload<{ select: typeof reservationLinkedContractSelect }>[]
     >(Prisma.sql`
       SELECT
         "id",
@@ -1047,6 +1025,8 @@ const loadLinkedContracts = async (reservationIds: string[]) => {
         "numero_contrat",
         "heure_arrivee",
         "heure_depart",
+        "statut_reception_contrat",
+        "date_reception_contrat",
         "statut_paiement_arrhes",
         "mode_paiement_arrhes",
         "date_paiement_arrhes",
@@ -1200,7 +1180,18 @@ const attachLinkedContractsToReservations = async <T extends { id: string; stay_
       linked_documents: {
         contracts: documentAccess.contracts ? contracts.filter((contract) => contract.reservation_id === reservation.id || (
           reservation.stay_group_id && contract.reservation_id && reservationGroupById.get(contract.reservation_id) === reservation.stay_group_id
-        )).map(({ id, numero_contrat }) => ({ id, numero_contrat })) : [],
+        )).map((contract) => ({
+          id: contract.id,
+          numero_contrat: contract.numero_contrat,
+          statut_reception_contrat: contract.statut_reception_contrat,
+          date_reception_contrat: contract.date_reception_contrat,
+          statut_paiement_arrhes: contract.statut_paiement_arrhes,
+          mode_paiement_arrhes: contract.mode_paiement_arrhes,
+          date_paiement_arrhes: contract.date_paiement_arrhes,
+          statut_paiement_solde: contract.statut_paiement_solde,
+          arrhes_montant: toNumber(contract.arrhes_montant),
+          solde_montant: getRemainingDueAmount(contract.solde_montant, contract.statut_paiement_solde),
+        })) : [],
         invoices: invoiceLinks.filter(({ ids }) => ids.has(reservation.id) || (
           reservation.stay_group_id && groupedReservationRows.some((row) => row.stay_group_id === reservation.stay_group_id && ids.has(row.id))
         )).map(({ invoice }) => invoice),

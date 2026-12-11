@@ -1,0 +1,39 @@
+.reservation-contracts-scroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.reservation-contracts-scroll:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.reservation-contracts-table.table {
+  min-width: 575px;
+  margin: 0;
+}
+
+.reservation-contracts-table :is(th, td) {
+  border-color: var(--border);
+  vertical-align: middle;
+}
+
+.reservation-contracts-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.reservation-contracts-table :is(th[scope="row"], strong) {
+  white-space: nowrap;
+}
+
+.reservation-contracts-table small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+}
+
+.reservation-contracts-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

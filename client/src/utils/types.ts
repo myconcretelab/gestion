@@ -358,6 +358,11 @@ export type ReservationLinkedContract = {
   solde_montant: number;
 };
 
+export type ReservationContractDocument = Pick<Contrat, "id" | "numero_contrat"> & Partial<Pick<Contrat,
+  "statut_reception_contrat" | "date_reception_contrat" | "statut_paiement_arrhes" |
+  "mode_paiement_arrhes" | "date_paiement_arrhes" | "statut_paiement_solde" | "arrhes_montant" | "solde_montant"
+>>;
+
 export type Reservation = {
   booking_source?: string | null;
   payments_managed?: boolean;
@@ -430,7 +435,7 @@ export type Reservation = {
   movement_hours?: { arrival?: string | null; departure?: string | null };
   linked_invoice?: { id: string; numero_facture: string } | null;
   linked_documents?: {
-    contracts: Array<Pick<ReservationLinkedContract, "id" | "numero_contrat">>;
+    contracts: ReservationContractDocument[];
     invoices: Array<{ id: string; numero_facture: string }>;
   };
 };

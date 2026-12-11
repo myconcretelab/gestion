@@ -5,6 +5,7 @@ import {
   createAutomaticTouristTaxStay as createTouristTaxStay,
   getBookingSource,
   isReservationPaymentTracking,
+  type ReservationPaymentTracking,
 } from "@contrats/shared";
 import { apiFetch, isApiError } from "../../utils/api";
 import { announceAirbnbCalendarRefresh, type AirbnbCalendarRefreshCreateStatus } from "../../utils/airbnbCalendarRefresh";
@@ -20,6 +21,7 @@ import { getReservationPaymentSummary } from "../../utils/reservationPaymentSumm
 import { buildSchoolHolidayDateSet, formatUtcDateKey, parseIsoDateUtc, type SchoolHoliday } from "../../utils/schoolHolidays";
 import { computeSeasonalReservationPrice, getGiteNightlyPriceSuggestions, hasSeasonalNightlyPrices } from "../../utils/seasonalReservationPricing";
 import type { Gite, Reservation } from "../../utils/types";
+import ReservationContractsSection from "./ReservationContractsSection";
 import ReservationDetailsDrawer from "./ReservationDetailsDrawer";
 import ReservationConfirmationSms from "./ReservationConfirmationSms";
 import ReservationOptionsEditor from "./ReservationOptionsEditor";
@@ -106,6 +108,8 @@ export default function DesktopReservationDialog({
   const [deleting, setDeleting] = useState(false);
   const [paymentBusy, setPaymentBusy] = useState(false);
   const [commissionBusy, setCommissionBusy] = useState(false);
+  const [documentsRefreshId, setDocumentsRefreshId] = useState<string>();
+  const [documentsRefreshFailed, setDocumentsRefreshFailed] = useState(false);
   const [pricingOpenRequest, setPricingOpenRequest] = useState(0);
   const [paymentLinkOpen, setPaymentLinkOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(null);
@@ -197,6 +201,22 @@ export default function DesktopReservationDialog({
       });
     return () => controller.abort();
   }, [reservationId, creation, retry, canOpenReservation, canLoadGites]);
+
+  useEffect(() => {
+    if (activeTab !== "documents" || !canSeeContracts || !reservationId || documentsRefreshId !== reservationId) return;
+    const controller = new AbortController();
+    setDocumentsRefreshFailed(false);
+    void apiFetch<Reservation>(`/reservations/${encodeURIComponent(reservationId)}?documents=1`, { signal: controller.signal })
+      .then(({ linked_contract, linked_documents }) => {
+        if (controller.signal.aborted) return;
+        setLoaded((current) => current?.id === reservationId ? { ...current, linked_contract, linked_documents } : current);
+        setDocumentsRefreshId(undefined);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setDocumentsRefreshFailed(true);
+      });
+    return () => controller.abort();
+  }, [activeTab, canSeeContracts, documentsRefreshId, reservationId]);
 
   useEffect(() => {
     if (!quoteStart || !quoteEnd || quoteStart >= quoteEnd) return;
@@ -341,6 +361,11 @@ export default function DesktopReservationDialog({
     if (busy || savingRef.current) return;
     if (dirty) setPendingAction(action);
     else performAction(action);
+  };
+
+  const updatePaymentTracking = (payment_tracking: ReservationPaymentTracking) => {
+    setLoaded((current) => current ? { ...current, payment_tracking } : current);
+    if (canSeeContracts) setDocumentsRefreshId(reservationId);
   };
 
   const update = (patch: Partial<ReservationEditDraft>) => {
@@ -692,7 +717,7 @@ export default function DesktopReservationDialog({
                   }}
                   commissionActions={{
                     onBusyChange: setCommissionBusy,
-                    onTrackingUpdated: (payment_tracking) => setLoaded((current) => current ? { ...current, payment_tracking } : current),
+                    onTrackingUpdated: updatePaymentTracking,
                     onOpenPayments: () => {
                       if (busy) return;
                       changeTab("payments");
@@ -779,11 +804,7 @@ export default function DesktopReservationDialog({
                           pricingOpenRequest={pricingOpenRequest}
                           showOrigin={false}
                           onBusyChange={setPaymentBusy}
-                          onUpdated={(payment_tracking) =>
-                            setLoaded((current) =>
-                              current ? { ...current, payment_tracking } : current,
-                            )
-                          }
+                          onUpdated={updatePaymentTracking}
                         />
                       ) : (
                         <ReservationPaymentDetails
@@ -819,39 +840,25 @@ export default function DesktopReservationDialog({
               >
                 {!reservation ? <section className="reservation-dialog__section">
                   <p>Créez la réservation pour y associer un contrat ou une facture.</p>
-                </section> : [
-                  {
-                    visible: canSeeContracts,
-                    label: "Contrats",
-                    documents: contracts.map((contract) => ({
-                      id: contract.id,
-                      number: contract.numero_contrat,
-                    })),
-                    base: "/contrats",
-                    create: "nouveau",
-                    action: "Créer un contrat",
-                    canCreate: canCurrentUserWritePage("contracts"),
-                  },
-                  {
-                    visible: canSeeInvoices,
-                    label: "Factures",
-                    documents: invoices.map((invoice) => ({
-                      id: invoice.id,
-                      number: invoice.numero_facture,
-                    })),
-                    base: "/factures",
-                    create: "nouvelle",
-                    action: "Créer une facture",
-                    canCreate: canCurrentUserWritePage("invoices"),
-                  },
-                ]
-                  .filter(({ visible }) => visible)
-                  .map(({ label, documents, base, create, action, canCreate }) => (
-                    <section key={base} className="reservation-dialog__section">
-                      <h3>{label}</h3>
-                      {documents.length ? (
+                </section> : (
+                  <>
+                    {documentsRefreshId === reservation.id && documentsRefreshFailed && (
+                      <p role="status" className="note">Impossible d’actualiser le suivi des contrats.</p>
+                    )}
+                    {canSeeContracts && (
+                      <ReservationContractsSection
+                        contracts={contracts}
+                        createHref={reservation.gite_id ? `/contrats/nouveau?fromReservationId=${encodeURIComponent(reservation.id)}` : undefined}
+                        canWrite={canCurrentUserWritePage("contracts")}
+                        busy={busy}
+                        onNavigate={(href) => requestAction({ kind: "document", href })}
+                      />
+                    )}
+                    {canSeeInvoices && <section className="reservation-dialog__section">
+                      <h3>Factures</h3>
+                      {invoices.length ? (
                         <ul className="reservation-dialog__documents">
-                          {documents.map(({ id, number }) => (
+                          {invoices.map(({ id, numero_facture }) => (
                             <li key={id}>
                               <button
                                 type="button"
@@ -860,11 +867,11 @@ export default function DesktopReservationDialog({
                                 onClick={() =>
                                   requestAction({
                                     kind: "document",
-                                    href: `${base}/${encodeURIComponent(id)}`,
+                                    href: `/factures/${encodeURIComponent(id)}`,
                                   })
                                 }
                               >
-                                {number}
+                                {numero_facture}
                               </button>
                             </li>
                           ))}
@@ -872,7 +879,7 @@ export default function DesktopReservationDialog({
                       ) : (
                         <p>Aucun document lié.</p>
                       )}
-                      {!documents.length && canCreate && reservation.gite_id ? (
+                      {!invoices.length && canCurrentUserWritePage("invoices") && reservation.gite_id ? (
                         <div>
                           <button
                             type="button"
@@ -881,16 +888,17 @@ export default function DesktopReservationDialog({
                             onClick={() =>
                               requestAction({
                                 kind: "document",
-                                href: `${base}/${create}?fromReservationId=${encodeURIComponent(reservation.id)}`,
+                                href: `/factures/nouvelle?fromReservationId=${encodeURIComponent(reservation.id)}`,
                               })
                             }
                           >
-                            {action}
+                            Créer une facture
                           </button>
                         </div>
                       ) : null}
-                    </section>
-                  ))}
+                    </section>}
+                  </>
+                )}
               </div>
             ) : null}
           </>
