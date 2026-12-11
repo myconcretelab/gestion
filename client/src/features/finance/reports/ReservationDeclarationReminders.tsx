@@ -1,13 +1,12 @@
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   formatReportValue,
   type ReportReminder,
-  type ReportRemindersResponse,
 } from "@contrats/shared";
-import { apiFetch, isAbortError } from "../../../utils/api";
 import { dispatchAppNotice } from "../../../utils/appNotices";
 import { ReportIcon } from "./ReportUi";
+import { reportReminderHref, reportReminderStatus, useReportReminders } from "./reportReminders";
 import "./reservationReminders.css";
 
 export default function ReservationDeclarationReminders({
@@ -21,17 +20,9 @@ export default function ReservationDeclarationReminders({
   refreshKey: unknown;
   currentTimeMs: number;
 }) {
-  const currentMonth = new Intl.DateTimeFormat("sv-SE", {
-    timeZone: "Europe/Paris",
-    year: "numeric",
-    month: "2-digit",
-  }).format(new Date(currentTimeMs));
   const headingId = useId();
-  const [reminders, setReminders] = useState<ReportReminder[]>([]);
-  const [stale, setStale] = useState(false);
-  const [calculatedAt, setCalculatedAt] = useState<string | null>(null);
-  const [error, setError] = useState(false);
-  const [attempt, setAttempt] = useState(0);
+  const { data, error, retry } = useReportReminders({ year, refreshKey, currentTimeMs });
+  const { reminders = [], stale, calculatedAt } = data ?? {};
   const [expanded, setExpanded] = useState(false);
   const [copyState, setCopyState] = useState<{
     key: string;
@@ -72,50 +63,6 @@ export default function ReservationDeclarationReminders({
       });
     }
   };
-  useEffect(() => {
-    let controller: AbortController | undefined;
-    let disposed = false;
-    let timer: number | undefined;
-    const load = async () => {
-      controller?.abort();
-      controller = new AbortController();
-      const request = controller;
-      try {
-        const data = await apiFetch<ReportRemindersResponse>(
-          `/reports/reminders?year=${year}`,
-          { signal: controller.signal },
-        );
-        if (!disposed && !request.signal.aborted) {
-          setReminders(data.reminders);
-          setStale(Boolean(data.stale));
-          setCalculatedAt(data.calculatedAt ?? null);
-          setError(false);
-        }
-      } catch (err) {
-        if (!disposed && !request.signal.aborted && !isAbortError(err)) {
-          setError(true);
-          setReminders([]);
-        }
-      }
-    };
-    const scheduleLoad = () => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => void load(), 250);
-    };
-    scheduleLoad();
-    const onFocus = () => {
-      if (document.visibilityState === "visible") scheduleLoad();
-    };
-    window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", onFocus);
-    return () => {
-      disposed = true;
-      window.clearTimeout(timer);
-      controller?.abort();
-      window.removeEventListener("focus", onFocus);
-      document.removeEventListener("visibilitychange", onFocus);
-    };
-  }, [year, refreshKey, attempt, currentMonth]);
   const visible = reminders.filter(
     (item) => !propertyId || item.propertyIds.includes(propertyId),
   );
@@ -126,7 +73,7 @@ export default function ReservationDeclarationReminders({
         <button
           className="secondary"
           type="button"
-          onClick={() => setAttempt((value) => value + 1)}
+          onClick={retry}
         >
           Réessayer
         </button>
@@ -181,15 +128,7 @@ export default function ReservationDeclarationReminders({
             <span
               className={`reservation-declarations__status${item.status === "review" || item.status === "changed" ? " is-review" : ""}`}
             >
-              {item.stale
-                ? "À actualiser"
-                : item.status === "changed"
-                  ? "Écart à examiner"
-                  : item.status === "review"
-                    ? `${item.reviewCount} à vérifier`
-                    : item.status === "ready"
-                      ? "Prêt à déclarer"
-                      : "À préparer"}
+              {reportReminderStatus(item)}
             </span>
             <div className="reservation-declarations__actions">
               {!stale && item.canCopy && (
@@ -216,7 +155,7 @@ export default function ReservationDeclarationReminders({
               )}
               <Link
                 className="reservation-declarations__open"
-                to={`/rapports/${encodeURIComponent(item.reportId)}?periode=${item.month}`}
+                to={reportReminderHref(item)}
                 aria-label={`Ouvrir ${item.name}, ${item.period}, ${item.recipient}`}
               >
                 Ouvrir <ReportIcon name="arrow" />

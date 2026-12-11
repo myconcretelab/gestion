@@ -10,6 +10,7 @@ import MobileReservationInfoDrawer from "./shared/MobileReservationInfoDrawer";
 import GiteTasksDrawer, { type GiteTaskSummary } from "./shared/GiteTasksDrawer";
 import { TodayCleaningActions, TodayCleaningPerformer } from "./TodayCleaningActions";
 import TodayActionBar, { type TodayAction } from "./TodayActionBar";
+import { useReportReminders } from "../features/finance/reports/reportReminders";
 import { getNextReservationMovement, getParisMovementClock } from "../utils/nextReservationMovement";
 import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
@@ -669,10 +670,11 @@ const WidgetSettingsIcon = () => (
   </svg>
 );
 
-const TodayPage = ({ currentUser, actionBarHost, tasksEnabled }: {
+const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled }: {
   currentUser?: AppUser | null;
   actionBarHost: HTMLDivElement | null;
   tasksEnabled: boolean;
+  reportsEnabled: boolean;
 }) => {
   const bookingSources = useBookingSourceOptions();
   const navigate = useNavigate();
@@ -702,6 +704,7 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled }: {
   const [icalConflictErrors, setIcalConflictErrors] = useState<Record<string, string>>({});
   const [openRevenueMetricId, setOpenRevenueMetricId] = useState<TodayRevenueAverageMetric["id"] | null>(null);
   const [trashNow, setTrashNow] = useState(() => new Date());
+  const { data: reportReminders } = useReportReminders({ enabled: reportsEnabled, currentTimeMs: trashNow.getTime() });
   const [cleaningReadinessBusyId, setCleaningReadinessBusyId] = useState<string | null>(null);
   const [cleaningReadinessUndo, setCleaningReadinessUndo] = useState<GiteCleaningReadiness | null>(null);
   const [taskDrawerGite, setTaskDrawerGite] = useState<{ id: string; name: string; reservationId?: string } | null>(null);
@@ -1590,6 +1593,7 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled }: {
           tasks={taskActions}
           taskCount={taskCount}
           cleaning={cleaningActions}
+          reports={reportReminders}
           movement={nextMovement && movementGite ? {
             icon: getEventIcon(nextMovement.type),
             typeLabel: getMarkerVariantLabel(nextMovement.type),

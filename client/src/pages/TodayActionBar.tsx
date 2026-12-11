@@ -1,10 +1,13 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
+import type { ReportRemindersResponse } from "@contrats/shared";
+import { reportReminderHref, reportReminderStatus } from "../features/finance/reports/reportReminders";
 import HelpPopover from "./shared/HelpPopover";
 import helpDocumentation from "./shared/helpDocumentation";
 import "./todayActionBar.css";
 
-type Group = "tasks" | "cleaning";
-type OpenPanel = { group: "tasks" }
+type Group = "tasks" | "cleaning" | "reports";
+type OpenPanel = { group: "tasks" | "reports" }
   | { group: "cleaning"; actionId?: string; fromShortcut?: boolean };
 
 export type TodayAction = {
@@ -24,6 +27,7 @@ export type TodayAction = {
 const icons = {
   tasks: "M8 5h12M8 12h12M8 19h12M3 5l1 1 2-2M3 12l1 1 2-2M3 19l1 1 2-2",
   cleaning: "M12 2c0 6 3 10 10 10-7 0-10 4-10 10 0-6-3-10-10-10 7 0 10-4 10-10ZM19 3v4m-2-2h4",
+  reports: "M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5M9 12h6m-6 4h6",
   down: "m7 10 5 5 5-5",
   next: "m10 7 5 5-5 5",
   close: "m6 6 12 12M18 6 6 18",
@@ -38,10 +42,17 @@ const Icon = ({ name }: { name: keyof typeof icons }) => (
 
 const compactCount = (count: number) => count > 99 ? "99+" : String(count);
 
-export default function TodayActionBar({ tasks, taskCount, cleaning, movement, undo }: {
+const groupHelp = {
+  tasks: { text: "Choisissez un gîte pour ouvrir sa liste de tâches ou en ajouter une.", href: helpDocumentation("README.md", "urgence-des-tâches-rapides") },
+  cleaning: { text: "Les ménages avec une arrivée aujourd’hui apparaissent en premier. L’heure affichée correspond à l’échéance du ménage.", href: helpDocumentation("README.md", "ménages") },
+  reports: { text: "Choisissez une déclaration pour ouvrir le rapport de la période concernée.", href: helpDocumentation("docs/reports.md", "rappels-dans-réservations") },
+};
+
+export default function TodayActionBar({ tasks, taskCount, cleaning, reports, movement, undo }: {
   tasks: TodayAction[];
   taskCount: number;
   cleaning: TodayAction[];
+  reports: ReportRemindersResponse | null;
   movement?: {
     icon: ReactNode;
     typeLabel: string;
@@ -62,14 +73,20 @@ export default function TodayActionBar({ tasks, taskCount, cleaning, movement, u
   const groupButtons = useRef<Partial<Record<Group, HTMLButtonElement | null>>>({});
   const shortcut = useRef<HTMLButtonElement | null>(null);
   const id = useId();
+  const reportCount = reports?.reminders.length ?? 0;
 
   const groups = [
     { id: "tasks", name: "Tâches", count: taskCount, actions: tasks, show: tasks.length > 0 },
     { id: "cleaning", name: "Ménages", count: cleaning.length, actions: cleaning, show: tasks.length > 0 || cleaning.length > 0 || Boolean(undo) || open?.group === "cleaning" },
+    { id: "reports", name: "Déclarations", count: reportCount, show: reportCount > 0 },
   ] as const;
-  const selected = groups.find((group) => group.id === open?.group);
+  const selected = groups.find((group) => group.show && group.id === open?.group);
   const detail = open?.group === "cleaning" ? cleaning.find((action) => action.id === open.actionId && action.panel) : undefined;
   const anchoredToShortcut = Boolean(detail && open?.group === "cleaning" && open.fromShortcut);
+
+  useEffect(() => {
+    if (reportCount === 0) setOpen((current) => current?.group === "reports" ? null : current);
+  }, [reportCount]);
 
   useLayoutEffect(() => {
     const bar = root.current;
@@ -143,6 +160,7 @@ export default function TodayActionBar({ tasks, taskCount, cleaning, movement, u
     <div
       className="today-action-bar"
       data-movement={movement ? true : undefined}
+      data-reports={reportCount > 0 ? true : undefined}
       ref={root}
       role="group"
       aria-label="Actions du jour"
@@ -175,7 +193,9 @@ export default function TodayActionBar({ tasks, taskCount, cleaning, movement, u
           <strong className="today-action-bar__movement-name">{movement.gite}</strong>
           <strong className="today-action-bar__movement-initials">{movement.initials}</strong>
           <span className="today-action-bar__movement-time">
-            {movement.shortDate ? <span>{movement.shortDate} · </span> : null}
+            {movement.shortDate ? (
+              <span className="today-action-bar__movement-day">{movement.shortDate}<span aria-hidden="true"> · </span></span>
+            ) : null}
             {movement.time}
           </span>
         </button>
@@ -242,20 +262,43 @@ export default function TodayActionBar({ tasks, taskCount, cleaning, movement, u
                 {detail?.panel ? (
                   <button type="button" className="today-action-bar__back" aria-label="Retour aux ménages" onClick={backToList}><Icon name="back" /></button>
                 ) : null}
-                <h2 id={`${id}-heading`} ref={heading} tabIndex={-1}>{detail?.name ?? selected.name}</h2>
+                <h2 id={`${id}-heading`} ref={heading} tabIndex={-1}>
+                  {detail?.name ?? (selected.id === "reports" ? "Déclarations à traiter" : selected.name)}
+                </h2>
                 {!detail ? (
                   <HelpPopover
                     label={selected.name}
-                    documentationHref={helpDocumentation("README.md", selected.id === "cleaning" ? "ménages" : "urgence-des-tâches-rapides")}
+                    documentationHref={groupHelp[selected.id].href}
                   >
-                    {selected.id === "cleaning"
-                      ? "Les ménages avec une arrivée aujourd’hui apparaissent en premier. L’heure affichée correspond à l’échéance du ménage."
-                      : "Choisissez un gîte pour ouvrir sa liste de tâches ou en ajouter une."}
+                    {groupHelp[selected.id].text}
                   </HelpPopover>
                 ) : null}
                 <button type="button" className="today-action-bar__close" aria-label={detail ? "Fermer les actions du ménage" : "Fermer la liste"} onClick={close}><Icon name="close" /></button>
               </div>
-              {detail?.panel ? (
+              {selected.id === "reports" ? (
+                <>
+                  {reports?.stale ? (
+                    <p className="today-action-bar__empty" role="status">
+                      Liste à actualiser. <Link to="/rapports" onClick={close}>Ouvrir les rapports</Link>
+                    </p>
+                  ) : null}
+                  <ul className="today-action-bar__list">
+                    {reports?.reminders.map((item) => (
+                      <li key={item.id}>
+                        <Link className="today-action-bar__report-link" to={reportReminderHref(item)} onClick={close}>
+                          <span className="today-action-bar__initials"><Icon name="reports" /></span>
+                          <span className="today-action-bar__description">
+                            <strong>{item.name}</strong>
+                            <small>{item.period} · {item.recipient}</small>
+                          </span>
+                          <span className="today-action-bar__badge today-action-bar__report-status">{reportReminderStatus(item)}</span>
+                          <Icon name="next" />
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : detail?.panel ? (
                 <div className="today-action-bar__detail" key={detail.id}>
                   <p className="today-action-bar__detail-summary">{detail.panel.summary}</p>
                   {detail.panel.content}

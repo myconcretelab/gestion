@@ -345,6 +345,7 @@ const App = () => {
   const canAccessPage = (page: AppPageId) => !currentUser || currentUser.permissions.isOwner || currentUser.pageAccess.includes(page);
   const canAccessSettings = canAccessPage("settings");
   const moduleEnabled = (module: ModuleKey) => installationConfig?.modules[module] === true;
+  const canAccessReports = canAccessPage("statistics") && moduleEnabled("finances") && canViewAmounts;
   const isContratsSection =
     location.pathname === "/contrats" ||
     location.pathname.startsWith("/contrats/");
@@ -982,6 +983,7 @@ const App = () => {
               currentUser={currentUser}
               actionBarHost={todayActionBarHost}
               tasksEnabled={moduleEnabled("worker_planning")}
+              reportsEnabled={canAccessReports}
             /></PageAccess>} />
             <Route path="/gites" element={<PageAccess allowed={canAccessPage("gites")}><AmountsAccess allowed={canViewAmounts}><GitesPage /></AmountsAccess></PageAccess>} />
             <Route path="/demandes" element={<PageAccess allowed={canAccessPage("booking_requests")}><BookingRequestsPage /></PageAccess>} />
@@ -999,7 +1001,7 @@ const App = () => {
             <Route path="/factures/:id/edition" element={<PageAccess allowed={canAccessPage("invoices")}><AmountsAccess allowed={canViewAmounts}><FactureFormPage /></AmountsAccess></PageAccess>} />
             <Route path="/factures/:id" element={<PageAccess allowed={canAccessPage("invoices")}><AmountsAccess allowed={canViewAmounts}><FactureDetailPage /></AmountsAccess></PageAccess>} />
             <Route path="/reservations/mobile" element={<PageAccess allowed={canAccessPage("reservations")}><MobileReservationEditorPage /></PageAccess>} />
-            <Route path="/reservations" element={<PageAccess allowed={canAccessPage("reservations")}><ReservationsPage reportsEnabled={canAccessPage("statistics") && moduleEnabled("finances") && canViewAmounts} /></PageAccess>} />
+            <Route path="/reservations" element={<PageAccess allowed={canAccessPage("reservations")}><ReservationsPage reportsEnabled={canAccessReports} /></PageAccess>} />
             <Route path="/calendrier" element={<PageAccess allowed={canAccessPage("calendar")}><CalendrierPage /></PageAccess>} />
             <Route path="/planning-relais" element={<Navigate to="/taches" replace />} />
             <Route path="/menages" element={<PageAccess allowed={canAccessPage("planning_relay")}><Navigate to="/taches?view=cleaning" replace /></PageAccess>} />
