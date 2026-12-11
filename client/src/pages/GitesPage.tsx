@@ -18,12 +18,14 @@ import {
 } from "./statistics/statisticsUtils";
 import { getNetAverageMonthlyRevenue } from "./statistics/revenueAverageUtils";
 import { buildGiteNameWithPreposition } from "../utils/giteName";
+import ActionMenu from "./shared/ActionMenu";
 import GiteBillingSiret from "./shared/GiteBillingSiret";
 import ReservationDetailsDrawer from "./shared/ReservationDetailsDrawer";
 import "./shared/reservationDialog.css";
 import "./giteDetails.css";
 
 type NumberInputValue = number | "";
+type GiteDropPosition = "before" | "after";
 type OwnerUserOption = {
   id: string;
   displayName: string;
@@ -229,6 +231,43 @@ const StarIcon = () => (
     <path d="M12 3.5l2.7 5.47 6.03.88-4.36 4.25 1.03 6-5.4-2.84-5.4 2.84 1.03-6-4.36-4.25 6.03-.88L12 3.5z" />
   </svg>
 );
+const GiteClassification = ({ classification }: { classification: Gite["taxe_sejour_config"] }) => {
+  const stars = classification?.classified ? classification.stars : 0;
+  const label = stars > 0
+    ? `${stars} étoile${stars === 1 ? "" : "s"}`
+    : classification?.classified === false ? "Non classé" : "Classement non renseigné";
+
+  return (
+    <span className="gite-details-table__stars" role="img" aria-label={label} title={label}>
+      {stars > 0
+        ? Array.from({ length: stars }, (_, index) => <StarIcon key={index} />)
+        : <span aria-hidden="true">—</span>}
+    </span>
+  );
+};
+const GitePublicationIcon = ({ published }: { published: boolean }) => {
+  const label = published ? "Publié sur le site" : "Non publié sur le site";
+  return (
+    <span className="gite-details-table__publication" data-published={published} role="img" aria-label={label} title={label}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" />
+        <ellipse cx="12" cy="12" rx="4" ry="9" />
+        <path d="M3 12h18" />
+        {!published && (
+          <>
+            <path d="m3 3 18 18" className="gite-details-table__publication-slash" />
+            <path d="m3 3 18 18" />
+          </>
+        )}
+      </svg>
+    </span>
+  );
+};
+
+const giteDropPosition = (event: DragEvent<HTMLTableRowElement>): GiteDropPosition => {
+  const row = event.currentTarget.getBoundingClientRect();
+  return event.clientY < row.top + row.height / 2 ? "before" : "after";
+};
 const EyeOffIcon = () => (
   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
     <path d="M3.28 2.22 2.22 3.28l18.5 18.5 1.06-1.06-4.06-4.06c1.66-1.08 3.05-2.66 4.1-4.66-2.3-4.35-5.6-6.52-9.82-6.52-1.58 0-3.04.3-4.38.9L3.28 2.22zM12 7.1c3.24 0 5.84 1.62 7.83 4.9-.88 1.44-1.95 2.56-3.2 3.36l-2.08-2.08c.3-.56.45-1.19.45-1.86A3.42 3.42 0 0 0 11.58 8c-.67 0-1.3.15-1.86.45L8.84 7.57c.98-.31 2.03-.47 3.16-.47z" />
@@ -1659,7 +1698,7 @@ const GitesPage = () => {
   const [exportingGites, setExportingGites] = useState(false);
   const [importingEquipmentInfo, setImportingEquipmentInfo] = useState(false);
   const [draggedId, setDraggedId] = useState<string | null>(null);
-  const [dragOverId, setDragOverId] = useState<string | null>(null);
+  const [dragTarget, setDragTarget] = useState<{ id: string; position: GiteDropPosition } | null>(null);
   const [reordering, setReordering] = useState(false);
   const [placeholders, setPlaceholders] = useState<ReservationPlaceholder[]>([]);
   const [ownerUsers, setOwnerUsers] = useState<OwnerUserOption[]>([]);
@@ -2133,37 +2172,41 @@ const GitesPage = () => {
   };
 
   const handleDragStart = (event: DragEvent<HTMLButtonElement>, id: string) => {
-    if (reordering) return;
+    if (reordering) {
+      event.preventDefault();
+      return;
+    }
     setDraggedId(id);
-    setDragOverId(id);
+    setDragTarget(null);
     event.dataTransfer.effectAllowed = "move";
     event.dataTransfer.setData("text/plain", id);
   };
 
-  const handleDragOver = (event: DragEvent<HTMLElement>, targetId: string) => {
-    if (reordering) return;
-    const sourceId = draggedId ?? event.dataTransfer.getData("text/plain");
-    if (!sourceId || sourceId === targetId) return;
+  const handleDragOver = (event: DragEvent<HTMLTableRowElement>, targetId: string) => {
+    if (reordering || !draggedId) return;
+    if (draggedId === targetId) {
+      setDragTarget(null);
+      return;
+    }
     event.preventDefault();
     event.dataTransfer.dropEffect = "move";
-    if (dragOverId !== targetId) setDragOverId(targetId);
+    const position = giteDropPosition(event);
+    setDragTarget((current) => current?.id === targetId && current.position === position
+      ? current
+      : { id: targetId, position });
   };
 
-  const handleDrop = async (event: DragEvent<HTMLElement>, targetId: string) => {
-    event.preventDefault();
-    if (reordering) return;
-    const sourceId = draggedId ?? event.dataTransfer.getData("text/plain");
-    setDraggedId(null);
-    setDragOverId(null);
-    if (!sourceId || sourceId === targetId) return;
-
+  const reorderGites = async (sourceId: string, targetId: string, position: GiteDropPosition) => {
+    if (reordering || sourceId === targetId) return;
     const fromIndex = gites.findIndex((gite) => gite.id === sourceId);
     const targetIndex = gites.findIndex((gite) => gite.id === targetId);
-    if (fromIndex < 0 || targetIndex < 0 || fromIndex === targetIndex) return;
+    if (fromIndex < 0 || targetIndex < 0) return;
+    const insertionIndex = targetIndex + Number(position === "after") - Number(fromIndex < targetIndex);
+    if (insertionIndex === fromIndex) return;
 
     const reordered = [...gites];
     const [moved] = reordered.splice(fromIndex, 1);
-    reordered.splice(targetIndex, 0, moved);
+    reordered.splice(insertionIndex, 0, moved);
     setGites(reordered);
 
     setReordering(true);
@@ -2175,8 +2218,9 @@ const GitesPage = () => {
       });
       setGites(updated);
     } catch (err: any) {
+      setGites(gites);
       setError(err.message);
-      await load();
+      await load().catch(() => undefined);
     } finally {
       setReordering(false);
     }
@@ -2184,7 +2228,22 @@ const GitesPage = () => {
 
   const handleDragEnd = () => {
     setDraggedId(null);
-    setDragOverId(null);
+    setDragTarget(null);
+  };
+
+  const handleDrop = (event: DragEvent<HTMLTableRowElement>, targetId: string) => {
+    if (!draggedId) return;
+    event.preventDefault();
+    handleDragEnd();
+    void reorderGites(draggedId, targetId, giteDropPosition(event));
+  };
+
+  const handleReorderKey = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    event.preventDefault();
+    const direction = event.key === "ArrowUp" ? -1 : 1;
+    const target = gites[index + direction];
+    if (target) void reorderGites(gites[index].id, target.id, direction === -1 ? "before" : "after");
   };
 
   const save = async (closeAfterSave = false) => {
@@ -2852,27 +2911,32 @@ const GitesPage = () => {
                 <th scope="col">Adresse</th>
                 <th scope="col">Capacité</th>
                 <th scope="col">Propriétaire</th>
-                <th scope="col">Réservations</th>
-                <th scope="col">Contrats</th>
-                <th scope="col">Factures</th>
+                <th scope="col">Classement</th>
                 <th scope="col">Site</th>
                 {canEdit && <th scope="col">Actions</th>}
               </tr>
             </thead>
-            <tbody>
+            <tbody
+              onDragLeave={(event) => {
+                if (dragTarget && !(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) {
+                  setDragTarget(null);
+                }
+              }}
+            >
               {gites.map((gite, index) => {
                 const primaryPhoto = gite.photos?.find((photo) => photo.is_primary) ?? gite.photos?.[0];
                 return (
                   <tr
                     key={gite.id}
-                    className={draggedId === gite.id ? "table-row--dragging" : dragOverId === gite.id ? "table-row--drag-over" : undefined}
+                    className={draggedId === gite.id ? "table-row--dragging" : undefined}
+                    data-drop-position={dragTarget?.id === gite.id ? dragTarget.position : undefined}
                     onClick={(event) => {
                       if (event.target instanceof Element && event.target.closest("button")) return;
                       event.currentTarget.querySelector<HTMLButtonElement>(".gite-details-table__name")?.focus({ preventScroll: true });
                       selectGite(gite.id);
                     }}
                     onDragOver={canEdit ? (event) => handleDragOver(event, gite.id) : undefined}
-                    onDrop={canEdit ? (event) => void handleDrop(event, gite.id) : undefined}
+                    onDrop={canEdit ? (event) => handleDrop(event, gite.id) : undefined}
                   >
                     <td>
                       <button type="button" className="gite-details-table__name" aria-haspopup="dialog" onClick={() => selectGite(gite.id)}>
@@ -2887,33 +2951,36 @@ const GitesPage = () => {
                     <td>{formatAddressLabel(gite) || "—"}</td>
                     <td>{gite.capacite_max}</td>
                     <td>{formatManagerLabel(gite)}</td>
-                    <td>{gite.reservations_count ?? 0}</td>
-                    <td>{gite.contrats_count ?? 0}</td>
-                    <td>{gite.factures_count ?? 0}</td>
-                    <td>{gite.public_is_published ? "Publié" : "Non publié"}</td>
+                    <td><GiteClassification classification={gite.taxe_sejour_config} /></td>
+                    <td><GitePublicationIcon published={Boolean(gite.public_is_published)} /></td>
                     {canEdit && (
                       <td className="table-actions-cell">
-                        <div className="gites-tools">
+                        <div className="gite-details-table__actions">
                           <button
                             type="button"
-                            className="drag-handle"
+                            className="gite-details-table__handle"
                             draggable={!reordering}
                             onDragStart={(event) => handleDragStart(event, gite.id)}
                             onDragEnd={handleDragEnd}
+                            onKeyDown={(event) => handleReorderKey(event, index)}
                             aria-label={`Réorganiser ${gite.nom}`}
+                            aria-keyshortcuts="ArrowUp ArrowDown"
+                            aria-disabled={reordering}
                             title="Glisser pour réorganiser"
-                            disabled={reordering}
                           >
-                            ≡
-                          </button>
-                          <button type="button" className="table-action table-action--neutral" onClick={() => void duplicate(gite.id)}>
-                            Dupliquer
-                          </button>
-                          <button type="button" className="table-action table-action--icon gite-details-table__delete" onClick={() => void remove(gite)} aria-label={`Supprimer ${gite.nom}`}>
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
-                              <path d="M9 3h6m-9 3h12m-10 0 1 14h6l1-14M10 10v6m4-6v6" />
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
+                              <path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" />
                             </svg>
                           </button>
+                          <ActionMenu
+                            ariaLabel={`Actions pour ${gite.nom}`}
+                            context={gite.nom}
+                            disabled={reordering}
+                            items={[
+                              { id: "duplicate", label: "Dupliquer", icon: "copy", onSelect: () => void duplicate(gite.id) },
+                              { id: "delete", label: "Supprimer", icon: "trash", danger: true, separatorBefore: true, onSelect: () => void remove(gite) },
+                            ]}
+                          />
                         </div>
                       </td>
                     )}
@@ -2921,7 +2988,7 @@ const GitesPage = () => {
                 );
               })}
               {gites.length === 0 && (
-                <tr><td colSpan={canEdit ? 9 : 8}>{gitesLoaded ? "Aucun gîte pour le moment." : error ? "Chargement impossible." : "Chargement des hébergements…"}</td></tr>
+                <tr><td colSpan={canEdit ? 7 : 6}>{gitesLoaded ? "Aucun gîte pour le moment." : error ? "Chargement impossible." : "Chargement des hébergements…"}</td></tr>
               )}
             </tbody>
           </table>

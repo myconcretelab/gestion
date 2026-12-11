@@ -2,9 +2,37 @@
   cursor: pointer;
 }
 
-.gite-details-table tbody tr:is(:hover, :focus-within) td,
-.gite-details-table tbody tr.table-row--drag-over td {
+.gite-details-table tbody tr:is(:hover, :focus-within) {
+  --gite-row-background: var(--primary-soft);
+}
+
+.gite-details-table tbody tr:is(:hover, :focus-within) td {
+  background: var(--gite-row-background);
+}
+
+.gite-details-table tbody tr[data-drop-position] {
+  position: relative;
+}
+
+.gite-details-table tbody tr[data-drop-position]::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset-inline: 1px;
+  height: 12px;
+  box-sizing: border-box;
+  border: 2px dashed var(--primary-ink);
+  border-radius: 5px;
   background: var(--primary-soft);
+  pointer-events: none;
+}
+
+.gite-details-table tbody tr[data-drop-position="before"]::after {
+  inset-block-start: 1px;
+}
+
+.gite-details-table tbody tr[data-drop-position="after"]::after {
+  inset-block-end: 1px;
 }
 
 .gite-details-table__name {
@@ -38,13 +66,68 @@
   object-fit: cover;
 }
 
-.gite-details-table__delete svg {
-  width: 15px;
-  height: 15px;
+.gite-details-table__stars,
+.gite-details-table__publication,
+.gite-details-table__actions {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
 }
 
-.gite-details-table .gites-tools {
-  flex-wrap: nowrap;
+.gite-details-table__stars {
+  gap: 2px;
+}
+
+.gite-details-table__stars svg {
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+
+.gite-details-table__publication[data-published="false"] {
+  color: var(--muted);
+}
+
+.gite-details-table__publication svg,
+.gite-details-table__handle svg {
+  width: 20px;
+  height: 20px;
+}
+
+.gite-details-table__publication-slash {
+  stroke: var(--gite-row-background, var(--card));
+  stroke-width: 4.5;
+}
+
+.gite-details-table__actions {
+  gap: 8px;
+}
+
+.gite-details-table__handle {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+  cursor: grab;
+}
+
+.gite-details-table__handle:hover {
+  color: var(--ink);
+  transform: none;
+  box-shadow: none;
+}
+
+.gite-details-table__handle:active {
+  cursor: grabbing;
+}
+
+.gite-details-table__handle[aria-disabled="true"] {
+  cursor: wait;
 }
 
 .gite-details-dialog .reservation-dialog__summary-item {
