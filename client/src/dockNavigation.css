@@ -186,23 +186,67 @@ html[data-template] .app .topbar.topbar--dock {
   }
 }
 @media (max-width: 600px) {
+  :root {
+    --mobile-nav-height: 54px;
+    --mobile-nav-bottom: calc(10px + var(--safe-area-bottom));
+    --mobile-nav-clearance: calc(var(--mobile-nav-bottom) + var(--mobile-nav-height) + 10px);
+    --mobile-notice-top: calc(var(--topbar-sticky-offset) + env(safe-area-inset-top, 0px) + 12px);
+  }
   .app .topbar.topbar--dock,
   html[data-template] .app .topbar.topbar--dock { min-height: 56px; }
   .app .topbar.topbar--dock:has(.dock-header-actions:not(:empty)),
   html[data-template] .app .topbar.topbar--dock:has(.dock-header-actions:not(:empty)) { padding-inline: 10px; }
   .nav-dock {
     top: auto;
-    bottom: calc(10px + var(--safe-area-bottom) + var(--viewport-offset-bottom));
+    bottom: calc(var(--mobile-nav-bottom) + var(--viewport-offset-bottom));
     left: 8px;
     right: 8px;
     width: max-content;
     max-width: calc(100vw - 16px);
     margin-inline: auto;
   }
-  .nav-dock__rail { flex-direction: row; gap: 3px; width: auto; max-width: 100%; max-height: none; padding: 5px; overflow-x: auto; }
+  .nav-dock__rail { flex-direction: row; gap: 3px; width: auto; max-width: 100%; height: var(--mobile-nav-height); max-height: none; padding: 5px; overflow-x: auto; }
   .nav-dock__separator { width: 1px; height: 24px; }
   .nav-dock__button { width: clamp(38px, calc((100vw - 50px) / 7), 42px); }
   .nav-dock__button:hover { transform: none; }
   .app > .content,
   .app > .content:has(.settings-page--dock) { padding-bottom: calc(90px + var(--safe-area-bottom)); }
+
+  .app :is(.mobile-reservation-actions, .calendar-quick-create-bar, .app-sync-notice, .rp-toast) {
+    bottom: calc(var(--mobile-nav-clearance) + var(--viewport-offset-bottom));
+  }
+
+  .app .mobile-reservation-actions__panel {
+    --panel-top-clearance: 12px;
+    display: flex;
+    flex-direction: column;
+    max-height: calc(var(--app-height) - var(--mobile-nav-clearance) - var(--panel-top-clearance));
+  }
+
+  .app:has(> .app-sync-notice) .mobile-reservation-actions__panel {
+    --panel-top-clearance: clamp(
+      12px,
+      calc(var(--app-height) - var(--mobile-nav-clearance) - 240px),
+      calc(var(--mobile-notice-top) + 72px)
+    );
+  }
+
+  .app .mobile-reservation-actions__body {
+    flex: 0 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .mobile-reservation-actions__panel > :is(.mobile-reservation-actions__header, .mobile-reservation-actions__buttons, .mobile-reservation-actions__choices) {
+    flex: none;
+  }
+
+  .app :is(.app-sync-notice, .rp-toast) { pointer-events: none; }
+
+  .app:has(.mobile-reservation-actions, .calendar-quick-create-bar, .nav-dock__flyout) > .app-sync-notice {
+    top: var(--mobile-notice-top);
+    bottom: auto;
+    z-index: 45;
+  }
 }
