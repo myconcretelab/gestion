@@ -42,7 +42,7 @@ const groups = {
     { title: "Déclarations", links: [{ to: "/rapports", icon: "reports" }] },
   ],
   gestion: [
-    { title: "Biens et tarifs", links: [{ to: "/gites", icon: "gites" }, { to: "/tarifs", icon: "rates" }] },
+    { title: "Tarifs", links: [{ to: "/tarifs", icon: "rates" }] },
     { title: "Dépenses", links: [{ to: "/frais-professionnels", icon: "expenses" }, { to: "/frais-personnels", icon: "expenses" }] },
     { title: "Opérations", links: [{ to: "/taches", icon: "tasks" }, { to: "/interventions", icon: "interventions" }] },
   ],

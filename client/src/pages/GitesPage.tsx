@@ -2715,6 +2715,7 @@ const GitesPage = () => {
       {searchParams.get("back")?.startsWith("/rapports/") && <Link className="reservation-ledger-back" to={searchParams.get("back")!}>← Revenir au rapport</Link>}
       <div className="gites-listing-shell">
         <div className="gites-header gites-header--listing">
+          <h1 className="section-title">Hébergements</h1>
           <div className="gites-tools">
             <button type="button" className="gites-primary-action" onClick={startCreate} disabled={loading}>
               Nouveau gîte

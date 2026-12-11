@@ -24,7 +24,7 @@ const groups = [
   { id: "today", label: "Aujourd’hui", icon: "home", to: "/aujourdhui" },
   { id: "stays", label: "Séjours", icon: "calendar", links: ["/calendrier", "/multicalendrier", "/reservations", "/demandes"] },
   { id: "documents", label: "Documents", icon: "documents", links: ["/devis", "/contrats", "/factures"] },
-  { id: "operations", label: "Exploitation", icon: "grid", links: ["/taches", "/interventions", "/gites", "/tarifs"] },
+  { id: "operations", label: "Exploitation", icon: "grid", links: ["/taches", "/interventions", "/tarifs"] },
   { id: "finances", label: "Finances", icon: "wallet", links: ["/frais-professionnels", "/frais-personnels", "/statistiques", "/rapports"] },
   { id: "settings", label: "Paramètres", icon: "settings", links: ["/parametres"] },
   { id: "account", label: "Compte", icon: "user", links: ["/compte/apparence"] },

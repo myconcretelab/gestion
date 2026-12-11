@@ -2,7 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useState, type ReactNode } from
 import { Route, Routes, Navigate, useLocation } from "react-router-dom";
 import { DockNavigation } from "./DockNavigation";
 import SettingsShell from "./pages/settings/SettingsShell";
-import { getSettingsMenu, notificationChannelsPath } from "./pages/settings/settingsNavigation";
+import { getSettingsMenu, lodgingSettingsPath, notificationChannelsPath } from "./pages/settings/settingsNavigation";
 import { apiFetch, ApiError, isAbortError } from "./utils/api";
 import { AUTH_REQUIRED_EVENT, setCurrentAuthUser, type AppPageId, type AppUser, type ServerAuthSession } from "./utils/auth";
 import { APP_NOTICE_EVENT, type AppNotice } from "./utils/appNotices";
@@ -345,6 +345,7 @@ const App = () => {
   const canWrite = currentUser?.permissions.canWrite ?? true;
   const canAccessPage = (page: AppPageId) => !currentUser || currentUser.permissions.isOwner || currentUser.pageAccess.includes(page);
   const canAccessSettings = canAccessPage("settings");
+  const canAccessLodging = canAccessPage("gites") && canViewAmounts;
   const moduleEnabled = (module: ModuleKey) => installationConfig?.modules[module] === true;
   const canAccessCalendars = canAccessPage("calendar") && moduleEnabled("reservations");
   const canAccessReports = canAccessPage("statistics") && moduleEnabled("finances") && canViewAmounts;
@@ -457,10 +458,10 @@ const App = () => {
       module: "invoices" as const,
     },
     {
-      to: "/gites",
+      to: lodgingSettingsPath,
       pageId: "gites" as const,
-      label: "Gîtes",
-      isActive: location.pathname === "/gites" || location.pathname.startsWith("/gites/"),
+      label: "Hébergements",
+      isActive: location.pathname === lodgingSettingsPath,
       requiresAmounts: true,
     },
     {
@@ -971,6 +972,7 @@ const App = () => {
           search: location.search,
           canAccessSettings,
           canAccessWidgets: canAccessPage("today"),
+          canAccessLodging,
           isOwner: currentUser?.permissions.isOwner === true,
         })}
         renderLabel={renderNavLabel}
@@ -996,7 +998,7 @@ const App = () => {
               calendarShortcutsEnabled={canAccessCalendars}
               smsEnabled={moduleEnabled("sms")}
             /></PageAccess>} />
-            <Route path="/gites" element={<PageAccess allowed={canAccessPage("gites")}><AmountsAccess allowed={canViewAmounts}><GitesPage /></AmountsAccess></PageAccess>} />
+            <Route path="/gites" element={<Navigate to={{ pathname: lodgingSettingsPath, search: location.search, hash: location.hash }} replace />} />
             <Route path="/demandes" element={<PageAccess allowed={canAccessPage("booking_requests")}><BookingRequestsPage /></PageAccess>} />
             <Route path="/demandes/:requestId" element={<PageAccess allowed={canAccessPage("booking_requests")}><BookingRequestDetailPage /></PageAccess>} />
             <Route path="/contrats" element={<PageAccess allowed={canAccessPage("contracts")}><AmountsAccess allowed={canViewAmounts}><ContratsListPage /></AmountsAccess></PageAccess>} />
@@ -1033,8 +1035,9 @@ const App = () => {
             <Route path="/parametres/apparence" element={<Navigate to="/compte/apparence" replace />} />
             <Route path="/compte/apparence" element={<div className="settings-page"><div className="settings-content"><AppearanceSettings /></div></div>} />
             <Route path="/parametres/widgets" element={<PageAccess allowed={canAccessPage("today")}><SettingsPage currentUser={currentUser} onAuthSessionUpdated={(session) => { setCurrentAuthUser(session.user); setAuthSession(session); }} /></PageAccess>} />
+            <Route path={lodgingSettingsPath} element={<PageAccess allowed={canAccessPage("gites")}><AmountsAccess allowed={canViewAmounts}><GitesPage /></AmountsAccess></PageAccess>} />
             <Route path="/parametres/canaux-reservation" element={<PageAccess allowed={canAccessPage("settings")}><SettingsShell><BookingChannelSettings icalEnabled={moduleEnabled("ical") && (!isAuthRequired || currentUser?.permissions.isOwner === true)} /></SettingsShell></PageAccess>} />
-            {(["organisation", "entreprises", "hebergements", "documents", "canaux", "connexions", "equipe-acces", "donnees", "systeme"] as const).map((section) => (
+            {(["organisation", "entreprises", "documents", "canaux", "connexions", "equipe-acces", "donnees", "systeme"] as const).map((section) => (
               <Route key={section} path={`/parametres/${section}`} element={<PageAccess allowed={canAccessPage("settings")}><ProductSettingsPage /></PageAccess>} />
             ))}
             <Route path="/parametres/telegram" element={<Navigate to={notificationChannelsPath} replace />} />

@@ -1,3 +1,6 @@
+const lodgingSettingsSegment = "hebergements";
+export const lodgingSettingsPath = `/parametres/${lodgingSettingsSegment}`;
+
 const settingsCategories = [
   {
     label: "Organisation",
@@ -17,6 +20,7 @@ const settingsCategories = [
   {
     label: "Hébergements",
     pages: [
+      { label: "Hébergements", path: lodgingSettingsSegment },
       { label: "Canaux de réservation", path: "canaux-reservation" },
       { label: "Règlements", path: "reglements" },
       { label: "Taxe de séjour", path: "taxe-sejour" },
@@ -82,12 +86,14 @@ export function getSettingsMenu({
   search,
   canAccessSettings,
   canAccessWidgets,
+  canAccessLodging,
   isOwner,
 }: {
   pathname: string;
   search: string;
   canAccessSettings: boolean;
   canAccessWidgets: boolean;
+  canAccessLodging: boolean;
   isOwner: boolean;
 }): SettingsMenuItem[] {
   const segment = pathname.startsWith("/parametres/") ? pathname.split("/")[2] : "";
@@ -95,7 +101,10 @@ export function getSettingsMenu({
 
   return settingsCategories.flatMap<SettingsMenuItem>(({ label, pages }) => {
     const children = pages.flatMap<SettingsMenuItem>(({ label, path }) => {
-      if (path === "widgets" ? !canAccessWidgets : !canAccessSettings) return [];
+      const canAccessPage = path === lodgingSettingsSegment ? canAccessLodging
+        : path === "widgets" ? canAccessWidgets
+        : canAccessSettings;
+      if (!canAccessPage) return [];
       if ((path === "utilisateurs" || path === "notifications") && !isOwner) return [];
 
       const isActive = activePage === path;
@@ -113,7 +122,9 @@ export function getSettingsMenu({
     });
 
     if (children.length === 0) return [];
-    if (children.length === 1 && "to" in children[0]) return [{ ...children[0], label }];
+    if (children.length === 1 && "to" in children[0] && children[0].to !== lodgingSettingsPath) {
+      return [{ ...children[0], label }];
+    }
     return [{ label, isActive: children.some((item) => item.isActive), children }];
   });
 }

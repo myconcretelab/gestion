@@ -8,7 +8,7 @@ export const APP_PAGES = [
   { id: "planning_relay", label: "Ménages" },
   { id: "contracts", label: "Contrats" },
   { id: "invoices", label: "Factures" },
-  { id: "gites", label: "Gîtes" },
+  { id: "gites", label: "Hébergements" },
   { id: "professional_expenses", label: "Frais professionnels" },
   { id: "personal_expenses", label: "Frais personnels" },
   { id: "statistics", label: "Statistiques" },

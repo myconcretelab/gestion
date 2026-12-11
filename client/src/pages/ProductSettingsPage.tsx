@@ -5,13 +5,12 @@ import SettingsShell from "./settings/SettingsShell";
 import FiscalEntitiesSettings from "./settings/FiscalEntitiesSettings";
 
 const sections = [
-  ["organisation", "Organisation"], ["hebergements", "Hébergements"], ["documents", "Documents"],
+  ["organisation", "Organisation"], ["documents", "Documents"],
   ["canaux", "Canaux de communication"], ["connexions", "Connexions"], ["equipe-acces", "Équipe et accès"],
   ["donnees", "Données et sauvegardes"], ["systeme", "Système et diagnostics"], ["entreprises", "Entreprises"],
 ] as const;
 
 const overviewRedirects: Record<string, string> = {
-  hebergements: "reglements",
   documents: "emails",
   canaux: "emails",
   "equipe-acces": "utilisateurs",

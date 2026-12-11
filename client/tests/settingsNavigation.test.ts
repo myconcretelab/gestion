@@ -7,6 +7,7 @@ const owner = {
   search: "",
   canAccessSettings: true,
   canAccessWidgets: true,
+  canAccessLodging: true,
   isOwner: true,
 };
 
@@ -60,8 +61,25 @@ test("le sous-menu Notifications prend en compte l’onglet dans l’URL", () =>
   ]);
 });
 
+test("la page Hébergements figure en tête de sa rubrique avec ses propres droits", () => {
+  const pathname = "/parametres/hebergements";
+  const lodgingLink = { label: "Hébergements", to: pathname, isActive: true };
+  const menu = getSettingsMenu({ ...owner, pathname });
+  const lodging = submenu(menu, "Hébergements");
+  assert.equal(lodging.isActive, true);
+  assert.deepEqual(lodging.children[0], lodgingLink);
+  assert.equal(lodging.children.some((item) => "to" in item && item.to === "/parametres/reglements"), true);
+
+  const lodgingOnly = getSettingsMenu({
+    ...owner, pathname, isOwner: false, canAccessSettings: false, canAccessWidgets: false,
+  });
+  assert.deepEqual(submenu(lodgingOnly, "Hébergements").children, [lodgingLink]);
+  const settingsOnly = getSettingsMenu({ ...owner, pathname, isOwner: false, canAccessLodging: false });
+  assert.equal(submenu(settingsOnly, "Hébergements").children.some((item) => "to" in item && item.to === pathname), false);
+});
+
 test("le dock expose les réglages selon les droits de la session", () => {
-  const limited = { ...owner, isOwner: false, canAccessSettings: false };
+  const limited = { ...owner, isOwner: false, canAccessSettings: false, canAccessLodging: false };
   assert.deepEqual(getSettingsMenu({ ...limited, pathname: "/parametres/widgets" }), [
     { label: "Personnalisation", to: "/parametres/widgets", isActive: true },
   ]);
