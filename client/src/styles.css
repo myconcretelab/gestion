@@ -1272,11 +1272,64 @@ body.app-scroll-locked {
   line-height: 1;
 }
 
-.today-section-head--calendar {
+.today-section-head.today-section-head--calendar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "heading occupation" "period occupation";
+  align-items: center;
+  gap: 5px 12px;
   margin-bottom: 18px;
 }
 
+.today-calendar-heading {
+  grid-area: heading;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.today-calendar-heading .section-title {
+  margin: 0;
+}
+
+.today-calendar-period {
+  grid-area: period;
+}
+
+.today-calendar-shortcuts {
+  display: flex;
+  gap: 5px;
+}
+
+.today-calendar-shortcuts a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: .75rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.today-calendar-shortcuts a:hover,
+.today-calendar-shortcuts a:focus-visible {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+
+.today-calendar-shortcuts a:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
 .today-calendar-occupation {
+  grid-area: occupation;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -18703,9 +18756,9 @@ button.personal-expenses-status:disabled {
     grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
   }
 
-  .today-section-head--calendar {
-    align-items: stretch;
-    gap: 12px;
+  .today-section-head.today-section-head--calendar {
+    grid-template-areas: "heading heading" "period occupation";
+    gap: 5px 8px;
   }
 
   .today-calendar-occupation {

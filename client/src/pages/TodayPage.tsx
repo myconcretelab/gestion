@@ -14,7 +14,7 @@ import { useReportReminders } from "../features/finance/reports/reportReminders"
 import { getNextReservationMovement, getParisMovementClock } from "../utils/nextReservationMovement";
 import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { OccupationGaugeDial } from "./statistics/components/OccupationGauge";
 import MobileReservationActionsBar from "./shared/MobileReservationActionsBar";
 import ReservationOptionBadges from "./shared/ReservationOptionBadges";
@@ -670,11 +670,12 @@ const WidgetSettingsIcon = () => (
   </svg>
 );
 
-const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled }: {
+const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, calendarShortcutsEnabled }: {
   currentUser?: AppUser | null;
   actionBarHost: HTMLDivElement | null;
   tasksEnabled: boolean;
   reportsEnabled: boolean;
+  calendarShortcutsEnabled: boolean;
 }) => {
   const bookingSources = useBookingSourceOptions();
   const navigate = useNavigate();
@@ -1637,11 +1638,17 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled }:
       ) : null}
       <section className="today-calendar-card">
         <div className="today-section-head today-section-head--calendar">
-          <div>
-            <div className="section-title">Calendrier</div>
-            <div className="field-hint">
-              {totalDays} jours glissants · {gites.length} gîte{gites.length > 1 ? "s" : ""}
-            </div>
+          <div className="today-calendar-heading">
+            <h2 className="section-title">Calendrier</h2>
+            {calendarShortcutsEnabled && (
+              <nav className="today-calendar-shortcuts" aria-label="Raccourcis calendrier">
+                <Link to="/calendrier">Calendrier</Link>
+                <Link to="/multicalendrier">Multicalendrier</Link>
+              </nav>
+            )}
+          </div>
+          <div className="field-hint today-calendar-period">
+            {totalDays} jours glissants · {gites.length} gîte{gites.length > 1 ? "s" : ""}
           </div>
           <div className="today-calendar-occupation">
             <div className="today-calendar-occupation__copy">
