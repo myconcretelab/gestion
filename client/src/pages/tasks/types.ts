@@ -15,6 +15,7 @@ export type ActionTask = {
   assignee_id: string | null;
   assignee_name: string | null;
   status: ActionStatus;
+  show_in_todo?: boolean;
   starts_at: string;
   due_at: string;
   updated_at?: string;
@@ -25,6 +26,10 @@ export type ActionTask = {
   compensation_amount: number | null;
   spent_minutes: number | null;
 };
+
+export const isTaskInTodo = (task: Pick<ActionTask, "status" | "show_in_todo">) =>
+  task.status !== "done" && task.show_in_todo !== false;
+
 export type ActionTemplate = {
   id: string;
   gite_id: string;

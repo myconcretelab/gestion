@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import prisma from "../db/prisma.js";
+import { isActionTaskInTodo } from "../services/actionTasks.js";
 import { readTraceabilityLog } from "../services/importLog.js";
 import {
   getIcalConflictRecord,
@@ -31,7 +32,7 @@ import { notifyGiteChecked } from "../services/ownerNotificationEvents.js";
 import { getAuthenticatedAppUser } from "../services/serverAuth.js";
 import { canManageCleaning, doesCleaningRequireCheck, getCleaningTaskForDeparture, listCleaningTasksForDepartures, parisWallTime, setCleaningTaskReadiness, syncCleaningTasks } from "../services/cleaningTasks.js";
 import { isModuleEnabled } from "../services/installationConfig.js";
-import { isActiveCleaningWorker } from "../services/userInterventions.js";
+import { isActiveCleaningWorker, toParisIsoDate } from "../services/userInterventions.js";
 import { cancelIntervention, previewInterventionCancellation } from "../services/interventionCancellation.js";
 import { fromJsonString } from "../utils/jsonFields.js";
 import { toNumber } from "../utils/money.js";
@@ -567,9 +568,11 @@ router.get("/overview/primary", async (req, res, next) => {
       : [];
     const openActionTasks = await prisma.actionTask.findMany({
       where: { status: { not: "done" } },
-      select: { gite_id: true, category: true },
+      select: { gite_id: true, category: true, title: true, status: true, starts_at: true },
     });
+    const todayInParis = toParisIsoDate(new Date());
     const taskSummariesByGite = openActionTasks.reduce<Record<string, { short_open: number; long_open: number }>>((summary, task) => {
+      if (!isActionTaskInTodo(task, todayInParis)) return summary;
       const current = summary[task.gite_id] ?? { short_open: 0, long_open: 0 };
       if (task.category === "long") current.long_open += 1;
       else current.short_open += 1;

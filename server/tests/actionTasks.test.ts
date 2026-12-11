@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { ACTION_TASK_SHORTCUTS, actionWindow, summarizeActionTasks, syncActionTasks } from "../src/services/actionTasks.js";
+import { ACTION_TASK_SHORTCUTS, actionWindow, isActionTaskInTodo, summarizeActionTasks, syncActionTasks } from "../src/services/actionTasks.js";
 import { parseRotationAssignees, rotationAssigneeAt } from "../src/services/assignmentRules.js";
+import { toParisIsoDate } from "../src/services/userInterventions.js";
 import prisma from "../src/db/prisma.js";
 
 test("une action peut être prévue la veille d'une arrivée en heure de Paris", () => {
@@ -21,11 +22,24 @@ test("le tour de rôle suit l'ordre défini et revient au début", () => {
 
 test("les tâches courtes et longues ont des compteurs distincts", () => {
   assert.deepEqual(summarizeActionTasks([
-    { category: "short", status: "planned" },
-    { category: "short", status: "in_progress" },
-    { category: "long", status: "planned" },
-    { category: "short", status: "done" },
+    { category: "short", status: "planned", show_in_todo: true },
+    { category: "short", status: "in_progress", show_in_todo: true },
+    { category: "long", status: "planned", show_in_todo: true },
+    { category: "short", status: "planned", show_in_todo: false },
+    { category: "short", status: "done", show_in_todo: false },
   ]), { open_short: 2, open_long: 1, completed: 1 });
+});
+
+test("une préparation apparaît dès minuit à Paris, puis reste à faire jusqu’à sa réalisation", () => {
+  const task = { title: "Préparations de gîte", status: "planned", starts_at: new Date("2026-12-22T08:00:00Z") };
+  const before = toParisIsoDate(new Date("2026-12-21T22:59:59Z"));
+  const atMidnight = toParisIsoDate(new Date("2026-12-21T23:00:00Z"));
+  assert.equal(isActionTaskInTodo(task, before), false);
+  assert.equal(isActionTaskInTodo(task, atMidnight), true);
+  assert.equal(isActionTaskInTodo(task, "2026-12-23"), true);
+  assert.equal(isActionTaskInTodo({ ...task, status: "done" }, atMidnight), false);
+  assert.equal(isActionTaskInTodo({ ...task, title: "Préparation de gîte" }, before), false);
+  assert.equal(isActionTaskInTodo({ ...task, title: "Paniers" }, before), true);
 });
 
 test("les raccourcis essentiels sont disponibles en ajout rapide", () => {

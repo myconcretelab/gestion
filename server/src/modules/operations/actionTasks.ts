@@ -18,6 +18,7 @@ import { readTaskShortcuts, resolveTaskShortcut, saveTaskShortcuts, taskShortcut
 import { readTaskReminderSettings, saveTaskReminderSettings, taskReminderSettingsSchema } from "../../services/taskReminderSettings.js";
 import { taskUrgencyData, validateTaskUrgency } from "../../services/taskUrgency.js";
 import { readTelegramNotificationConfig } from "../../services/telegramNotifications.js";
+import { toParisIsoDate } from "../../services/userInterventions.js";
 import { env } from "../../config/env.js";
 
 const router = Router();
@@ -133,8 +134,9 @@ router.get("/", async (req, res, next) => {
     ]);
     const giteById = new Map(gites.map((item) => [item.id, item.nom]));
     const userById = new Map(users.map((item) => [item.id, item.display_name]));
+    const todayInParis = toParisIsoDate(today);
     return res.json({
-      tasks: tasks.map((task) => serializeActionTask(task, { gite: giteById.get(task.gite_id), assignee: userById.get(task.assignee_id ?? ""), creator: userById.get(task.created_by_id ?? "") })),
+      tasks: tasks.map((task) => serializeActionTask(task, { gite: giteById.get(task.gite_id), assignee: userById.get(task.assignee_id ?? ""), creator: userById.get(task.created_by_id ?? "") }, todayInParis)),
       templates: manager ? templates.map(serializeTemplate) : [],
       gites: manager ? gites : [],
       assignees: manager ? users.filter((item) => item.intervenant_id || item.id === user?.id).map((item) => ({ id: item.id, name: item.display_name })) : [],
@@ -172,15 +174,19 @@ router.get("/gites/:giteId", async (req, res, next) => {
     const userById = new Map(users.map((item) => [item.id, item.display_name]));
     const creators = await prisma.appUser.findMany({ where: { id: { in: [...new Set(tasks.map((task) => task.created_by_id).filter((id): id is string => Boolean(id)))] } }, select: { id: true, display_name: true } });
     const creatorById = new Map(creators.map((item) => [item.id, item.display_name]));
+    const todayInParis = toParisIsoDate(new Date());
+    const serializedTasks = tasks.map((task) => serializeActionTask(task, {
+      gite: gite.nom, assignee: userById.get(task.assignee_id ?? ""), creator: creatorById.get(task.created_by_id ?? ""),
+    }, todayInParis));
     return res.json({
       gite,
-      summary: summarizeActionTasks(tasks),
+      summary: summarizeActionTasks(serializedTasks),
       shortcuts: shortcuts.filter((item) => item.enabled),
       can_manage: manager,
       current_user_id: currentUser?.id ?? null,
       can_edit_compensation: manager && (!currentUser || currentUser.permissions.canViewAmounts),
       assignees: users.map((item) => ({ id: item.id, name: item.display_name })),
-      tasks: tasks.map((task) => serializeActionTask(task, { gite: gite.nom, assignee: userById.get(task.assignee_id ?? ""), creator: creatorById.get(task.created_by_id ?? "") })),
+      tasks: serializedTasks,
       reminder_settings: await readTaskReminderSettings(),
     });
   } catch (error) { next(error); }

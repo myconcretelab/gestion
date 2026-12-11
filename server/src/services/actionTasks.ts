@@ -19,6 +19,13 @@ const isoDay = (value: Date) => value.toISOString().slice(0, 10);
 const addDays = (day: string, count: number) =>
   isoDay(new Date(Date.parse(`${day}T00:00:00Z`) + count * 86_400_000));
 
+export const isActionTaskInTodo = (task: { title: string; status: string; starts_at: Date }, today: string) => {
+  if (task.status === "done") return false;
+  const title = task.title.normalize("NFC").trim();
+  const isGitePreparation = /^pr[ée]parations? de g[îi]te$/i.test(title);
+  return !isGitePreparation || toParisIsoDate(task.starts_at) <= today;
+};
+
 export const actionWindow = (eventDay: string, template: {
   starts_offset_days: number; due_offset_days: number; start_time: string; due_time: string;
 }) => ({
@@ -119,11 +126,12 @@ export const serializeActionTask = (task: {
   urgency_level?: number; urgency_starts_at?: Date | null; urgency_stopped_at?: Date | null;
   urgency_first_sent_at?: Date | null;
   created_by_id?: string | null;
-}, names: { gite?: string; assignee?: string | null; creator?: string | null }) => ({
+}, names: { gite?: string; assignee?: string | null; creator?: string | null }, today = toParisIsoDate(new Date())) => ({
   id: task.id, template_id: task.template_id, reservation_id: task.reservation_id,
   gite_id: task.gite_id, gite_name: names.gite ?? "Gîte", title: task.title,
   assignee_id: task.assignee_id, assignee_name: names.assignee ?? null,
   status: task.status, starts_at: task.starts_at.toISOString(), due_at: task.due_at.toISOString(),
+  show_in_todo: isActionTaskInTodo(task, today),
   completed_at: task.completed_at?.toISOString() ?? null, note: task.note,
   category: task.category, compensation_mode: task.compensation_mode,
   compensation_amount: Number(task.compensation_amount ?? 0), spent_minutes: task.spent_minutes,
@@ -137,9 +145,9 @@ export const serializeActionTask = (task: {
   urgency_first_sent_at: task.urgency_first_sent_at?.toISOString() ?? null,
 });
 
-export const summarizeActionTasks = (tasks: Array<{ category: string; status: string }>) => ({
-  open_short: tasks.filter((task) => task.status !== "done" && task.category === "short").length,
-  open_long: tasks.filter((task) => task.status !== "done" && task.category === "long").length,
+export const summarizeActionTasks = (tasks: Array<{ category: string; status: string; show_in_todo: boolean }>) => ({
+  open_short: tasks.filter((task) => task.show_in_todo && task.category === "short").length,
+  open_long: tasks.filter((task) => task.show_in_todo && task.category === "long").length,
   completed: tasks.filter((task) => task.status === "done").length,
 });
 

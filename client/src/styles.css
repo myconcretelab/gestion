@@ -21237,7 +21237,7 @@ button.personal-expenses-status:disabled {
 }
 .gite-tasks-drawer__list { display: grid; gap: 8px; }
 .gite-tasks-drawer__section-title { display: flex; align-items: center; gap: 7px; }
-.gite-tasks-drawer__section-title span { min-width: 22px; height: 22px; display: grid; place-items: center; border-radius: 999px; background: var(--subtle); color: var(--muted); font-size: .72rem; font-weight: 800; }
+.gite-tasks-drawer__count { min-width: 22px; height: 22px; display: grid; place-items: center; border-radius: 999px; background: var(--subtle); color: var(--muted); font-size: .72rem; font-weight: 800; }
 .gite-task-card {
   display: grid;
   grid-template-columns: 36px minmax(0, 1fr);

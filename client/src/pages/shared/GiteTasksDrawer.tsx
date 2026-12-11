@@ -5,6 +5,7 @@ import { apiFetch } from "../../utils/api";
 import ReservationDetailsDrawer from "./ReservationDetailsDrawer";
 import TaskUrgencyControl from "../tasks/TaskUrgencyControl";
 import type { TaskReminderSettings, UrgencyLevel } from "../tasks/taskUrgency";
+import { isTaskInTodo } from "../tasks/types";
 
 export type GiteTaskSummary = { open_short: number; open_long: number; completed: number };
 
@@ -15,6 +16,7 @@ type GiteTask = {
   title: string;
   category: "short" | "long";
   status: "planned" | "in_progress" | "done";
+  show_in_todo?: boolean;
   assignee_id: string | null;
   assignee_name: string | null;
   compensation_mode: "none" | "flat_rate" | "time";
@@ -114,7 +116,7 @@ export const GiteTasksButton = ({
   const count = (summary?.open_short ?? 0) + (summary?.open_long ?? 0);
   const label = count
     ? `${count} tâche${count > 1 ? "s" : ""} à faire dans ${giteName}`
-    : `Toutes les tâches de ${giteName} sont réalisées`;
+    : `Aucune tâche à faire pour le moment dans ${giteName}`;
 
   return <>
     <button type="button" className={`gite-tasks-button gite-tasks-button--${tone}${displayName ? " gite-tasks-button--labeled" : ""}`} aria-label={label} title={label} onClick={() => setOpen(true)}>
@@ -276,9 +278,34 @@ export default function GiteTasksDrawer({ open, giteId, giteName, reservationId,
     } finally { setBusyId(null); }
   };
 
-  const openTasks = useMemo(() => (data?.tasks.filter((task) => task.status !== "done") ?? []).sort((a, b) =>
+  const openTasks = useMemo(() => (data?.tasks.filter(isTaskInTodo) ?? []).sort((a, b) =>
     Number(b.category === "short") - Number(a.category === "short") || a.due_at.localeCompare(b.due_at)), [data]);
   const completedTasks = useMemo(() => data?.tasks.filter((task) => task.status === "done") ?? [], [data]);
+
+  const editForm = data && editor ? <form className="gite-task-editor" aria-label="Modifier la tâche" onSubmit={(event) => { event.preventDefault(); void saveEdit(); }}>
+    <div className="gite-task-editor__heading"><strong>Modifier la tâche</strong><span>Les changements concernent cette tâche uniquement.</span></div>
+    <label className="field gite-task-editor__wide">Intitulé<input autoFocus required minLength={2} maxLength={120} value={editor.title} onChange={(event) => setEditor({ ...editor, title: event.target.value })} /></label>
+    <label className="field">Catégorie<select value={editor.category} onChange={(event) => setEditor({ ...editor, category: event.target.value as TaskEditDraft["category"] })}><option value="short">Rapide</option><option value="long">Long terme</option></select></label>
+    {editor.category === "short" ? <div className="gite-task-editor__wide task-urgency-field"><TaskUrgencyControl value={editor.urgency_level} onChange={(urgency_level) => setEditor({ ...editor, urgency_level })} disabled={Boolean(busyId)} settings={data.reminder_settings} showHint /></div> : null}
+    <label className="field">Intervenant<select value={editor.assignee_id} onChange={(event) => setEditor({ ...editor, assignee_id: event.target.value })}><option value="" disabled={!data.can_manage && editor.task.assignee_id !== null}>Non attribuée</option>{editor.task.assignee_id && !data.assignees.some((assignee) => assignee.id === editor.task.assignee_id) ? <option value={editor.task.assignee_id}>{editor.task.assignee_name || "Intervenant attribué"}</option> : null}{data.assignees.map((assignee) => <option key={assignee.id} value={assignee.id}>{assignee.name}</option>)}</select></label>
+    <label className="field">Échéance<input type="date" required value={editor.due_day} onChange={(event) => setEditor({ ...editor, due_day: event.target.value })} /></label>
+    <label className="field">Heure<input type="time" required value={editor.due_time} onChange={(event) => setEditor({ ...editor, due_time: event.target.value })} /></label>
+    <label className="field gite-task-editor__wide">Consignes<textarea rows={2} maxLength={2000} value={editor.note} onChange={(event) => setEditor({ ...editor, note: event.target.value })} /></label>
+    <div className="help-field">
+      <label className="field">Rémunération<select disabled={!data.can_edit_compensation} value={editor.compensation_mode} onChange={(event) => setEditor({ ...editor, compensation_mode: event.target.value as TaskEditDraft["compensation_mode"] })}><option value="none">Aucune</option><option value="flat_rate">Forfait</option><option value="time">Temps passé</option></select></label>
+      <HelpPopover
+        label="Rémunération"
+        documentationHref={helpDocumentation(
+          "docs/intervenant-hours.md",
+          "enregistrement",
+        )}
+      >
+        Les minutes réellement passées seront saisies à la réalisation.
+      </HelpPopover>
+    </div>
+    {editor.compensation_mode === "flat_rate" && data.can_edit_compensation ? <label className="field">Forfait (€)<input type="number" required min={0.01} max={100000} step="0.01" value={editor.compensation_amount ?? ""} onChange={(event) => setEditor({ ...editor, compensation_amount: Number(event.target.value) })} /></label> : null}
+    <div className="gite-task-editor__actions"><button type="button" className="secondary" disabled={Boolean(busyId)} onClick={() => setEditor(null)}>Annuler</button><button type="submit" disabled={Boolean(busyId) || editor.title.trim().length < 2}>{busyId === editor.task.id ? "Enregistrement…" : "Enregistrer"}</button></div>
+  </form> : null;
 
   return <ReservationDetailsDrawer
     open={open}
@@ -312,9 +339,14 @@ export default function GiteTasksDrawer({ open, giteId, giteName, reservationId,
         <button type="submit" disabled={Boolean(busyId) || title.trim().length < 2}>Ajouter</button>
       </form>
 
+      {editor && !openTasks.some((task) => task.id === editor.task.id) ? editForm : null}
+
       <section className="gite-tasks-drawer__list">
-        <div className="gite-tasks-drawer__section-title"><strong>À faire</strong><span>{openTasks.length}</span></div>
-        {!data ? <p className="field-hint">Chargement…</p> : !openTasks.length ? <div className="gite-tasks-drawer__empty"><TaskHouseIcon /><strong>Tout est fait</strong><span>Le gîte n’a aucune tâche en attente.</span></div> : openTasks.map((task) => {
+        <div className="gite-tasks-drawer__section-title">
+          <strong>À faire</strong><span className="gite-tasks-drawer__count">{openTasks.length}</span>
+          <HelpPopover label="Tâches à faire">Les préparations de gîte apparaissent à partir de leur jour prévu.</HelpPopover>
+        </div>
+        {!data ? <p className="field-hint">Chargement…</p> : !openTasks.length ? <div className="gite-tasks-drawer__empty"><TaskHouseIcon /><strong>Rien à faire pour le moment</strong></div> : openTasks.map((task) => {
           const selectedAssigneeId = task.assignee_id ?? "";
           const selectedAssigneeName = data.assignees.find((assignee) => assignee.id === selectedAssigneeId)?.name ?? task.assignee_name ?? (task.assignee_id ? "Intervenant attribué" : "");
           const canComplete = data.can_manage || task.assignee_id === data.current_user_id || (!task.assignee_id && Boolean(defaultAssigneeId));
@@ -345,30 +377,7 @@ export default function GiteTasksDrawer({ open, giteId, giteName, reservationId,
             {task.compensation_mode === "time" ? <label className="gite-task-card__time">Temps <input aria-label={`Minutes passées pour ${task.title}`} type="number" min={1} max={1440} inputMode="numeric" value={minutes[task.id] ?? ""} placeholder="0" onChange={(event) => setMinutes((current) => ({ ...current, [task.id]: event.target.value }))} /> min</label> : null}
             </div> : null}
           </div>
-          {editor?.task.id === task.id ? <form className="gite-task-editor" aria-label="Modifier la tâche" onSubmit={(event) => { event.preventDefault(); void saveEdit(); }}>
-            <div className="gite-task-editor__heading"><strong>Modifier la tâche</strong><span>Les changements concernent cette tâche uniquement.</span></div>
-            <label className="field gite-task-editor__wide">Intitulé<input autoFocus required minLength={2} maxLength={120} value={editor.title} onChange={(event) => setEditor({ ...editor, title: event.target.value })} /></label>
-            <label className="field">Catégorie<select value={editor.category} onChange={(event) => setEditor({ ...editor, category: event.target.value as TaskEditDraft["category"] })}><option value="short">Rapide</option><option value="long">Long terme</option></select></label>
-            {editor.category === "short" ? <div className="gite-task-editor__wide task-urgency-field"><TaskUrgencyControl value={editor.urgency_level} onChange={(urgency_level) => setEditor({ ...editor, urgency_level })} disabled={Boolean(busyId)} settings={data.reminder_settings} showHint /></div> : null}
-            <label className="field">Intervenant<select value={editor.assignee_id} onChange={(event) => setEditor({ ...editor, assignee_id: event.target.value })}><option value="" disabled={!data.can_manage && editor.task.assignee_id !== null}>Non attribuée</option>{editor.task.assignee_id && !data.assignees.some((assignee) => assignee.id === editor.task.assignee_id) ? <option value={editor.task.assignee_id}>{editor.task.assignee_name || "Intervenant attribué"}</option> : null}{data.assignees.map((assignee) => <option key={assignee.id} value={assignee.id}>{assignee.name}</option>)}</select></label>
-            <label className="field">Échéance<input type="date" required value={editor.due_day} onChange={(event) => setEditor({ ...editor, due_day: event.target.value })} /></label>
-            <label className="field">Heure<input type="time" required value={editor.due_time} onChange={(event) => setEditor({ ...editor, due_time: event.target.value })} /></label>
-            <label className="field gite-task-editor__wide">Consignes<textarea rows={2} maxLength={2000} value={editor.note} onChange={(event) => setEditor({ ...editor, note: event.target.value })} /></label>
-            <div className="help-field">
-              <label className="field">Rémunération<select disabled={!data.can_edit_compensation} value={editor.compensation_mode} onChange={(event) => setEditor({ ...editor, compensation_mode: event.target.value as TaskEditDraft["compensation_mode"] })}><option value="none">Aucune</option><option value="flat_rate">Forfait</option><option value="time">Temps passé</option></select></label>
-              <HelpPopover
-                label="Rémunération"
-                documentationHref={helpDocumentation(
-                  "docs/intervenant-hours.md",
-                  "enregistrement",
-                )}
-              >
-                Les minutes réellement passées seront saisies à la réalisation.
-              </HelpPopover>
-            </div>
-            {editor.compensation_mode === "flat_rate" && data.can_edit_compensation ? <label className="field">Forfait (€)<input type="number" required min={0.01} max={100000} step="0.01" value={editor.compensation_amount ?? ""} onChange={(event) => setEditor({ ...editor, compensation_amount: Number(event.target.value) })} /></label> : null}
-            <div className="gite-task-editor__actions"><button type="button" className="secondary" disabled={Boolean(busyId)} onClick={() => setEditor(null)}>Annuler</button><button type="submit" disabled={Boolean(busyId) || editor.title.trim().length < 2}>{busyId === task.id ? "Enregistrement…" : "Enregistrer"}</button></div>
-          </form> : null}
+          {editor?.task.id === task.id ? editForm : null}
         </article>})}
       </section>
 

@@ -9,6 +9,7 @@ import TaskUrgencyControl from "./tasks/TaskUrgencyControl";
 import type { TaskReminderSettings, UrgencyLevel } from "./tasks/taskUrgency";
 import {
   displayDate,
+  isTaskInTodo,
   type ActionResponse,
   type ActionTask,
   type ActionTemplate,
@@ -291,10 +292,10 @@ export default function ActionsPanel({
   const tasks = useMemo(() => data?.tasks ?? [], [data]);
   const counts = {
     short: tasks.filter(
-      (task) => task.category === "short" && task.status !== "done",
+      (task) => task.category === "short" && isTaskInTodo(task),
     ).length,
     long: tasks.filter(
-      (task) => task.category === "long" && task.status !== "done",
+      (task) => task.category === "long" && isTaskInTodo(task),
     ).length,
     completed: tasks.filter((task) => task.status === "done").length,
   };
@@ -331,7 +332,7 @@ export default function ActionsPanel({
             (category === "all" || task.category === category) &&
             (view === "all" ||
               (view === "pending"
-                ? task.status !== "done"
+                ? isTaskInTodo(task)
                 : task.status ===
                   (view === "completed" ? "done" : "in_progress"))) &&
             normalize(
