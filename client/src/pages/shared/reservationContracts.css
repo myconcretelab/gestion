@@ -22,7 +22,7 @@
   border-bottom: 0;
 }
 
-.reservation-contracts-table :is(th[scope="row"], strong) {
+.reservation-contracts-table :is(th[scope="row"], strong, .contract-return-trigger) {
   white-space: nowrap;
 }
 
@@ -32,8 +32,8 @@
   color: var(--muted);
 }
 
-.reservation-contracts-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+.reservation-contracts-table .contract-return-trigger {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
 }

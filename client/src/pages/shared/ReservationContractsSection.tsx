@@ -1,17 +1,20 @@
 import { getContractRemainingDueAmount } from "../../utils/contractBalance";
 import { formatDate, formatEuro } from "../../utils/format";
 import type { ReservationContractDocument } from "../../utils/types";
+import ContractActionMenu from "./ContractActionMenu";
 import HelpPopover from "./HelpPopover";
 import "./reservationContracts.css";
 
 export default function ReservationContractsSection({
-  contracts, createHref, canWrite, busy, onNavigate,
+  contracts, createHref, canWrite, canCreateInvoice, busy, onNavigate, onDelete,
 }: {
   contracts: ReservationContractDocument[];
   createHref?: string;
   canWrite: boolean;
+  canCreateInvoice: boolean;
   busy: boolean;
   onNavigate: (href: string) => void;
+  onDelete: (contract: ReservationContractDocument) => void;
 }) {
   return (
     <section className="reservation-dialog__section">
@@ -20,6 +23,7 @@ export default function ReservationContractsSection({
         {contracts.length > 0 && (
           <HelpPopover label="Suivi des contrats">
             Le restant dû comprend les arrhes et le solde qui restent à payer sur le contrat.
+            Le bouton dans « Reçu en retour » ouvre le traitement d’un retour en attente.
           </HelpPopover>
         )}
       </div>
@@ -45,7 +49,7 @@ export default function ReservationContractsSection({
                 } = contract;
                 const returnReceived = statut_reception_contrat === "recu";
                 const depositPaid = statut_paiement_arrhes === "recu";
-                const returnAction = returnReceived ? "Modifier le retour" : "Traiter le retour";
+                const returnHref = `${href}?action=return`;
                 const remainingDue = statut_paiement_arrhes && statut_paiement_solde &&
                   arrhes_montant != null && solde_montant != null
                   ? getContractRemainingDueAmount({ statut_paiement_arrhes, statut_paiement_solde, arrhes_montant, solde_montant })
@@ -55,7 +59,17 @@ export default function ReservationContractsSection({
                   <tr key={contract.id}>
                     <th scope="row">{contract.numero_contrat}</th>
                     <td>
-                      {returnReceived ? "Reçu" : statut_reception_contrat ? "En attente" : "—"}
+                      {statut_reception_contrat === "non_recu" && canWrite ? (
+                        <button
+                          type="button"
+                          className="contract-return-trigger"
+                          aria-label={`Traiter le retour du contrat ${contract.numero_contrat}`}
+                          disabled={busy}
+                          onClick={() => onNavigate(returnHref)}
+                        >
+                          Traiter le retour
+                        </button>
+                      ) : returnReceived ? "Reçu" : statut_reception_contrat ? "En attente" : "—"}
                       {returnReceived && date_reception_contrat && <small>{formatDate(date_reception_contrat)}</small>}
                     </td>
                     <td>
@@ -65,28 +79,21 @@ export default function ReservationContractsSection({
                     </td>
                     <td><strong>{remainingDue == null ? "—" : formatEuro(remainingDue)}</strong></td>
                     <td>
-                      <div className="reservation-contracts-actions">
-                        <button
-                          type="button"
-                          className="table-action table-action--neutral"
-                          aria-label={`Détails du contrat ${contract.numero_contrat}`}
-                          disabled={busy}
-                          onClick={() => onNavigate(href)}
-                        >
-                          Détails
-                        </button>
-                        {canWrite && (
-                          <button
-                            type="button"
-                            className="table-action table-action--neutral"
-                            aria-label={`${returnAction} du contrat ${contract.numero_contrat}`}
-                            disabled={busy}
-                            onClick={() => onNavigate(`${href}?action=return`)}
-                          >
-                            {returnAction}
-                          </button>
-                        )}
-                      </div>
+                      <ContractActionMenu
+                        number={contract.numero_contrat}
+                        hasSignedDocument={contract.has_signed_document === true}
+                        hasEmail={contract.has_recipient_email !== false}
+                        disabled={busy}
+                        onDetails={() => onNavigate(href)}
+                        onViewSignedDocument={() => onNavigate(`${href}?action=view-signed-document`)}
+                        onEditSignedDocument={canWrite ? () => onNavigate(`${href}?action=signed-document`) : undefined}
+                        onEditReturn={canWrite && returnReceived ? () => onNavigate(returnHref) : undefined}
+                        onEmail={canWrite ? () => onNavigate(`${href}?action=email`) : undefined}
+                        invoiceAction={canCreateInvoice ? {
+                          onSelect: () => onNavigate(`/factures/nouvelle?fromContractId=${encodeURIComponent(contract.id)}`),
+                        } : undefined}
+                        onDelete={canWrite ? () => onDelete(contract) : undefined}
+                      />
                     </td>
                   </tr>
                 );

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import ActionMenu from "./shared/ActionMenu";
+import ContractActionMenu from "./shared/ContractActionMenu";
 import { apiFetch, buildApiUrl, isAbortError } from "../utils/api";
 import type { Contrat, Gite } from "../utils/types";
 import { formatDate, formatEuro } from "../utils/format";
@@ -857,16 +857,19 @@ const ContratsListPage = () => {
                       >
                         Détails
                       </Link>
-                      <ActionMenu
-                        ariaLabel={`Actions pour le contrat ${contrat.numero_contrat}`}
-                        context={contrat.numero_contrat}
-                        items={[
-                          ...(contrat.signed_document_path ? [{ id: "view-signed-document", label: "Voir le contrat signé", icon: "contract" as const, onSelect: () => setSignedDocumentContractId(contrat.id) }] : []),
-                          { id: "signed-document", label: contrat.signed_document_path ? "Remplacer le contrat signé" : "Ajouter le contrat signé", icon: "contract", onSelect: () => openReturnDrawer(contrat.id, "signed-document") },
-                          { id: "email", label: emailSending[contrat.id] ? "Envoi en cours…" : "Envoyer par email", icon: "email", onSelect: () => { void openEmailComposer(contrat); }, disabled: !contrat.locataire_email || Boolean(emailSending[contrat.id]), description: !contrat.locataire_email ? "Email du locataire non renseigné" : undefined },
-                          ...(contrat.booking_request_id && !contrat.reservation_id ? [] : [{ id: "invoice", label: "Créer une facture", icon: "invoice" as const, to: `/factures/nouvelle?fromContractId=${encodeURIComponent(contrat.id)}` }]),
-                          { id: "delete", label: "Supprimer", icon: "trash", danger: true, separatorBefore: true, onSelect: () => { void remove(contrat); }, disabled: deletingId === contrat.id },
-                        ]}
+                      <ContractActionMenu
+                        number={contrat.numero_contrat}
+                        hasSignedDocument={Boolean(contrat.signed_document_path)}
+                        hasEmail={Boolean(contrat.locataire_email)}
+                        emailSending={emailSending[contrat.id]}
+                        deleting={deletingId === contrat.id}
+                        onViewSignedDocument={() => setSignedDocumentContractId(contrat.id)}
+                        onEditSignedDocument={() => openReturnDrawer(contrat.id, "signed-document")}
+                        onEmail={() => void openEmailComposer(contrat)}
+                        invoiceAction={contrat.booking_request_id && !contrat.reservation_id ? undefined : {
+                          to: `/factures/nouvelle?fromContractId=${encodeURIComponent(contrat.id)}`,
+                        }}
+                        onDelete={() => void remove(contrat)}
                       />
                     </div>
                   </td>

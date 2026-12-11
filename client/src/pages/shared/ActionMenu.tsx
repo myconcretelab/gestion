@@ -32,10 +32,12 @@ export default function ActionMenu({
   items,
   ariaLabel = "Actions",
   context,
+  disabled = false,
 }: {
   items: readonly ActionMenuItem[];
   ariaLabel?: string;
   context?: string;
+  disabled?: boolean;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -216,6 +218,7 @@ export default function ActionMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? `${id}-menu` : undefined}
+        disabled={disabled}
         onClick={(event) => {
           event.stopPropagation();
           if (open) close(true);

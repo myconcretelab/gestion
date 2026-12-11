@@ -298,8 +298,16 @@ const ContratDetailPage = () => {
     const actionKey = contrat.id + ":" + requestedAction;
     if (lastHandledAction.current === actionKey) return;
     lastHandledAction.current = actionKey;
-    if (requestedAction === "email") void openEmailComposer();
+    if (requestedAction === "email") {
+      if (contrat.locataire_email?.trim()) void openEmailComposer();
+      else setError("Email du locataire non renseigné.");
+    }
     if (requestedAction === "return") setReturnOpen(true);
+    if (requestedAction === "signed-document") setSignedDocumentUploadOpen(true);
+    if (requestedAction === "view-signed-document") {
+      if (contrat.signed_document_path) setSignedDocumentLightboxOpen(true);
+      else setError("Aucun contrat signé n’est associé à ce contrat.");
+    }
     const next = new URLSearchParams(searchParams);
     next.delete("action");
     setSearchParams(next, { replace: true });

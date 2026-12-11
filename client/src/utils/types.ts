@@ -361,7 +361,10 @@ export type ReservationLinkedContract = {
 export type ReservationContractDocument = Pick<Contrat, "id" | "numero_contrat"> & Partial<Pick<Contrat,
   "statut_reception_contrat" | "date_reception_contrat" | "statut_paiement_arrhes" |
   "mode_paiement_arrhes" | "date_paiement_arrhes" | "statut_paiement_solde" | "arrhes_montant" | "solde_montant"
->>;
+>> & {
+  has_signed_document?: boolean;
+  has_recipient_email?: boolean;
+};
 
 export type Reservation = {
   booking_source?: string | null;

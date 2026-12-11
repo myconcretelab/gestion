@@ -20,7 +20,7 @@ import { computeReservationOptionsPreview } from "../../utils/reservationOptions
 import { getReservationPaymentSummary } from "../../utils/reservationPaymentSummary";
 import { buildSchoolHolidayDateSet, formatUtcDateKey, parseIsoDateUtc, type SchoolHoliday } from "../../utils/schoolHolidays";
 import { computeSeasonalReservationPrice, getGiteNightlyPriceSuggestions, hasSeasonalNightlyPrices } from "../../utils/seasonalReservationPricing";
-import type { Gite, Reservation } from "../../utils/types";
+import type { Gite, Reservation, ReservationContractDocument } from "../../utils/types";
 import ReservationContractsSection from "./ReservationContractsSection";
 import ReservationDetailsDrawer from "./ReservationDetailsDrawer";
 import ReservationConfirmationSms from "./ReservationConfirmationSms";
@@ -146,6 +146,7 @@ export default function DesktopReservationDialog({
   const canLoadGites = canCurrentUserAccessPage("gites");
   const canEdit = canCurrentUserWritePage("reservations") && canLoadGites && showAmounts;
   const canSeeContracts = showAmounts && canCurrentUserAccessPage("contracts");
+  const canWriteContracts = canSeeContracts && canCurrentUserWritePage("contracts");
   const canSeeInvoices = showAmounts && canCurrentUserAccessPage("invoices");
   const canSeeDocuments = canSeeContracts || canSeeInvoices;
   const visibleTabs = tabs.filter(
@@ -203,7 +204,7 @@ export default function DesktopReservationDialog({
   }, [reservationId, creation, retry, canOpenReservation, canLoadGites]);
 
   useEffect(() => {
-    if (activeTab !== "documents" || !canSeeContracts || !reservationId || documentsRefreshId !== reservationId) return;
+    if (activeTab !== "documents" || deleting || !canSeeContracts || !reservationId || documentsRefreshId !== reservationId) return;
     const controller = new AbortController();
     setDocumentsRefreshFailed(false);
     void apiFetch<Reservation>(`/reservations/${encodeURIComponent(reservationId)}?documents=1`, { signal: controller.signal })
@@ -216,7 +217,7 @@ export default function DesktopReservationDialog({
         if (!controller.signal.aborted) setDocumentsRefreshFailed(true);
       });
     return () => controller.abort();
-  }, [activeTab, canSeeContracts, documentsRefreshId, reservationId]);
+  }, [activeTab, canSeeContracts, deleting, documentsRefreshId, reservationId]);
 
   useEffect(() => {
     if (!quoteStart || !quoteEnd || quoteStart >= quoteEnd) return;
@@ -473,6 +474,40 @@ export default function DesktopReservationDialog({
       onDeleted(reservation);
     } catch (error) {
       setSaveError(error instanceof Error ? error.message : "Impossible de supprimer la réservation.");
+    } finally {
+      savingRef.current = false;
+      setDeleting(false);
+    }
+  };
+
+  const deleteContract = async (contract: ReservationContractDocument) => {
+    if (!reservation || !canWriteContracts || busy || savingRef.current) return;
+    if (!window.confirm(`Supprimer le contrat ${contract.numero_contrat} ?`)) return;
+    savingRef.current = true;
+    setDeleting(true);
+    setSaveError(null);
+    setNotice("");
+    try {
+      await apiFetch(`/contracts/${encodeURIComponent(contract.id)}`, { method: "DELETE" });
+      setLoaded((current) => current?.id === reservation.id ? {
+        ...current,
+        linked_contract: current.linked_contract?.id === contract.id ? null : current.linked_contract,
+        linked_documents: current.linked_documents && {
+          ...current.linked_documents,
+          contracts: current.linked_documents.contracts.filter((item) => item.id !== contract.id),
+        },
+      } : current);
+      setNotice("Contrat supprimé.");
+      try {
+        const updated = await apiFetch<Reservation>(`/reservations/${encodeURIComponent(reservation.id)}?documents=1`);
+        setLoaded(updated);
+        setDocumentsRefreshId(undefined);
+        onSaved?.(updated);
+      } catch {
+        setDocumentsRefreshId(reservation.id);
+      }
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Impossible de supprimer le contrat.");
     } finally {
       savingRef.current = false;
       setDeleting(false);
@@ -849,9 +884,11 @@ export default function DesktopReservationDialog({
                       <ReservationContractsSection
                         contracts={contracts}
                         createHref={reservation.gite_id ? `/contrats/nouveau?fromReservationId=${encodeURIComponent(reservation.id)}` : undefined}
-                        canWrite={canCurrentUserWritePage("contracts")}
+                        canWrite={canWriteContracts}
+                        canCreateInvoice={canSeeInvoices && canCurrentUserWritePage("invoices")}
                         busy={busy}
                         onNavigate={(href) => requestAction({ kind: "document", href })}
+                        onDelete={(contract) => void deleteContract(contract)}
                       />
                     )}
                     {canSeeInvoices && <section className="reservation-dialog__section">

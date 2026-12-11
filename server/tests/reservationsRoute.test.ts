@@ -50,12 +50,14 @@ test("GET /reservations/:id expose le moyen des arrhes et conserve le total d'un
   };
   const contract = {
     id: "c", reservation_id: "r", numero_contrat: "TEST", arrhes_montant: 280, solde_montant: 1120,
+    signed_document_path: "test/signed.pdf", locataire_email: "locataire@example.test",
     statut_reception_contrat: "recu", date_reception_contrat: new Date("2026-10-12T12:00:00Z"),
     statut_paiement_arrhes: "recu", statut_paiement_solde: "regle",
     mode_paiement_arrhes: "Chèque", date_paiement_arrhes: new Date("2026-10-13T12:00:00Z"),
   };
   const siblingContract = {
     id: "c2", reservation_id: "sibling", numero_contrat: "SIBLING", arrhes_montant: 80, solde_montant: 320,
+    signed_document_path: null, locataire_email: null,
     statut_reception_contrat: "non_recu", date_reception_contrat: null,
     statut_paiement_arrhes: "non_recu", statut_paiement_solde: "non_regle",
     mode_paiement_arrhes: null, date_paiement_arrhes: null,
@@ -73,6 +75,8 @@ test("GET /reservations/:id expose le moyen des arrhes et conserve le total d'un
     prisma.contrat.findMany = async ({ select }: any) => {
       assert.equal(select.statut_reception_contrat, true);
       assert.equal(select.date_reception_contrat, true);
+      assert.equal(select.signed_document_path, true);
+      assert.equal(select.locataire_email, true);
       assert.equal(select.mode_paiement_arrhes, true);
       assert.equal(select.date_paiement_arrhes, true);
       return includeGroup ? [contract, siblingContract] : [contract];
@@ -93,6 +97,8 @@ test("GET /reservations/:id expose le moyen des arrhes et conserve le total d'un
     prisma.$queryRaw = async (query: any) => {
       assert.match(query.strings.join(""), /"statut_reception_contrat"/);
       assert.match(query.strings.join(""), /"date_reception_contrat"/);
+      assert.match(query.strings.join(""), /"signed_document_path"/);
+      assert.match(query.strings.join(""), /"locataire_email"/);
       assert.match(query.strings.join(""), /"mode_paiement_arrhes"/);
       assert.match(query.strings.join(""), /"date_paiement_arrhes"/);
       return includeGroup ? [contract, siblingContract] : [contract];
@@ -121,12 +127,14 @@ test("GET /reservations/:id expose le moyen des arrhes et conserve le total d'un
           {
             id: "c", numero_contrat: "TEST", arrhes_montant: 280, solde_montant: 0,
             statut_reception_contrat: "recu", date_reception_contrat: contract.date_reception_contrat,
+            has_signed_document: true, has_recipient_email: true,
             statut_paiement_arrhes: "recu", statut_paiement_solde: "regle",
             mode_paiement_arrhes: "Chèque", date_paiement_arrhes: contract.date_paiement_arrhes,
           },
           {
             id: "c2", numero_contrat: "SIBLING", arrhes_montant: 80, solde_montant: 320,
             statut_reception_contrat: "non_recu", date_reception_contrat: null,
+            has_signed_document: false, has_recipient_email: false,
             statut_paiement_arrhes: "non_recu", statut_paiement_solde: "non_regle",
             mode_paiement_arrhes: null, date_paiement_arrhes: null,
           },
