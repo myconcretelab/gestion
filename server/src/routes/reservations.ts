@@ -1,3 +1,4 @@
+import { blockingGiteWhere, giteAvailabilityLinkSelect, readLinkedGiteIds } from "../services/giteAvailabilityLinks.js";
 import { assertNoContractOption, lockBookingGite } from "../modules/bookingPayments/locking.js";
 import reportAllocationRouter from "../modules/finance/reports/allocationRoutes.js";
 import reservationPaymentsRouter from "./reservationPayments.js";
@@ -822,7 +823,7 @@ const findConflicts = async (params: {
     date_sortie: { gt: params.dateEntree },
   };
 
-  if (params.association.gite_id) where.gite_id = params.association.gite_id;
+  if (params.association.gite_id) Object.assign(where, blockingGiteWhere(params.association.gite_id));
   if (params.association.placeholder_id) where.placeholder_id = params.association.placeholder_id;
   const excludedIds = [...new Set([params.excludeId, ...(params.excludeIds ?? [])].filter(Boolean))];
   if (excludedIds.length === 1) where.NOT = { id: excludedIds[0] };
@@ -838,8 +839,10 @@ const findConflicts = async (params: {
   });
 };
 
-const buildConflictPayload = (conflicts: any[]) => ({
-  error: "Chevauchement détecté sur ce gîte.",
+const buildConflictPayload = (conflicts: any[], giteId?: string | null) => ({
+  error: giteId && conflicts.some((conflict) => conflict.gite_id !== giteId)
+    ? "Ces dates sont déjà réservées sur un hébergement lié."
+    : "Chevauchement détecté sur ce gîte.",
   conflicts: conflicts.map((conflict) => ({
     id: conflict.id,
     hote_nom: conflict.hote_nom,
@@ -847,7 +850,7 @@ const buildConflictPayload = (conflicts: any[]) => ({
     date_sortie: conflict.date_sortie,
     gite: conflict.gite,
     placeholder: conflict.placeholder,
-    label: `${conflict.hote_nom} (${formatDateFr(conflict.date_entree)} - ${formatDateFr(conflict.date_sortie)})`,
+    label: `${conflict.gite_id !== giteId && giteId && conflict.gite ? conflict.gite.nom + " · " : ""}${conflict.hote_nom} (${formatDateFr(conflict.date_entree)} - ${formatDateFr(conflict.date_sortie)})`,
   })),
 });
 
@@ -1258,7 +1261,7 @@ const syncIntegratedReservationRows = async (params: {
 
   if (conflictById.size > 0) {
     return {
-      conflict: buildConflictPayload([...conflictById.values()]),
+      conflict: buildConflictPayload([...conflictById.values()], params.association.gite_id),
       reservations: null,
       createdCount: 0,
       updatedCount: 0,
@@ -2045,6 +2048,7 @@ router.get("/calendar", async (req, res, next) => {
           nom: true,
           prefixe_contrat: true,
           ordre: true,
+          ...giteAvailabilityLinkSelect,
         },
         orderBy: [{ ordre: "asc" }, { nom: "asc" }],
       }),
@@ -2119,7 +2123,10 @@ router.get("/calendar", async (req, res, next) => {
 
     return res.json({
       year,
-      gites,
+      gites: gites.map(({ availability_links_as_first, availability_links_as_second, ...gite }) => ({
+        ...gite,
+        linked_gite_ids: readLinkedGiteIds({ availability_links_as_first, availability_links_as_second }),
+      })),
       reservations: coalescedReservationRows.map(({ options, ...reservation }) => ({
         ...reservation,
         options: getCalendarServiceOptions(options),
@@ -2447,7 +2454,7 @@ router.post("/", async (req, res, next) => {
       })));
       return { created };
     });
-    if (outcome.conflicts) return res.status(409).json(buildConflictPayload(outcome.conflicts));
+    if (outcome.conflicts) return res.status(409).json(buildConflictPayload(outcome.conflicts, association.gite_id));
     const createdReservations = outcome.created;
 
     const hydratedCreated = await attachLinkedContractsToReservations(
@@ -2558,7 +2565,7 @@ router.post("/:id/split", async (req, res, next) => {
     }
 
     if (conflictById.size > 0) {
-      return res.status(409).json(buildConflictPayload([...conflictById.values()]));
+      return res.status(409).json(buildConflictPayload([...conflictById.values()], association.gite_id));
     }
 
     const priceTotalsBySegment = allocateAmountByNights(toNumber(existing.prix_total), segments);
@@ -2755,7 +2762,7 @@ router.put("/:id", async (req, res, next) => {
       return { reservation: updatedReservation };
     });
 
-    if (outcome.conflicts) return res.status(409).json(buildConflictPayload(outcome.conflicts));
+    if (outcome.conflicts) return res.status(409).json(buildConflictPayload(outcome.conflicts, association.gite_id));
     return res.json(await hydrateReservationWithLinkedContract(outcome.reservation, documentAccess));
   } catch (err) {
     next(err);
@@ -2792,7 +2799,7 @@ router.post("/placeholders/:id/assign", async (req, res, next) => {
         orderBy: { date_entree: "asc" },
       }),
       prisma.reservation.findMany({
-        where: { gite_id },
+        where: blockingGiteWhere(gite_id),
         orderBy: { date_entree: "asc" },
       }),
     ]);
@@ -2814,8 +2821,10 @@ router.post("/placeholders/:id/assign", async (req, res, next) => {
         continue;
       }
 
-      const exactDuplicate = overlapping.find((existing) => isSameStayIdentity(existing, moved));
-      const hasNonDuplicateOverlap = overlapping.some((existing) => !isSameStayIdentity(existing, moved));
+      const isTargetDuplicate = (existing: typeof moved) =>
+        existing.gite_id === gite_id && isSameStayIdentity(existing, moved);
+      const exactDuplicate = overlapping.find(isTargetDuplicate);
+      const hasNonDuplicateOverlap = overlapping.some((existing) => !isTargetDuplicate(existing));
 
       if (exactDuplicate && !hasNonDuplicateOverlap) {
         duplicatePairs.push({ moved, existing: exactDuplicate });
@@ -2955,10 +2964,10 @@ router.post("/import", async (req, res, next) => {
     }
 
     const gites = await prisma.gite.findMany({
-      select: { id: true, prefixe_contrat: true },
+      select: { id: true, prefixe_contrat: true, ...giteAvailabilityLinkSelect },
     });
     const giteByPrefix = new Map(gites.map((gite) => [gite.prefixe_contrat.toUpperCase(), gite.id]));
-    const knownGiteIds = new Set(gites.map((gite) => gite.id));
+    const gitesById = new Map(gites.map((gite) => [gite.id, gite]));
 
     const normalizedMap = new Map<string, string>();
     for (const [abbr, giteId] of Object.entries(payload.abbreviation_map ?? {})) {
@@ -2998,7 +3007,7 @@ router.post("/import", async (req, res, next) => {
       if (sourceAbbreviation) {
         const mappedGiteId = normalizedMap.get(sourceAbbreviation) ?? giteByPrefix.get(sourceAbbreviation) ?? null;
         if (mappedGiteId) {
-          if (!knownGiteIds.has(mappedGiteId)) {
+          if (!gitesById.has(mappedGiteId)) {
             importIssues.push({
               row: row.rowNumber,
               message: `Mapping invalide: le gîte ${mappedGiteId} n'existe pas.`,
@@ -3050,10 +3059,13 @@ router.post("/import", async (req, res, next) => {
       }
 
       const slotKey = association.gite_id ? `gite:${association.gite_id}` : `placeholder:${association.placeholder_id}`;
+      const linkedSlots = association.gite_id
+        ? readLinkedGiteIds(gitesById.get(association.gite_id) ?? {}).map((id) => `gite:${id}`)
+        : [];
       const plannedIntervals = intervalsBySlot.get(slotKey) ?? [];
-      const plannedConflict = plannedIntervals.find(
-        (entry) => entry.from < computed.dateSortie && entry.to > computed.dateEntree
-      );
+      const plannedConflict = [slotKey, ...linkedSlots]
+        .flatMap((key) => intervalsBySlot.get(key) ?? [])
+        .find((entry) => entry.from < computed.dateSortie && entry.to > computed.dateEntree);
       if (plannedConflict) {
         importIssues.push({
           row: row.rowNumber,

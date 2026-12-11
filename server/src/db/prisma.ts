@@ -37,7 +37,7 @@ export const systemPrisma = new PrismaClient();
 
 const TENANT_MODELS = new Set([
   "ElectronicInvoicePayment", "FinanceReportStore", "FinanceReportCache", "FinanceReportYearCache", "OtaTransaction",
-  "InstallationConfig", "ContentTemplateVersion", "Gite", "GitePhoto", "WordPressWebhookJob",
+  "InstallationConfig", "ContentTemplateVersion", "Gite", "GiteAvailabilityLink", "GitePhoto", "WordPressWebhookJob",
   "Gestionnaire", "FiscalEntity", "FiscalEstablishment", "SuperPdpConnection", "SuperPdpOAuthState", "ElectronicInvoiceTransmission", "ElectronicInvoiceEvent", "SuperPdpInboxSync", "IncomingInvoice", "SuperPdpInboxEvent", "AppUser", "Membership", "OrganizationSettings", "ApiToken", "DocumentShare",
   "ExpenseCategory", "ExpenseRecurringRule", "ExpenseEntry", "UrssafDeclaration", "GuestNightDeclaration",
   "IcalSource", "Contrat", "ContratCounter", "Devis", "CatalogItem", "Facture", "FactureCounter", "InvoiceSequence", "ReservationPlaceholder",

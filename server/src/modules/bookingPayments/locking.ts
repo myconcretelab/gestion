@@ -1,17 +1,41 @@
 import type { TenantTransactionClient } from "../../db/prisma.js";
 import { BOOKING_BLOCKING_STATUSES, BookedValidationError } from "../../services/booked.js";
 
-// A real database write takes the gîte row lock before checking and allocating dates.
-// PostgreSQL serializes competing allocations; SQLite serializes writers.
-export const lockBookingGite = (
-  tx: TenantTransactionClient,
-  giteId: string,
-) =>
-  tx.gite.update({
+import {
+  blockingGiteWhere,
+  giteAvailabilityLinkSelect,
+  loadLinkedGiteIds,
+  lockGiteRows,
+  readLinkedGiteIds,
+} from "../../services/giteAvailabilityLinks.js";
+
+// Lock all directly linked gîtes in the same order, including when a link is edited.
+export const lockBookingGite = async (tx: TenantTransactionClient, giteId: string) => {
+  // Acquiring SQLite's write lock before reading avoids upgrading a stale read transaction.
+  if (process.env.DATABASE_URL?.startsWith("file:")) {
+    return tx.gite.update({
+      where: { id: giteId },
+      data: { updatedAt: new Date() },
+      select: { booking_contract_required: true },
+    });
+  }
+
+  const linkedIds = await loadLinkedGiteIds(giteId, tx);
+  await lockGiteRows(tx, [giteId, ...linkedIds]);
+  const gite = await tx.gite.findUnique({
     where: { id: giteId },
-    data: { updatedAt: new Date() },
-    select: { booking_contract_required: true },
+    select: { booking_contract_required: true, ...giteAvailabilityLinkSelect },
   });
+  if (!gite || readLinkedGiteIds(gite).some((id) => !linkedIds.includes(id))) {
+    throw new BookedValidationError({
+      statusCode: 409,
+      code: "availability_links_changed",
+      message: "Les hébergements liés ont changé. Réessayez de réserver.",
+    });
+  }
+  return gite;
+};
+
 export const assertTransactionAvailability = async (
   tx: TenantTransactionClient,
   request: {
@@ -22,7 +46,7 @@ export const assertTransactionAvailability = async (
   },
 ) => {
   const dates = {
-    gite_id: request.gite_id,
+    ...blockingGiteWhere(request.gite_id),
     date_entree: { lt: request.date_sortie },
     date_sortie: { gt: request.date_entree },
   };
@@ -56,7 +80,7 @@ export const assertNoContractOption = async (
 ) => {
   const option = await tx.bookingRequest.findFirst({
     where: {
-      gite_id: giteId,
+      ...blockingGiteWhere(giteId),
       status: "option",
       hold_expires_at: { gt: new Date() },
       date_entree: { lt: dateSortie },
@@ -68,7 +92,7 @@ export const assertNoContractOption = async (
     throw new BookedValidationError({
       code: "contract_option_conflict",
       statusCode: 409,
-      message: "Ces dates sont en option pour une autre demande.",
+      message: "Ces dates sont en option pour une autre demande sur cet hébergement ou un hébergement lié.",
       details: { booking_request_id: option.id },
     });
   }

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { systemPrisma as prisma } from "../src/db/prisma.js";
 const TABLES = [
-  "installation_config", "content_template_versions", "gites", "gite_photos", "wordpress_webhook_jobs",
+  "installation_config", "content_template_versions", "gites", "gite_availability_links", "gite_photos", "wordpress_webhook_jobs",
   "gestionnaires", "app_users", "auth_sessions", "password_reset_tokens", "api_tokens", "document_shares",
   "fiscal_entities", "fiscal_establishments", "invoice_sequences",
   "superpdp_connections", "superpdp_oauth_states",

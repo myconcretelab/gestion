@@ -186,6 +186,7 @@ function ReservationPopover({ id, selection, source, onDismiss, onEnter, onLeave
 const icons = {
   previous: "m14.5 6-6 6 6 6",
   next: "m9.5 6 6 6-6 6",
+  link: "M10 13.5a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1.6 1.6m2.6 4.1a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1.6-1.6",
 };
 
 function CalendarIcon({ name }: { name: keyof typeof icons }) {
@@ -253,6 +254,14 @@ function CalendarBoard({
   const titleId = useId();
   const months = days.flatMap((day, index) => index === 0 || day.monthStart ? [{ date: day.date, index }] : []);
   const colors = buildPaymentColorMap(data.sourceColors);
+  const gitesById = new Map(data.gites.map((gite) => [gite.id, gite]));
+  const reservationsByGite = new Map<string, CalendarReservation[]>();
+  for (const reservation of data.reservations) {
+    if (!reservation.gite_id) continue;
+    const reservations = reservationsByGite.get(reservation.gite_id) ?? [];
+    reservations.push(reservation);
+    reservationsByGite.set(reservation.gite_id, reservations);
+  }
   const rangeLabel = formatRange.formatRange(days[0].date, days[days.length - 1].date);
   return (
     <section className="multi-calendar-board" aria-labelledby={titleId} onKeyDown={moveCalendarFocus} style={{ "--calendar-days": days.length } as CSSProperties}>
@@ -281,7 +290,7 @@ function CalendarBoard({
       </div>
       {data.gites.map((gite) => {
         const { stays, occupied, lanes } = layoutCalendarStays(
-          data.reservations.filter((reservation) => reservation.gite_id === gite.id),
+          [gite.id, ...(gite.linked_gite_ids ?? [])].flatMap((id) => reservationsByGite.get(id) ?? []),
           days[0].date,
           days.length,
         );
@@ -311,6 +320,27 @@ function CalendarBoard({
               ) : <span aria-hidden="true" key={day.iso} className={className} style={style} />;
             })}
             {stays.map(({ reservation, first, end, lane, continuesBefore, continuesAfter }) => {
+              const origin = reservation.gite_id ? gitesById.get(reservation.gite_id) : undefined;
+              if (origin && origin.id !== gite.id) {
+                const cause = reservation.optionExpiresAt ? "Option" : "Réservation";
+                const label = `${gite.nom} indisponible · ${cause} sur ${origin.nom} · du ${formatDay.format(parseIsoDateUtc(reservation.date_entree)!)} au ${formatDay.format(parseIsoDateUtc(reservation.date_sortie)!)}`;
+                return (
+                  <button
+                    key={reservation.id}
+                    type="button"
+                    className={`multi-calendar-stay multi-calendar-stay--linked${continuesBefore ? " continues-before" : ""}${continuesAfter ? " continues-after" : ""}`}
+                    style={spanStyle(first, end, lane)}
+                    data-day={first}
+                    aria-haspopup="dialog"
+                    aria-label={label}
+                    title={label}
+                    onClick={(event) => onSelect({ anchor: event.currentTarget, boardId: titleId, reservation, gite: origin })}
+                  >
+                    <CalendarIcon name="link" />
+                    <span className="multi-calendar-stay__name">{origin.nom}</span>
+                  </button>
+                );
+              }
               const name = reservationName(reservation);
               const guests = reservation.nb_adultes + (reservation.nb_enfants_2_17 ?? 0);
               const badges = getReservationOptionBadges(reservation.options);
@@ -500,7 +530,7 @@ export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean 
         <div className="multi-calendar-page__title">
           <h1 tabIndex={-1}>Multicalendrier</h1>
           <HelpPopover label="Multicalendrier">
-            Survolez une réservation pour un aperçu. Cliquez ou touchez pour ouvrir la fiche{canCreate ? ", ou choisissez une nuit libre pour réserver." : "."} Les flèches du clavier parcourent la grille.
+            Survolez une réservation pour un aperçu. Cliquez ou touchez pour ouvrir la fiche{canCreate ? ", ou choisissez une nuit libre pour réserver." : "."} Les bandes hachurées avec une icône de lien ouvrent le séjour qui bloque l’hébergement. Les flèches du clavier parcourent la grille.
           </HelpPopover>
         </div>
         <div className="multi-calendar-controls" aria-label="Période affichée">
@@ -528,6 +558,7 @@ export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean 
           <span><i aria-hidden="true" /> Réservation</span>
           <span><i aria-hidden="true" /> Option</span>
           <span><i aria-hidden="true" /> Week-end</span>
+          <span className="multi-calendar-legend__linked"><i aria-hidden="true" /> Bloqué par un hébergement lié</span>
         </div>
       )}
 

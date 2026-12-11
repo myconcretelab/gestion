@@ -1,3 +1,4 @@
+import { blockingGiteWhere } from "../services/giteAvailabilityLinks.js";
 import { bookingStripePlatformConfig, bookingPaymentsEnabled, getBookingStripe } from "../modules/bookingPayments/provider.js";
 import { createBookingCheckout, prepareBookingPayment } from "../modules/bookingPayments/service.js";
 import { lockBookingGite, assertTransactionAvailability } from "../modules/bookingPayments/locking.js";
@@ -320,7 +321,7 @@ router.get("/gites/:id/availability", async (req, res, next) => {
     const [reservationBlocks, bookingRequestBlocks, seasonRates, calendarPeriods] = await Promise.all([
       prisma.reservation.findMany({
         where: {
-          gite_id: gite.id,
+          ...blockingGiteWhere(gite.id),
           date_entree: { lt: to },
           date_sortie: { gt: from },
         },
@@ -328,13 +329,14 @@ router.get("/gites/:id/availability", async (req, res, next) => {
         select: {
           id: true,
           hote_nom: true,
+          gite_id: true,
           date_entree: true,
           date_sortie: true,
         },
       }),
       prisma.bookingRequest.findMany({
         where: {
-          gite_id: gite.id,
+          ...blockingGiteWhere(gite.id),
           status: { in: BOOKING_BLOCKING_STATUSES },
           hold_expires_at: { gt: new Date() },
           date_entree: { lt: to },
@@ -344,6 +346,7 @@ router.get("/gites/:id/availability", async (req, res, next) => {
         select: {
           id: true,
           hote_nom: true,
+          gite_id: true,
           date_entree: true,
           date_sortie: true,
           hold_expires_at: true,
@@ -367,14 +370,14 @@ router.get("/gites/:id/availability", async (req, res, next) => {
         ...reservationBlocks.map((item) => ({
           type: "reservation",
           id: item.id,
-          hote_nom: item.hote_nom,
+          hote_nom: item.gite_id === gite.id ? item.hote_nom : "",
           date_entree: item.date_entree,
           date_sortie: item.date_sortie,
         })),
         ...bookingRequestBlocks.map((item) => ({
           type: "booking_request",
           id: item.id,
-          hote_nom: item.hote_nom,
+          hote_nom: item.gite_id === gite.id ? item.hote_nom : "",
           date_entree: item.date_entree,
           date_sortie: item.date_sortie,
           hold_expires_at: item.hold_expires_at,

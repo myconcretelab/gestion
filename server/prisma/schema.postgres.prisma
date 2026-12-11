@@ -561,6 +561,10 @@ model Gite {
   intervenant_expenses     IntervenantExpense[]
   user_interventions       UserIntervention[]
 
+  availability_links_as_first  GiteAvailabilityLink[] @relation("AvailabilityLinkFirst")
+  availability_links_as_second GiteAvailabilityLink[] @relation("AvailabilityLinkSecond")
+
+  @@unique([id, organization_id], map: "gites_id_organization_id_key")
   @@unique([organization_id, public_slug], map: "gites_org_public_slug_key")
   @@index([gestionnaire_id], map: "gites_gestionnaire_id_idx")
   @@index([organization_id, fiscal_establishment_id], map: "gites_org_fiscal_establishment_idx")
@@ -568,6 +572,19 @@ model Gite {
   @@index([ordre], map: "gites_ordre_idx")
   @@index([public_is_published, ordre], map: "gites_public_published_ordre_idx")
   @@map("gites")
+}
+
+model GiteAvailabilityLink {
+  organization_id String
+  first_gite_id   String
+  second_gite_id  String
+
+  first_gite  Gite @relation("AvailabilityLinkFirst", fields: [first_gite_id, organization_id], references: [id, organization_id], onDelete: Cascade)
+  second_gite Gite @relation("AvailabilityLinkSecond", fields: [second_gite_id, organization_id], references: [id, organization_id], onDelete: Cascade)
+
+  @@id([organization_id, first_gite_id, second_gite_id])
+  @@index([organization_id, second_gite_id])
+  @@map("gite_availability_links")
 }
 
 model GitePhoto {

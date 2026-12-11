@@ -1,3 +1,4 @@
+import { blockingGiteWhere } from "./giteAvailabilityLinks.js";
 import type { BookingOptionUnitPrices } from "@contrats/shared";
 import { computeTouristTax, createTouristTaxStayForSource, parseTouristTaxSettings, type TouristTaxStay, type TouristTaxResult, type TouristTaxCollectionSettings } from "@contrats/shared";
 import { readTouristTaxCollectionSettings } from "./touristTaxCollection.js";
@@ -574,7 +575,7 @@ const getAvailableNightsUntilNextBlock = async (params: {
   const [nextReservations, nextBookingRequests] = await Promise.all([
     prisma.reservation.findMany({
       where: {
-        gite_id: params.giteId,
+        ...blockingGiteWhere(params.giteId),
         date_entree: { gte: params.dateSortie },
       },
       orderBy: { date_entree: "asc" },
@@ -583,7 +584,7 @@ const getAvailableNightsUntilNextBlock = async (params: {
     }),
     prisma.bookingRequest.findMany({
       where: {
-        gite_id: params.giteId,
+        ...blockingGiteWhere(params.giteId),
         status: { in: BOOKING_BLOCKING_STATUSES },
         hold_expires_at: { gt: new Date() },
         date_entree: { gte: params.dateSortie },
@@ -614,7 +615,7 @@ export const loadBookedConflicts = async (params: {
   const [reservations, bookingRequests] = await Promise.all([
     prisma.reservation.findMany({
       where: {
-        gite_id: params.giteId,
+        ...blockingGiteWhere(params.giteId),
         date_entree: { lt: params.dateSortie },
         date_sortie: { gt: params.dateEntree },
       },
@@ -622,13 +623,14 @@ export const loadBookedConflicts = async (params: {
       select: {
         id: true,
         hote_nom: true,
+        gite_id: true,
         date_entree: true,
         date_sortie: true,
       },
     }),
     prisma.bookingRequest.findMany({
       where: {
-        gite_id: params.giteId,
+        ...blockingGiteWhere(params.giteId),
         status: { in: BOOKING_BLOCKING_STATUSES },
         hold_expires_at: { gt: new Date() },
         date_entree: { lt: params.dateSortie },
@@ -639,6 +641,7 @@ export const loadBookedConflicts = async (params: {
       select: {
         id: true,
         hote_nom: true,
+        gite_id: true,
         date_entree: true,
         date_sortie: true,
         hold_expires_at: true,
@@ -668,7 +671,7 @@ export const assertBookedAvailability = async (params: {
         conflicts: conflicts.reservations.map((item) => ({
           type: "reservation",
           id: item.id,
-          hote_nom: item.hote_nom,
+          hote_nom: item.gite_id === params.giteId ? item.hote_nom : "",
           date_entree: item.date_entree,
           date_sortie: item.date_sortie,
         })),
@@ -684,7 +687,7 @@ export const assertBookedAvailability = async (params: {
         conflicts: conflicts.bookingRequests.map((item) => ({
           type: "booking_request",
           id: item.id,
-          hote_nom: item.hote_nom,
+          hote_nom: item.gite_id === params.giteId ? item.hote_nom : "",
           date_entree: item.date_entree,
           date_sortie: item.date_sortie,
           hold_expires_at: item.hold_expires_at,

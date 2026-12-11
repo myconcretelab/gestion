@@ -53,6 +53,7 @@ const emptyPublicWebInfo = (): PublicWebInfoForm => ({
 
 const emptyForm = {
   nom: "",
+  linked_gite_ids: [] as string[],
   nom_avec_preposition: "",
   prefixe_contrat: "",
   adresse_ligne1: "",
@@ -1605,6 +1606,7 @@ const LocationStructuredEditor = ({ value, onChange }: StructuredEditorProps) =>
 
 const giteFormFromRecord = (gite: Gite): FormState => ({
   nom: gite.nom,
+  linked_gite_ids: gite.linked_gite_ids ?? [],
   nom_avec_preposition: gite.nom_avec_preposition ?? "",
   prefixe_contrat: gite.prefixe_contrat,
   adresse_ligne1: gite.adresse_ligne1,
@@ -1871,7 +1873,7 @@ const GitesPage = () => {
     }
   }, [selected?.photos, selectedPhotoId]);
 
-  const handleChange = (key: keyof FormState, value: string | number | boolean) => {
+  const handleChange = <K extends keyof FormState,>(key: K, value: FormState[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
   };
 
@@ -2266,6 +2268,9 @@ const GitesPage = () => {
         .filter((value) => Number.isFinite(value) && value >= 0);
       const payload = {
         ...form,
+        linked_gite_ids: JSON.stringify(form.linked_gite_ids) !== JSON.stringify(initialForm.linked_gite_ids)
+          ? form.linked_gite_ids : undefined,
+        expected_linked_gite_ids: selectedId ? initialForm.linked_gite_ids : undefined,
         public_slug: form.public_slug || null,
         public_title: form.public_title || null,
         public_summary: form.public_summary || null,
@@ -2327,14 +2332,15 @@ const GitesPage = () => {
       const saved = await apiFetch<Gite>(selectedId ? `/gites/${selectedId}` : "/gites", {
         method: selectedId ? "PUT" : "POST", json: payload,
       });
-      setGites((current) => selectedId
-        ? current.map((gite) => gite.id === selectedId ? {
-          ...saved,
-          reservations_count: gite.reservations_count,
-          contrats_count: gite.contrats_count,
-          factures_count: gite.factures_count,
-        } : gite)
-        : [...current, saved]);
+      setGites((current) => {
+        const updated = current.map((gite) => {
+          if (gite.id === saved.id) return { ...gite, ...saved };
+          const linkedIds = (gite.linked_gite_ids ?? []).filter((id) => id !== saved.id);
+          if (saved.linked_gite_ids?.includes(gite.id)) linkedIds.push(saved.id);
+          return { ...gite, linked_gite_ids: linkedIds.sort() };
+        });
+        return selectedId ? updated : [...updated, saved];
+      });
       const values = giteFormFromRecord(saved);
       setForm(values);
       setInitialForm(values);
@@ -3274,6 +3280,32 @@ const GitesPage = () => {
               </HelpPopover>
             </div>
           </div>
+        </div>
+
+        <div className="form-section gites-editor-section" hidden={activeEditorSection !== "base-fiche"}>
+          <div className="section-subtitle">
+            <span id="gite-linked-title">Hébergements liés</span>
+            <HelpPopover label="Hébergements liés">
+              Une réservation ou une option sur cet hébergement bloque les hébergements cochés aux mêmes dates.
+              Le blocage fonctionne dans les deux sens.
+            </HelpPopover>
+          </div>
+          {gites.some((gite) => gite.id !== selectedId) ? (
+            <div className="checkbox-grid" role="group" aria-labelledby="gite-linked-title">
+              {gites.filter((gite) => gite.id !== selectedId).map((gite) => (
+                <label key={gite.id} className="checkbox-inline">
+                  <input
+                    type="checkbox"
+                    checked={form.linked_gite_ids.includes(gite.id)}
+                    onChange={(event) => handleChange("linked_gite_ids", event.target.checked
+                      ? [...form.linked_gite_ids, gite.id].sort()
+                      : form.linked_gite_ids.filter((id) => id !== gite.id))}
+                  />
+                  {gite.nom}
+                </label>
+              ))}
+            </div>
+          ) : <p>Aucun autre hébergement à lier.</p>}
         </div>
 
         <div id="gite-editor-capacite" className="form-section gites-editor-section" hidden={activeEditorSection !== "base-fiche"}>

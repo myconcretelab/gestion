@@ -45,6 +45,7 @@ export type Gestionnaire = {
 
 export type Gite = {
   id: string;
+  linked_gite_ids?: string[];
   ordre?: number;
   nom: string;
   nom_avec_preposition?: string | null;

@@ -3,7 +3,7 @@ import { monthParts, type MonthRange } from "./monthTimeline";
 import { DEFAULT_PAYMENT_SOURCE_COLORS } from "./paymentColors";
 import type { Gite, Reservation } from "./types";
 
-export type CalendarGite = Pick<Gite, "id" | "nom" | "prefixe_contrat" | "ordre">;
+export type CalendarGite = Pick<Gite, "id" | "nom" | "prefixe_contrat" | "ordre" | "linked_gite_ids">;
 
 export type CalendarReservation = Pick<
   Reservation,

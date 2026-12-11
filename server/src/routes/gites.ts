@@ -6,6 +6,13 @@ import path from "path";
 import fs from "fs/promises";
 import crypto from "crypto";
 import prisma from "../db/prisma.js";
+import {
+  giteAvailabilityLinkSelect,
+  loadLinkedGiteIds,
+  lockGiteRows,
+  readLinkedGiteIds,
+  replaceGiteAvailabilityLinks,
+} from "../services/giteAvailabilityLinks.js";
 import { fromJsonString, encodeJsonField } from "../utils/jsonFields.js";
 import { toNumber } from "../utils/money.js";
 import { getGitePhotoPaths, resolveStoredDataFilePath } from "../utils/paths.js";
@@ -302,6 +309,7 @@ const validateGiteInput = (
   }
 };
 
+const linkedGiteIdsSchema = z.array(z.string().trim().min(1)).transform((ids) => [...new Set(ids)].sort());
 const giteSchema = z.object(giteSchemaShape).superRefine(validateGiteInput);
 const giteReorderSchema = z.object({
   ids: z.array(z.string().trim().min(1)).min(1),
@@ -433,7 +441,7 @@ const ownerExists = async (gestionnaireId?: string | null) => {
 };
 
 const hydrateGite = (gite: any) => {
-  const { _count, ...rest } = gite ?? {};
+  const { _count, availability_links_as_first, availability_links_as_second, ...rest } = gite ?? {};
   const telephonesRaw = fromJsonString<unknown>(gite.telephones, []);
   const prixNuitListeRaw = fromJsonString<unknown>(gite.prix_nuit_liste, []);
   const photos = Array.isArray(gite.photos)
@@ -454,6 +462,7 @@ const hydrateGite = (gite: any) => {
 
   return {
     ...rest,
+    linked_gite_ids: readLinkedGiteIds({ availability_links_as_first, availability_links_as_second }),
     telephones,
     taxe_sejour_par_personne_par_nuit: toNumber(rest.taxe_sejour_par_personne_par_nuit),
     taxe_sejour_config: parseTouristTaxSettings(rest.taxe_sejour_config),
@@ -631,6 +640,7 @@ router.get("/", async (_req, res, next) => {
     const gites = await prisma.gite.findMany({
       orderBy: [{ ordre: "asc" }, { nom: "asc" }],
       include: {
+        ...giteAvailabilityLinkSelect,
         gestionnaire: { select: { id: true, prenom: true, nom: true } },
         photos: { orderBy: [{ ordre: "asc" }, { createdAt: "asc" }] },
         _count: { select: { contrats: true, factures: true, reservations: true } },
@@ -671,6 +681,7 @@ router.post("/reorder", async (req, res, next) => {
     const updated = await prisma.gite.findMany({
       orderBy: [{ ordre: "asc" }, { nom: "asc" }],
       include: {
+        ...giteAvailabilityLinkSelect,
         gestionnaire: { select: { id: true, prenom: true, nom: true } },
         photos: { orderBy: [{ ordre: "asc" }, { createdAt: "asc" }] },
         _count: { select: { contrats: true, factures: true, reservations: true } },
@@ -682,25 +693,31 @@ router.post("/reorder", async (req, res, next) => {
   }
 });
 
+const giteEditorInclude = {
+  ...giteAvailabilityLinkSelect,
+  gestionnaire: { select: { id: true, prenom: true, nom: true } },
+  photos: { orderBy: [{ ordre: "asc" as const }, { createdAt: "asc" as const }] },
+};
+
+const linkedGiteError = (error: string, status = 400) => Object.assign(new Error(error), { statusCode: status });
+
 router.post("/", async (req, res, next) => {
   try {
     const parsed = giteSchema.parse(req.body);
+    const linkedIds = linkedGiteIdsSchema.optional().parse(req.body?.linked_gite_ids) ?? [];
     await assertFiscalEstablishment(parsed.fiscal_establishment_id);
     if (!(await ownerExists(parsed.gestionnaire_id))) {
       return res.status(400).json({ error: "Propriétaire introuvable ou inactif." });
     }
     const ordre = await getNextGiteOrder();
-    const gite = await prisma.gite.create({
-      data: {
-        ordre,
-        ical_export_token: generateIcalExportToken(),
-        ...toGitePersistenceData(parsed),
-      },
-      include: {
-        gestionnaire: { select: { id: true, prenom: true, nom: true } },
-        photos: { orderBy: [{ ordre: "asc" }, { createdAt: "asc" }] },
-      },
-    });
+    const data = { ordre, ical_export_token: generateIcalExportToken(), ...toGitePersistenceData(parsed) };
+    const gite = linkedIds.length ? await prisma.$transaction(async (tx) => {
+      const targets = await tx.gite.count({ where: { id: { in: linkedIds } } });
+      if (targets !== linkedIds.length) throw linkedGiteError("Un hébergement lié est introuvable.");
+      const created = await tx.gite.create({ data, select: { id: true } });
+      await replaceGiteAvailabilityLinks(tx, created.id, [], linkedIds);
+      return tx.gite.findUniqueOrThrow({ where: { id: created.id }, include: giteEditorInclude });
+    }) : await prisma.gite.create({ data, include: giteEditorInclude });
     res.status(201).json(hydrateGite(gite));
   } catch (err) {
     next(err);
@@ -710,22 +727,38 @@ router.post("/", async (req, res, next) => {
 router.put("/:id", async (req, res, next) => {
   try {
     const parsed = giteSchema.parse(req.body);
-    const { expected_fiscal_establishment_id } = z.object({
+    const { expected_fiscal_establishment_id, linked_gite_ids, expected_linked_gite_ids } = z.object({
       expected_fiscal_establishment_id: z.string().min(1).nullable().optional(),
+      linked_gite_ids: linkedGiteIdsSchema.optional(),
+      expected_linked_gite_ids: linkedGiteIdsSchema.optional(),
     }).parse(req.body);
+    const giteId = req.params.id;
+    if (linked_gite_ids?.includes(giteId)) {
+      return res.status(400).json({ error: "Un hébergement ne peut pas être lié à lui-même." });
+    }
     await assertFiscalEstablishment(parsed.fiscal_establishment_id);
     if (!(await ownerExists(parsed.gestionnaire_id))) {
       return res.status(400).json({ error: "Propriétaire introuvable ou inactif." });
     }
-    const gite = await prisma.gite.update({
-      where: { id: req.params.id, ...(expected_fiscal_establishment_id !== undefined
-        ? { fiscal_establishment_id: expected_fiscal_establishment_id } : {}) },
-      data: toGitePersistenceData(parsed),
-      include: {
-        gestionnaire: { select: { id: true, prenom: true, nom: true } },
-        photos: { orderBy: [{ ordre: "asc" }, { createdAt: "asc" }] },
-      },
-    });
+    const where = { id: giteId, ...(expected_fiscal_establishment_id !== undefined
+      ? { fiscal_establishment_id: expected_fiscal_establishment_id } : {}) };
+    const data = toGitePersistenceData(parsed);
+    const gite = linked_gite_ids ? await prisma.$transaction(async (tx) => {
+      const previousIds = expected_linked_gite_ids ?? await loadLinkedGiteIds(giteId, tx);
+      const lockIds = [...new Set([giteId, ...previousIds, ...linked_gite_ids])];
+      const targets = await tx.gite.count({ where: { id: { in: lockIds } } });
+      if (targets !== lockIds.length) {
+        throw linkedGiteError("Un hébergement a été supprimé ou est introuvable. Rechargez la fiche avant de réessayer.", 409);
+      }
+      await lockGiteRows(tx, lockIds);
+      const currentIds = await loadLinkedGiteIds(giteId, tx);
+      if (JSON.stringify(currentIds) !== JSON.stringify(previousIds)) {
+        throw linkedGiteError("Les hébergements liés ont changé. Rechargez la fiche avant de réessayer.", 409);
+      }
+      await replaceGiteAvailabilityLinks(tx, giteId, currentIds, linked_gite_ids);
+      return tx.gite.update({ where, data, include: giteEditorInclude });
+    }) : await prisma.gite.update({ where, data, include: giteEditorInclude });
+
     res.json(hydrateGite(gite));
   } catch (err) {
     if ((err as { code?: string }).code === "P2025" && req.body?.expected_fiscal_establishment_id !== undefined) {
@@ -1074,6 +1107,7 @@ router.post("/import", async (req, res, next) => {
     const gites = await prisma.gite.findMany({
       orderBy: [{ ordre: "asc" }, { nom: "asc" }],
       include: {
+        ...giteAvailabilityLinkSelect,
         gestionnaire: { select: { id: true, prenom: true, nom: true } },
         photos: { orderBy: [{ ordre: "asc" }, { createdAt: "asc" }] },
         _count: { select: { contrats: true, factures: true, reservations: true } },
@@ -1311,6 +1345,7 @@ router.get("/:id", async (req, res, next) => {
     const gite = await prisma.gite.findUnique({
       where: { id: req.params.id },
       include: {
+        ...giteAvailabilityLinkSelect,
         gestionnaire: { select: { id: true, prenom: true, nom: true } },
         photos: { orderBy: [{ ordre: "asc" }, { createdAt: "asc" }] },
       },

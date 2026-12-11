@@ -484,6 +484,29 @@ button.multi-calendar-stay.is-option {
   background: repeating-linear-gradient(130deg, transparent 0 5px, var(--primary-soft) 5px 8px), var(--card);
 }
 
+button.multi-calendar-stay--linked,
+.multi-calendar-legend .multi-calendar-legend__linked i {
+  border: 1px solid var(--primary);
+  background: repeating-linear-gradient(45deg, var(--card) 0 3px, var(--primary-soft) 3px 6px);
+}
+
+button.multi-calendar-stay--linked {
+  padding-inline: 5px;
+}
+
+button.multi-calendar-stay--linked:hover,
+button.multi-calendar-stay--linked:focus-visible {
+  border-color: var(--primary-strong);
+  background: repeating-linear-gradient(45deg, var(--primary-soft) 0 3px, var(--card) 3px 6px);
+}
+
+.multi-calendar-stay--linked svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--ink);
+}
+
 button.multi-calendar-stay.continues-before {
   margin-inline-start: 0;
   border-start-start-radius: 0;
