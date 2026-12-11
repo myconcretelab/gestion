@@ -10,10 +10,12 @@ import { getGiteColor } from "../utils/giteColors";
 import { monthKeyForDate, timelineToday } from "../utils/monthTimeline";
 import { buildCalendarDays, calendarSpan, layoutCalendarStays, shiftCalendarDay, startOfCalendarWeek } from "../utils/multiCalendar";
 import { buildPaymentColorMap, getPaymentColorFromMap } from "../utils/paymentColors";
+import { getReservationOptionBadges } from "../utils/reservationOptionBadges";
 import { formatUtcDateKey, parseIsoDateUtc, type SchoolHoliday } from "../utils/schoolHolidays";
 import type { Reservation } from "../utils/types";
 import DesktopReservationDialog from "./shared/DesktopReservationDialog";
 import HelpPopover from "./shared/HelpPopover";
+import ReservationOptionBadges from "./shared/ReservationOptionBadges";
 import ReservationDetailsDrawer from "./shared/ReservationDetailsDrawer";
 import type { ReservationCreation } from "./shared/reservationEditDraft";
 import "./multiCalendar.css";
@@ -96,6 +98,7 @@ function moveCalendarFocus(event: KeyboardEvent<HTMLElement>) {
 function ReservationOverview({ reservation, source }: { reservation: CalendarReservation; source: string }) {
   const { date_entree, date_sortie, nb_adultes, nb_nuits, optionExpiresAt } = reservation;
   const guests = nb_adultes + (reservation.nb_enfants_2_17 ?? 0);
+  const badges = getReservationOptionBadges(reservation.options);
   return (
     <>
       <dl>
@@ -107,6 +110,16 @@ function ReservationOverview({ reservation, source }: { reservation: CalendarRes
         {guests > 0 && <span>{guests} voyageur{guests > 1 ? "s" : ""}</span>}
         <span>{optionExpiresAt ? `Option jusqu’au ${formatDay.format(new Date(optionExpiresAt))}` : source}</span>
       </div>
+      {badges.length > 0 && (
+        <ul className="multi-calendar-overview__options" aria-label="Options du séjour">
+          {badges.map((badge) => (
+            <li key={badge.key}>
+              <span aria-hidden="true"><ReservationOptionBadges badges={[badge]} /></span>
+              <span>{badge.label}{badge.detail ? " · inclus" : ""}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </>
   );
 }
@@ -300,6 +313,8 @@ function CalendarBoard({
             {stays.map(({ reservation, first, end, lane, continuesBefore, continuesAfter }) => {
               const name = reservationName(reservation);
               const guests = reservation.nb_adultes + (reservation.nb_enfants_2_17 ?? 0);
+              const badges = getReservationOptionBadges(reservation.options);
+              const optionLabel = badges.length ? `, options : ${badges.map((badge) => badge.label).join(", ")}` : "";
               const previewed = preview?.boardId === titleId && preview.reservation.id === reservation.id;
               const selectedStay = (anchor: HTMLButtonElement): Selection => ({ anchor, boardId: titleId, reservation, gite });
               return (
@@ -313,7 +328,7 @@ function CalendarBoard({
                   } as CSSProperties}
                   aria-haspopup="dialog"
                   aria-describedby={previewed ? previewId : undefined}
-                  aria-label={`${name}, ${gite.nom}, ${reservation.optionExpiresAt ? "option" : "réservation"}, arrivée le ${formatDay.format(parseIsoDateUtc(reservation.date_entree)!)}, départ le ${formatDay.format(parseIsoDateUtc(reservation.date_sortie)!)}`}
+                  aria-label={`${name}, ${gite.nom}, ${reservation.optionExpiresAt ? "option" : "réservation"}, arrivée le ${formatDay.format(parseIsoDateUtc(reservation.date_entree)!)}, départ le ${formatDay.format(parseIsoDateUtc(reservation.date_sortie)!)}${optionLabel}`}
                   data-day={first}
                   data-reservation-id={reservation.id}
                   onPointerEnter={(event) => {
@@ -328,8 +343,14 @@ function CalendarBoard({
                   onBlur={onBlur}
                   onClick={(event) => onSelect(selectedStay(event.currentTarget))}
                 >
-                  <span>{name}</span>
-                  {guests > 0 && end - first >= 3 && <small aria-hidden="true">×{guests}</small>}
+                  <span className="multi-calendar-stay__name">{name}</span>
+                  {guests > 0 && end - first >= 3 && <small className="multi-calendar-stay__guests" aria-hidden="true">×{guests}</small>}
+                  {badges.length > 0 && (
+                    <span className="multi-calendar-stay__options" data-count={badges.length} aria-hidden="true">
+                      <ReservationOptionBadges badges={badges} />
+                      <span className="multi-calendar-stay__option-count" data-total={badges.length} data-extra={badges.length - 2} />
+                    </span>
+                  )}
                 </button>
               );
             })}

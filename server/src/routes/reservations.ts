@@ -1,7 +1,7 @@
 import { assertNoContractOption, lockBookingGite } from "../modules/bookingPayments/locking.js";
 import reportAllocationRouter from "../modules/finance/reports/allocationRoutes.js";
 import reservationPaymentsRouter from "./reservationPayments.js";
-import { getBookingSource } from "@contrats/shared";
+import { getBookingSource, OTA_OPTION_KEYS } from "@contrats/shared";
 import { loadReservationPaymentTracking, setReservationBookingSource, hasRecordedPayments, moveRecordedPayments, assertReservationPaymentsDeletable } from "../modules/reservationPayments/ledger.js";
 import { reservationPaymentsForIds } from "../modules/bookingPayments/contracts.js";
 import { createTouristTaxStayForSource, applyTouristTaxCollection, parseTouristTaxSettings } from "@contrats/shared";
@@ -286,7 +286,17 @@ const calendarReservationSelect = {
   frais_optionnels_declares: true,
   source_paiement: true,
   booking_source: true,
+  options: true,
 } as const;
+
+function getCalendarServiceOptions(raw: unknown) {
+  const options = fromJsonString<OptionsInput>(raw, {});
+  return Object.fromEntries(OTA_OPTION_KEYS.flatMap((key) => {
+    const option = options?.[key];
+    if (!option?.enabled) return [];
+    return [[key, { enabled: true, ...(option.inclus ? { inclus: true } : {}) }]];
+  }));
+}
 
 const emptyStringToNull = (value: unknown) => {
   if (value === null || value === undefined) return null;
@@ -2052,7 +2062,7 @@ router.get("/calendar", async (req, res, next) => {
       }),
       prisma.bookingRequest.findMany({
         where: { status: "option", hold_expires_at: { gt: new Date() }, date_entree: { lt: to }, date_sortie: { gt: from } },
-        select: { id: true, gite_id: true, hote_nom: true, date_entree: true, date_sortie: true, nb_nuits: true, nb_adultes: true, hold_expires_at: true },
+        select: { id: true, gite_id: true, hote_nom: true, date_entree: true, date_sortie: true, nb_nuits: true, nb_adultes: true, hold_expires_at: true, options: true },
       }),
     ]);
 
@@ -2113,13 +2123,17 @@ router.get("/calendar", async (req, res, next) => {
     return res.json({
       year,
       gites,
-      reservations: coalescedReservationRows.map((reservation) => ({
+      reservations: coalescedReservationRows.map(({ options, ...reservation }) => ({
         ...reservation,
+        options: getCalendarServiceOptions(options),
         has_linked_contract:
           reservationIdsWithLinkedContract.has(reservation.id) ||
           (reservation.stay_group_id ? stayGroupIdsWithLinkedContract.has(reservation.stay_group_id) : false),
       })),
-      booking_options: bookingOptions,
+      booking_options: bookingOptions.map(({ options, ...booking }) => ({
+        ...booking,
+        options: getCalendarServiceOptions(options),
+      })),
       source_colors: await readBookingSourceColors(),
     });
   } catch (err) {

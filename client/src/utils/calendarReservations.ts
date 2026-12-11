@@ -47,7 +47,7 @@ type CalendarPrimaryPayload = {
   gites: CalendarGite[];
   reservations: CalendarReservation[];
   source_colors: Record<string, string>;
-  booking_options?: Array<Pick<CalendarReservation, "id" | "gite_id" | "hote_nom" | "date_entree" | "date_sortie" | "nb_nuits" | "nb_adultes"> & {
+  booking_options?: Array<Pick<CalendarReservation, "id" | "gite_id" | "hote_nom" | "date_entree" | "date_sortie" | "nb_nuits" | "nb_adultes" | "options"> & {
     hold_expires_at: string;
   }>;
 };

@@ -149,7 +149,7 @@ test("GET /reservations charge le tarif elec du gite pour le calcul live", async
   }
 });
 
-test("GET /reservations/calendar charge un payload primaire filtre par chevauchement annuel", async () => {
+test("GET /reservations/calendar filtre les séjours par chevauchement et expose les options utiles au planning", async () => {
   const originals = {
     giteFindMany: prisma.gite.findMany,
     reservationFindMany: prisma.reservation.findMany,
@@ -175,10 +175,17 @@ test("GET /reservations/calendar charge un payload primaire filtre par chevauche
           nb_adultes: 2,
           prix_total: 500,
           source_paiement: "Airbnb",
+          options: JSON.stringify({
+            draps: { enabled: true, inclus: true, nb_lits: 2, prix_unitaire: 10 },
+            menage: { enabled: false },
+            ota_price: { details: "interne" },
+          }),
         },
       ];
     };
-    prisma.bookingRequest.findMany = async () => [];
+    prisma.bookingRequest.findMany = async () => [
+      { id: "option-1", options: { chiens: { enabled: true, nb: 1 }, regle_animaux_acceptes: true } },
+    ];
     prisma.contrat.findMany = async () => [
       { reservation_id: "reservation-1" },
     ];
@@ -207,6 +214,12 @@ test("GET /reservations/calendar charge un payload primaire filtre par chevauche
     assert.equal(capturedReservationArgs?.where?.date_sortie?.gt?.toISOString(), "2026-01-01T00:00:00.000Z");
     assert.equal((response.body as any).gites[0].id, "gite-1");
     assert.equal((response.body as any).reservations[0].has_linked_contract, true);
+    assert.deepEqual((response.body as any).reservations[0].options, {
+      draps: { enabled: true, inclus: true },
+    });
+    assert.deepEqual((response.body as any).booking_options[0].options, {
+      chiens: { enabled: true },
+    });
     assert.equal(typeof (response.body as any).source_colors, "object");
 
     await get(

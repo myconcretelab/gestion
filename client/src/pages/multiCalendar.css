@@ -344,12 +344,14 @@ button.multi-calendar-night:focus-visible span {
 
 button.multi-calendar-stay {
   z-index: 1;
+  container: calendar-stay / inline-size;
   display: flex;
   align-items: center;
   align-self: center;
   justify-content: space-between;
   gap: 3px;
   min-width: 0;
+  overflow: hidden;
   height: 28px;
   margin-inline: 2px;
   padding: 0 clamp(3px, .55vw, 8px);
@@ -364,18 +366,111 @@ button.multi-calendar-stay {
   text-align: left;
 }
 
-.multi-calendar-stay span {
+.multi-calendar-stay__name {
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.multi-calendar-stay small {
+.multi-calendar-stay__guests {
   flex: none;
   color: color-mix(in srgb, var(--ink) 75%, var(--stay-color));
   font-size: .65rem;
   font-weight: 750;
   font-variant-numeric: tabular-nums;
+}
+
+.multi-calendar-stay__guests:has(+ .multi-calendar-stay__options) {
+  display: none;
+}
+
+.multi-calendar-stay__options,
+.multi-calendar-stay__options .reservation-option-badges {
+  flex: none;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 2px;
+}
+
+.multi-calendar-stay__options {
+  display: inline-flex;
+}
+
+.multi-calendar-stay__options .reservation-option-badges {
+  display: none;
+}
+
+.multi-calendar-stay__options .reservation-option-badge,
+.multi-calendar-overview__options .reservation-option-badge {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  border: 1px solid color-mix(in srgb, var(--card) 70%, transparent);
+  background: color-mix(in srgb, var(--reservation-option-color) 80%, #101728);
+  box-shadow: none;
+  font-size: .53rem;
+  font-weight: 800;
+}
+
+.multi-calendar-stay__option-count {
+  display: inline-grid;
+  place-items: center;
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--stay-color) 65%, var(--ink));
+}
+
+@container calendar-stay (min-width: 32px) {
+  .multi-calendar-stay__options[data-count="1"] .reservation-option-badges {
+    display: inline-flex;
+  }
+  .multi-calendar-stay__options[data-count="1"] .multi-calendar-stay__option-count {
+    display: none;
+  }
+  .multi-calendar-stay__option-count {
+    width: auto;
+    min-width: 16px;
+    height: 14px;
+    padding-inline: 3px;
+    background: color-mix(in srgb, var(--ink) 9%, var(--card));
+    color: var(--ink);
+    font-size: .54rem;
+    font-weight: 800;
+  }
+  .multi-calendar-stay__option-count::before {
+    content: "+" attr(data-total);
+  }
+}
+
+@container calendar-stay (min-width: 86px) {
+  .multi-calendar-stay__options .reservation-option-badges {
+    display: inline-flex;
+  }
+  .multi-calendar-stay__options .reservation-option-badge:nth-child(n + 3),
+  .multi-calendar-stay__options[data-count="2"] .multi-calendar-stay__option-count {
+    display: none;
+  }
+  .multi-calendar-stay__option-count::before {
+    content: "+" attr(data-extra);
+  }
+}
+
+@container calendar-stay (min-width: 120px) {
+  .multi-calendar-stay__guests:has(+ .multi-calendar-stay__options) {
+    display: inline;
+  }
+}
+
+@container calendar-stay (min-width: 150px) {
+  .multi-calendar-stay__options .reservation-option-badge:nth-child(n + 3) {
+    display: inline-grid;
+  }
+  .multi-calendar-stay__options .multi-calendar-stay__option-count {
+    display: none;
+  }
 }
 
 button.multi-calendar-stay:hover,
@@ -539,6 +634,24 @@ button.multi-calendar-stay.continues-after {
   background: var(--chip);
   font-size: .7rem;
   font-weight: 650;
+}
+
+.multi-calendar-overview__options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 9px;
+  margin: 10px 0 0;
+  padding: 9px 0 0;
+  border-top: 1px solid var(--border);
+  list-style: none;
+}
+
+.multi-calendar-overview__options li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ink);
+  font-size: .72rem;
 }
 
 .reservation-details-drawer.multi-calendar-option-dialog {
