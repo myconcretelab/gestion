@@ -4,9 +4,10 @@ import FormCompletionAssistant from "./shared/FormCompletionAssistant";
 import { focusFormField } from "./shared/formCompletion";
 import { giteFormCompletion, giteCompletionProgress } from "./shared/giteFormCompletion";
 import TouristTaxSettingsEditor from "./shared/TouristTaxSettingsEditor";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent, type ClipboardEvent, type DragEvent } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ChangeEvent, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { apiFetch, isApiError } from "../utils/api";
+import { canCurrentUserWritePage } from "../utils/auth";
 import type { Gite, GitePhoto, ReservationPlaceholder, FiscalEstablishmentOption } from "../utils/types";
 import { getGiteColor } from "../utils/giteColors";
 import {
@@ -18,6 +19,9 @@ import {
 import { getNetAverageMonthlyRevenue } from "./statistics/revenueAverageUtils";
 import { buildGiteNameWithPreposition } from "../utils/giteName";
 import GiteBillingSiret from "./shared/GiteBillingSiret";
+import ReservationDetailsDrawer from "./shared/ReservationDetailsDrawer";
+import "./shared/reservationDialog.css";
+import "./giteDetails.css";
 
 type NumberInputValue = number | "";
 type OwnerUserOption = {
@@ -255,20 +259,24 @@ const GITE_EDITOR_SECTIONS = [
 ] as const;
 const GITE_EDITOR_SECTION_GROUPS = [
   {
-    title: "Base",
+    id: "identity",
+    title: "Fiche gîte",
     items: ["base-fiche"],
   },
   {
-    title: "Web",
-    items: ["web-presentation", "web-donnees", "web-chambres", "web-photos"],
+    id: "stay",
+    title: "Séjour",
+    items: ["sejour-services", "sejour-tarifs", "sejour-regles"],
   },
   {
+    id: "management",
     title: "Gestion",
     items: ["gestion-finance", "gestion-frais", "gestion-frais-statistiques", "gestion-contact"],
   },
   {
-    title: "Séjour",
-    items: ["sejour-services", "sejour-tarifs", "sejour-regles"],
+    id: "website",
+    title: "Site et photos",
+    items: ["web-presentation", "web-donnees", "web-chambres", "web-photos"],
   },
 ] as const;
 const GITE_EDITOR_SECTION_BY_ID = new Map(GITE_EDITOR_SECTIONS.map((section) => [section.id, section]));
@@ -1557,12 +1565,93 @@ const LocationStructuredEditor = ({ value, onChange }: StructuredEditorProps) =>
   );
 };
 
+const giteFormFromRecord = (gite: Gite): FormState => ({
+  nom: gite.nom,
+  nom_avec_preposition: gite.nom_avec_preposition ?? "",
+  prefixe_contrat: gite.prefixe_contrat,
+  adresse_ligne1: gite.adresse_ligne1,
+  adresse_ligne2: gite.adresse_ligne2 ?? "",
+  capacite_max: gite.capacite_max,
+  nb_adultes_max: gite.nb_adultes_max,
+  nb_adultes_habituel: gite.nb_adultes_habituel,
+  nb_enfants_max: gite.nb_enfants_max,
+  proprietaires_noms: gite.proprietaires_noms,
+  proprietaires_adresse: gite.proprietaires_adresse,
+  site_web: gite.site_web ?? "",
+  public_translations: gite.public_translations ?? {},
+  public_slug: gite.public_slug ?? "",
+  public_title: gite.public_title ?? "",
+  public_summary: gite.public_summary ?? "",
+  public_description: gite.public_description ?? "",
+  public_technical_description: gite.public_technical_description ?? "",
+  public_seo_title: gite.public_seo_title ?? "",
+  public_seo_description: gite.public_seo_description ?? "",
+  public_is_published: gite.public_is_published ?? false,
+  public_structured_content: serializeStructuredValue(buildStructuredContentFromLegacy(gite)),
+  public_equipment: formatJsonField(gite.public_equipment),
+  public_rooms: formatJsonField(gite.public_rooms),
+  public_practical_info: formatJsonField(gite.public_practical_info),
+  public_location_info: formatJsonField(gite.public_location_info),
+  public_web_info: normalizePublicWebInfoForm(gite.public_web_info),
+  public_latitude: String(gite.public_latitude ?? ""),
+  public_longitude: String(gite.public_longitude ?? ""),
+  email: gite.email ?? "",
+  caracteristiques: gite.caracteristiques ?? "",
+  airbnb_listing_id: gite.airbnb_listing_id ?? "",
+  date_debut_activite: gite.date_debut_activite?.slice(0, 10) ?? "",
+  telephones: Array.isArray(gite.telephones) ? gite.telephones.join(", ") : "",
+  taxe_sejour_par_personne_par_nuit: gite.taxe_sejour_par_personne_par_nuit,
+  taxe_sejour_config: gite.taxe_sejour_config ?? null,
+  iban: gite.iban,
+  bic: gite.bic ?? "",
+  titulaire: gite.titulaire,
+  regle_animaux_acceptes: gite.regle_animaux_acceptes,
+  regle_bois_premiere_flambee: gite.regle_bois_premiere_flambee,
+  regle_tiers_personnes_info: gite.regle_tiers_personnes_info,
+  options_draps_par_lit: gite.options_draps_par_lit,
+  options_linge_toilette_par_personne: gite.options_linge_toilette_par_personne,
+  options_menage_forfait: gite.options_menage_forfait,
+  options_depart_tardif_forfait: gite.options_depart_tardif_forfait,
+  options_chiens_forfait: gite.options_chiens_forfait,
+  heure_arrivee_defaut: gite.heure_arrivee_defaut ?? "17:00",
+  heure_depart_defaut: gite.heure_depart_defaut ?? "12:00",
+  caution_montant_defaut: gite.caution_montant_defaut ?? 0,
+  cheque_menage_montant_defaut: gite.cheque_menage_montant_defaut ?? 0,
+  arrhes_taux_defaut: gite.arrhes_taux_defaut ?? 0.2,
+  booking_contract_required: gite.booking_contract_required ?? false,
+  electricity_price_per_kwh: gite.electricity_price_per_kwh ?? 0,
+  frais_gestion: normalizeExpenseManagement(gite.frais_gestion),
+  prix_nuit_basse_saison: gite.prix_nuit_basse_saison ?? 0,
+  prix_nuit_haute_saison: gite.prix_nuit_haute_saison ?? 0,
+  min_nuits_toute_annee: gite.min_nuits_toute_annee ?? 1,
+  min_nuits_vacances_scolaires: gite.min_nuits_vacances_scolaires ?? 1,
+  min_nuits_juillet_aout: gite.min_nuits_juillet_aout ?? 1,
+  prix_nuit_liste: Array.isArray(gite.prix_nuit_liste) ? gite.prix_nuit_liste.join(", ") : "",
+  gestionnaire_id: gite.gestionnaire_id ?? "",
+  fiscal_establishment_id: gite.fiscal_establishment_id ?? "",
+});
+
 const GitesPage = () => {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const editorTabId = useId();
+  const selectedId = searchParams.get("gite") || null;
+  const creating = !selectedId && searchParams.get("nouveau") === "1";
+  const editorId = selectedId ?? (creating ? "new" : null);
+  const section = searchParams.get("section");
+  const activeEditorSection = isGiteEditorSectionId(section) ? section : "base-fiche";
+  const activeGroup = GITE_EDITOR_SECTION_GROUPS.find(({ items }) =>
+    items.some((item) => item === activeEditorSection),
+  ) ?? GITE_EDITOR_SECTION_GROUPS[0];
+  const canEdit = canCurrentUserWritePage("gites");
   const [gites, setGites] = useState<Gite[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(() => searchParams.get("gite") || null);
+  const [gitesLoaded, setGitesLoaded] = useState(false);
+  const [draftId, setDraftId] = useState<string | null>(null);
   const [translationLanguage, setTranslationLanguage] = useState<"en" | "es">("en");
   const [form, setForm] = useState<FormState>(emptyForm);
+  const [initialForm, setInitialForm] = useState<FormState>(emptyForm);
+  const [pendingClose, setPendingClose] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -1579,6 +1668,10 @@ const GitesPage = () => {
   const [revenueAverageDataset, setRevenueAverageDataset] = useState<ParsedStatisticsPayload | null>(null);
   const [expenseCategories, setExpenseCategories] = useState<ExpenseCategory[]>(DEFAULT_EXPENSE_CATEGORIES);
   const [dynamicExpenseRules, setDynamicExpenseRules] = useState<DynamicExpenseRule[]>(DEFAULT_DYNAMIC_EXPENSE_RULES);
+  const savedExpenseSettings = useRef<ExpenseCategorySettings>({
+    categories: DEFAULT_EXPENSE_CATEGORIES,
+    dynamic_expenses: DEFAULT_DYNAMIC_EXPENSE_RULES,
+  });
   const [expenseStatisticsYear, setExpenseStatisticsYear] = useState(() => new Date().getFullYear());
   const [placeholderTargets, setPlaceholderTargets] = useState<Record<string, string>>({});
   const [photoDrafts, setPhotoDrafts] = useState<Record<string, PhotoDraft>>({});
@@ -1590,21 +1683,26 @@ const GitesPage = () => {
   const [draggedPhotoId, setDraggedPhotoId] = useState<string | null>(null);
   const [dragOverPhotoId, setDragOverPhotoId] = useState<string | null>(null);
   const [wordpressPhotoSyncStatus, setWordpressPhotoSyncStatus] = useState<WordPressPhotoSyncStatus | null>(null);
-  const [activeEditorSection, setActiveEditorSection] = useState<GiteEditorSectionId>(() => {
-    const section = searchParams.get("section");
-    return isGiteEditorSectionId(section) ? section : "base-fiche";
-  });
-  const [completionTarget, setCompletionTarget] = useState<string | null>(null);
+  const [completionTarget, setCompletionTarget] = useState<{ section: GiteEditorSectionId; field: string } | null>(null);
   const [attachingPlaceholderId, setAttachingPlaceholderId] = useState<string | null>(null);
   const [fadingPlaceholderIds, setFadingPlaceholderIds] = useState<string[]>([]);
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const equipmentInfoImportInputRef = useRef<HTMLInputElement | null>(null);
   const photoInputRef = useRef<HTMLInputElement | null>(null);
-  const formCardRef = useRef<HTMLDivElement | null>(null);
+  const editorPanelRef = useRef<HTMLDivElement>(null);
+  const editorErrorRef = useRef<HTMLDivElement>(null);
   const suppressPhotoClickRef = useRef(false);
   const wordpressPhotoSyncWatchRef = useRef(0);
 
   const selected = useMemo(() => gites.find((g) => g.id === selectedId) ?? null, [gites, selectedId]);
+  const editorReady = Boolean(editorId && draftId === editorId && (selected || creating));
+  const editorBusy = loading || uploadingPhoto || Boolean(savingPhotoId) || importingEquipmentInfo;
+  const expensesChanged =
+    JSON.stringify(expenseCategories) !== JSON.stringify(savedExpenseSettings.current.categories)
+    || JSON.stringify(dynamicExpenseRules) !== JSON.stringify(savedExpenseSettings.current.dynamic_expenses);
+  const dirty = canEdit && editorReady && (
+    JSON.stringify(form) !== JSON.stringify(initialForm) || expensesChanged
+  );
   const selectedPhoto = useMemo(
     () => (selected?.photos ?? []).find((photo) => photo.id === selectedPhotoId) ?? null,
     [selected?.photos, selectedPhotoId]
@@ -1615,44 +1713,41 @@ const GitesPage = () => {
     billingSiret: billingEstablishment?.siret,
   });
   useEffect(() => {
-    if (!completionTarget) return;
+    if (!completionTarget || completionTarget.section !== activeEditorSection) return;
     const frame = window.requestAnimationFrame(() => {
-      focusFormField(completionTarget);
+      focusFormField(completionTarget.field);
       setCompletionTarget(null);
     });
     return () => window.cancelAnimationFrame(frame);
   }, [activeEditorSection, completionTarget]);
 
-  const activeEditorSectionLabel = GITE_EDITOR_SECTION_BY_ID.get(activeEditorSection)?.label ?? "Section";
+  useEffect(() => {
+    if (error && editorId) editorErrorRef.current?.focus();
+  }, [editorId, error]);
 
   const loadStatisticsForYear = async (year: number) => {
     const statisticsData = await apiFetch<StatisticsPayload>(`/statistics?year=${year}`);
     setStatisticsDataset(parseStatisticsPayload(statisticsData));
   };
 
-  useEffect(() => {
-    const queryGiteId = searchParams.get("gite") || null;
-    const querySection = searchParams.get("section");
-    const nextSection = isGiteEditorSectionId(querySection) ? querySection : "base-fiche";
-
-    setSelectedId((current) => (current === queryGiteId ? current : queryGiteId));
-    setActiveEditorSection((current) => (current === nextSection ? current : nextSection));
-  }, [searchParams]);
-
-  useEffect(() => {
+  const updateEditor = (id: string | null, nextSection: GiteEditorSectionId = "base-fiche", create = false) => {
     const next = new URLSearchParams(searchParams);
+    if (id) next.set("gite", id);
+    else next.delete("gite");
+    if (create) next.set("nouveau", "1");
+    else next.delete("nouveau");
+    if (id || create) next.set("section", nextSection);
+    else next.delete("section");
+    navigate({ pathname: location.pathname, search: next.toString(), hash: location.hash }, { replace: true, preventScrollReset: true });
+  };
 
-    if (selectedId) {
-      next.set("gite", selectedId);
-    } else {
-      next.delete("gite");
-    }
-    next.set("section", activeEditorSection);
-
-    if (next.toString() !== searchParams.toString()) {
-      setSearchParams(next, { replace: true });
-    }
-  }, [activeEditorSection, searchParams, selectedId, setSearchParams]);
+  const applyExpenseSettings = (settings: ExpenseCategorySettings) => {
+    const categories = normalizeExpenseManagement({ categories: settings.categories, expenses: [] }).categories;
+    const rules = settings.dynamic_expenses?.length ? settings.dynamic_expenses : DEFAULT_DYNAMIC_EXPENSE_RULES;
+    savedExpenseSettings.current = { categories, dynamic_expenses: rules };
+    setExpenseCategories(categories);
+    setDynamicExpenseRules(rules);
+  };
 
   const load = async () => {
     const [gitesData, placeholdersData, ownerUserData, statisticsData, revenueAverageData, expenseCategoryData, fiscalEstablishmentData] = await Promise.all([
@@ -1665,17 +1760,13 @@ const GitesPage = () => {
       apiFetch<FiscalEstablishmentOption[]>("/gites/fiscal-establishments"),
     ]);
     setGites(gitesData);
+    setGitesLoaded(true);
     setPlaceholders(placeholdersData);
     setOwnerUsers(ownerUserData);
     setFiscalEstablishments(fiscalEstablishmentData);
     setStatisticsDataset(parseStatisticsPayload(statisticsData));
     setRevenueAverageDataset(parseStatisticsPayload(revenueAverageData));
-    setExpenseCategories(normalizeExpenseManagement({ categories: expenseCategoryData.categories, expenses: [] }).categories);
-    setDynamicExpenseRules(
-      Array.isArray(expenseCategoryData.dynamic_expenses) && expenseCategoryData.dynamic_expenses.length > 0
-        ? expenseCategoryData.dynamic_expenses
-        : DEFAULT_DYNAMIC_EXPENSE_RULES
-    );
+    applyExpenseSettings(expenseCategoryData);
     setPlaceholderTargets((prev) => {
       const next = { ...prev };
       for (const placeholder of placeholdersData) {
@@ -1693,78 +1784,20 @@ const GitesPage = () => {
   }, []);
 
   useEffect(() => {
+    if (editorId === draftId || (selectedId && !selected)) return;
+    const values = selected ? giteFormFromRecord(selected) : emptyForm;
+    setDraftId(editorId);
+    setForm(values);
+    setInitialForm(values);
+    setTranslationLanguage("en");
+  }, [draftId, editorId, selected, selectedId]);
+
+  useEffect(() => {
     if (!selected) {
-      setForm(emptyForm);
       setPhotoDrafts({});
       setSelectedPhotoId(null);
-      setWordpressPhotoSyncStatus(null);
       return;
     }
-    setForm({
-      nom: selected.nom,
-      nom_avec_preposition: selected.nom_avec_preposition ?? "",
-      prefixe_contrat: selected.prefixe_contrat,
-      adresse_ligne1: selected.adresse_ligne1,
-      adresse_ligne2: selected.adresse_ligne2 ?? "",
-      capacite_max: selected.capacite_max,
-      nb_adultes_max: selected.nb_adultes_max,
-      nb_adultes_habituel: selected.nb_adultes_habituel,
-      nb_enfants_max: selected.nb_enfants_max,
-      proprietaires_noms: selected.proprietaires_noms,
-      proprietaires_adresse: selected.proprietaires_adresse,
-      site_web: selected.site_web ?? "",
-      public_translations: selected.public_translations ?? {},
-      public_slug: selected.public_slug ?? "",
-      public_title: selected.public_title ?? "",
-      public_summary: selected.public_summary ?? "",
-      public_description: selected.public_description ?? "",
-      public_technical_description: selected.public_technical_description ?? "",
-      public_seo_title: selected.public_seo_title ?? "",
-      public_seo_description: selected.public_seo_description ?? "",
-      public_is_published: selected.public_is_published ?? false,
-      public_structured_content: serializeStructuredValue(buildStructuredContentFromLegacy(selected)),
-      public_equipment: formatJsonField(selected.public_equipment),
-      public_rooms: formatJsonField(selected.public_rooms),
-      public_practical_info: formatJsonField(selected.public_practical_info),
-      public_location_info: formatJsonField(selected.public_location_info),
-      public_web_info: normalizePublicWebInfoForm(selected.public_web_info),
-      public_latitude: String(selected.public_latitude ?? ""),
-      public_longitude: String(selected.public_longitude ?? ""),
-      email: selected.email ?? "",
-      caracteristiques: selected.caracteristiques ?? "",
-      airbnb_listing_id: selected.airbnb_listing_id ?? "",
-      date_debut_activite: selected.date_debut_activite?.slice(0, 10) ?? "",
-      telephones: Array.isArray(selected.telephones) ? selected.telephones.join(", ") : "",
-      taxe_sejour_par_personne_par_nuit: selected.taxe_sejour_par_personne_par_nuit,
-      taxe_sejour_config: selected.taxe_sejour_config ?? null,
-      iban: selected.iban,
-      bic: selected.bic ?? "",
-      titulaire: selected.titulaire,
-      regle_animaux_acceptes: selected.regle_animaux_acceptes,
-      regle_bois_premiere_flambee: selected.regle_bois_premiere_flambee,
-      regle_tiers_personnes_info: selected.regle_tiers_personnes_info,
-      options_draps_par_lit: selected.options_draps_par_lit,
-      options_linge_toilette_par_personne: selected.options_linge_toilette_par_personne,
-      options_menage_forfait: selected.options_menage_forfait,
-      options_depart_tardif_forfait: selected.options_depart_tardif_forfait,
-      options_chiens_forfait: selected.options_chiens_forfait,
-      heure_arrivee_defaut: selected.heure_arrivee_defaut ?? "17:00",
-      heure_depart_defaut: selected.heure_depart_defaut ?? "12:00",
-      caution_montant_defaut: selected.caution_montant_defaut ?? 0,
-      cheque_menage_montant_defaut: selected.cheque_menage_montant_defaut ?? 0,
-      arrhes_taux_defaut: selected.arrhes_taux_defaut ?? 0.2,
-      booking_contract_required: selected.booking_contract_required ?? false,
-      electricity_price_per_kwh: selected.electricity_price_per_kwh ?? 0,
-      frais_gestion: normalizeExpenseManagement(selected.frais_gestion),
-      prix_nuit_basse_saison: selected.prix_nuit_basse_saison ?? 0,
-      prix_nuit_haute_saison: selected.prix_nuit_haute_saison ?? 0,
-      min_nuits_toute_annee: selected.min_nuits_toute_annee ?? 1,
-      min_nuits_vacances_scolaires: selected.min_nuits_vacances_scolaires ?? 1,
-      min_nuits_juillet_aout: selected.min_nuits_juillet_aout ?? 1,
-      prix_nuit_liste: Array.isArray(selected.prix_nuit_liste) ? selected.prix_nuit_liste.join(", ") : "",
-      gestionnaire_id: selected.gestionnaire_id ?? "",
-      fiscal_establishment_id: selected.fiscal_establishment_id ?? "",
-    });
     setPhotoDrafts(
       Object.fromEntries(
         (selected.photos ?? []).map((photo) => [
@@ -1777,10 +1810,20 @@ const GitesPage = () => {
         ])
       )
     );
-    void fetchWordPressPhotoSyncStatus(selected.id)
-      .then(setWordpressPhotoSyncStatus)
-      .catch(() => setWordpressPhotoSyncStatus(null));
   }, [selected]);
+
+  useEffect(() => {
+    setWordpressPhotoSyncStatus(null);
+    if (!selectedId) return;
+    let active = true;
+    void fetchWordPressPhotoSyncStatus(selectedId)
+      .then((status) => { if (active) setWordpressPhotoSyncStatus(status); })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+      wordpressPhotoSyncWatchRef.current += 1;
+    };
+  }, [selectedId]);
 
   useEffect(() => {
     if (!selectedPhotoId) return;
@@ -2035,8 +2078,58 @@ const GitesPage = () => {
     }));
   };
 
-  const jumpToEditorSection = (sectionId: (typeof GITE_EDITOR_SECTIONS)[number]["id"]) => {
-    setActiveEditorSection(sectionId);
+  const jumpToEditorSection = (sectionId: GiteEditorSectionId) => {
+    updateEditor(selectedId, sectionId, creating);
+    editorPanelRef.current?.closest(".reservation-details-drawer__body")?.scrollTo(0, 0);
+  };
+
+  const editFromSummary = (sectionId: GiteEditorSectionId, target: string) => {
+    jumpToEditorSection(sectionId);
+    setCompletionTarget({ section: sectionId, field: target });
+  };
+
+  const summaryField = (label: string, value: string, sectionId: GiteEditorSectionId, target: string) => {
+    const displayValue = value || "Non renseigné";
+    const content = <><small>{label}</small><strong>{displayValue}</strong></>;
+    return (
+      <div className="reservation-dialog__summary-item">
+        {canEdit ? (
+          <button type="button" disabled={editorBusy} onClick={() => editFromSummary(sectionId, target)}
+            aria-label={`Modifier · ${label} · ${displayValue}`}>
+            {content}
+          </button>
+        ) : <span>{content}</span>}
+      </div>
+    );
+  };
+
+  const handleEditorTabKey = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const count = GITE_EDITOR_SECTION_GROUPS.length;
+    const offset = event.key === "ArrowLeft" ? -1 : 1;
+    const next = event.key === "Home" ? 0
+      : event.key === "End" ? count - 1
+      : (index + offset + count) % count;
+    const group = GITE_EDITOR_SECTION_GROUPS[next];
+    jumpToEditorSection(group.items[0]);
+    document.getElementById(`${editorTabId}-${group.id}`)?.focus();
+  };
+
+  const closeEditor = () => {
+    setPendingClose(false);
+    setCompletionTarget(null);
+    setSelectedPhotoId(null);
+    setError(null);
+    setDraftId(null);
+    applyExpenseSettings(savedExpenseSettings.current);
+    updateEditor(null);
+  };
+
+  const requestCloseEditor = () => {
+    if (editorBusy) return;
+    if (dirty) setPendingClose(true);
+    else closeEditor();
   };
 
   const handleDragStart = (event: DragEvent<HTMLButtonElement>, id: string) => {
@@ -2094,9 +2187,14 @@ const GitesPage = () => {
     setDragOverId(null);
   };
 
-  const save = async (options: { keepOpen?: boolean } = {}) => {
-    const keepOpen = options.keepOpen ?? false;
-    const savedSelectedId = selectedId;
+  const save = async (closeAfterSave = false) => {
+    if (!canEdit || !editorReady || editorBusy) return;
+    if (!form.nom.trim() || !form.prefixe_contrat.trim()) {
+      setPendingClose(false);
+      setError("Renseignez le nom et le préfixe du contrat.");
+      editFromSummary("base-fiche", form.nom.trim() ? "gite-prefixe_contrat" : "gite-nom");
+      return;
+    }
     setLoading(true);
     setError(null);
     setNotice(null);
@@ -2131,7 +2229,7 @@ const GitesPage = () => {
         heure_depart_defaut: form.heure_depart_defaut || "12:00",
         gestionnaire_id: form.gestionnaire_id || null,
         fiscal_establishment_id: form.fiscal_establishment_id || null,
-        expected_fiscal_establishment_id: selected?.fiscal_establishment_id ?? null,
+        expected_fiscal_establishment_id: initialForm.fiscal_establishment_id || null,
         date_debut_activite: form.date_debut_activite || null,
         capacite_max: Math.max(1, Math.trunc(toNumberOrDefault(form.capacite_max, 1))),
         nb_adultes_max: Math.max(1, Math.trunc(toNumberOrDefault(form.nb_adultes_max, 1))),
@@ -2160,46 +2258,50 @@ const GitesPage = () => {
           .map((t) => t.trim())
           .filter(Boolean),
       };
-      const savedExpenseCategorySettings = await apiFetch<ExpenseCategorySettings>("/gites/expense-categories", {
-        method: "PUT",
-        json: { categories: expenseCategories, dynamic_expenses: dynamicExpenseRules },
-      });
-      setExpenseCategories(
-        normalizeExpenseManagement({ categories: savedExpenseCategorySettings.categories, expenses: [] }).categories
-      );
-      setDynamicExpenseRules(savedExpenseCategorySettings.dynamic_expenses);
-      let created: Gite | null = null;
-      if (savedSelectedId) {
-        await apiFetch(`/gites/${savedSelectedId}`, { method: "PUT", json: payload });
-      } else {
-        created = await apiFetch<Gite>(`/gites`, { method: "POST", json: payload });
+      if (expensesChanged) {
+        const saved = await apiFetch<ExpenseCategorySettings>("/gites/expense-categories", {
+          method: "PUT",
+          json: { categories: expenseCategories, dynamic_expenses: dynamicExpenseRules },
+        });
+        applyExpenseSettings(saved);
       }
-      await load();
-      if (created) {
-        setSelectedId(created.id);
+      const saved = await apiFetch<Gite>(selectedId ? `/gites/${selectedId}` : "/gites", {
+        method: selectedId ? "PUT" : "POST", json: payload,
+      });
+      setGites((current) => selectedId
+        ? current.map((gite) => gite.id === selectedId ? {
+          ...saved,
+          reservations_count: gite.reservations_count,
+          contrats_count: gite.contrats_count,
+          factures_count: gite.factures_count,
+        } : gite)
+        : [...current, saved]);
+      const values = giteFormFromRecord(saved);
+      setForm(values);
+      setInitialForm(values);
+      setDraftId(saved.id);
+      if (!selectedId) {
+        updateEditor(saved.id, activeEditorSection);
         const matchingPlaceholder = placeholders.find(
-          (placeholder) => placeholder.abbreviation === created.prefixe_contrat.toUpperCase()
+          (placeholder) => placeholder.abbreviation === saved.prefixe_contrat.toUpperCase()
         );
         if (
           matchingPlaceholder &&
           confirm(
-            `Associer le nouveau gîte ${created.nom} au placeholder ${matchingPlaceholder.abbreviation} (${matchingPlaceholder.reservations_count} réservations) ?`
+            `Associer le nouveau gîte ${saved.nom} au placeholder ${matchingPlaceholder.abbreviation} (${matchingPlaceholder.reservations_count} réservations) ?`
           )
         ) {
           await apiFetch(`/reservations/placeholders/${matchingPlaceholder.id}/assign`, {
             method: "POST",
-            json: { gite_id: created.id },
+            json: { gite_id: saved.id },
           });
           await load();
         }
-      } else if (keepOpen && savedSelectedId) {
-        setSelectedId(savedSelectedId);
-        setNotice(`${activeEditorSectionLabel} enregistrée.`);
-      } else {
-        setSelectedId(null);
-        setForm(emptyForm);
       }
+      if (closeAfterSave) closeEditor();
+      setNotice(selectedId ? "Fiche enregistrée." : "Gîte créé.");
     } catch (err: any) {
+      setPendingClose(false);
       setError(err.message);
     } finally {
       setLoading(false);
@@ -2212,7 +2314,7 @@ const GitesPage = () => {
     try {
       const created = await apiFetch<Gite>(`/gites/${id}/duplicate`, { method: "POST" });
       await load();
-      setSelectedId(created.id);
+      updateEditor(created.id);
     } catch (err: any) {
       setError(err.message);
     }
@@ -2229,7 +2331,7 @@ const GitesPage = () => {
     try {
       await apiFetch(`/gites/${gite.id}`, { method: "DELETE" });
       await load();
-      if (selectedId === gite.id) setSelectedId(null);
+      if (selectedId === gite.id) closeEditor();
     } catch (err: any) {
       setError(err.message);
     }
@@ -2298,6 +2400,11 @@ const GitesPage = () => {
     );
   };
 
+  const refreshSelectedPhotos = async (id: string) => {
+    const updated = await apiFetch<Gite>(`/gites/${id}`);
+    setSelectedPhotos(updated.photos ?? []);
+  };
+
   const fetchWordPressPhotoSyncStatus = async (giteId: string) =>
     apiFetch<WordPressPhotoSyncStatus>(`/gites/${giteId}/photos/wordpress-sync`);
 
@@ -2333,14 +2440,15 @@ const GitesPage = () => {
   };
 
   const startCreate = () => {
-    setSelectedId(null);
-    setForm(emptyForm);
-    requestAnimationFrame(() => formCardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    setError(null);
+    setNotice(null);
+    updateEditor(null, "base-fiche", true);
   };
 
   const selectGite = (id: string) => {
-    setSelectedId(id);
-    requestAnimationFrame(() => formCardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    setError(null);
+    setNotice(null);
+    updateEditor(id);
   };
 
   const exportGites = async () => {
@@ -2509,7 +2617,7 @@ const GitesPage = () => {
           },
         });
       }
-      await load();
+      await refreshSelectedPhotos(selected.id);
       setNotice(`${photoFiles.length} photo${photoFiles.length > 1 ? "s" : ""} ajoutée${photoFiles.length > 1 ? "s" : ""}.`);
       void watchWordPressPhotoSync(selected.id);
     } catch (err: any) {
@@ -2533,8 +2641,8 @@ const GitesPage = () => {
   const handlePhotoPageDrag = (event: DragEvent<HTMLElement>) => {
     if (!hasDraggedFiles(event)) return;
     event.preventDefault();
-    event.dataTransfer.dropEffect = selected && !uploadingPhoto ? "copy" : "none";
-    if (!selected || uploadingPhoto) return;
+    event.dataTransfer.dropEffect = canEdit && selected && !uploadingPhoto ? "copy" : "none";
+    if (!canEdit || !selected || uploadingPhoto) return;
     setPhotoDropActive(true);
   };
 
@@ -2546,7 +2654,7 @@ const GitesPage = () => {
   const handlePhotoPageDrop = (event: DragEvent<HTMLElement>) => {
     if (!hasDraggedFiles(event)) return;
     event.preventDefault();
-    if (!selected || uploadingPhoto) {
+    if (!canEdit || !selected || uploadingPhoto) {
       setPhotoDropActive(false);
       return;
     }
@@ -2590,7 +2698,7 @@ const GitesPage = () => {
           is_public: patch.is_public ?? photo.is_public,
         },
       });
-      await load();
+      await refreshSelectedPhotos(selected.id);
       void watchWordPressPhotoSync(selected.id);
     } catch (err: any) {
       setError(err.message);
@@ -2620,7 +2728,7 @@ const GitesPage = () => {
     setNotice(null);
     try {
       await apiFetch(`/gites/${selected.id}/photos/${photo.id}`, { method: "DELETE" });
-      await load();
+      await refreshSelectedPhotos(selected.id);
       void watchWordPressPhotoSync(selected.id);
     } catch (err: any) {
       setError(err.message);
@@ -2644,7 +2752,7 @@ const GitesPage = () => {
       void watchWordPressPhotoSync(selected.id);
     } catch (err: any) {
       setError(err.message);
-      await load();
+      await refreshSelectedPhotos(selected.id).catch(() => setSelectedPhotos(selected.photos ?? []));
     } finally {
       setSavingPhotoId(null);
     }
@@ -2662,7 +2770,7 @@ const GitesPage = () => {
   };
 
   const handlePhotoDragStart = (event: DragEvent<HTMLElement>, photoId: string) => {
-    if (savingPhotoId || uploadingPhoto) return;
+    if (!canEdit || savingPhotoId || uploadingPhoto) return;
     suppressPhotoClickRef.current = true;
     setDraggedPhotoId(photoId);
     setDragOverPhotoId(photoId);
@@ -2672,7 +2780,7 @@ const GitesPage = () => {
   };
 
   const handlePhotoDragOver = (event: DragEvent<HTMLElement>, targetId: string) => {
-    if (savingPhotoId || uploadingPhoto || hasDraggedFiles(event)) return;
+    if (!canEdit || savingPhotoId || uploadingPhoto || hasDraggedFiles(event)) return;
     const sourceId = draggedPhotoId ?? event.dataTransfer.getData("application/x-gite-photo-id");
     if (!sourceId || sourceId === targetId) return;
     event.preventDefault();
@@ -2681,7 +2789,7 @@ const GitesPage = () => {
   };
 
   const handlePhotoDrop = async (event: DragEvent<HTMLElement>, targetId: string) => {
-    if (savingPhotoId || uploadingPhoto || hasDraggedFiles(event)) return;
+    if (!canEdit || savingPhotoId || uploadingPhoto || hasDraggedFiles(event)) return;
     event.preventDefault();
     const sourceId =
       draggedPhotoId || event.dataTransfer.getData("application/x-gite-photo-id") || event.dataTransfer.getData("text/plain");
@@ -2713,166 +2821,111 @@ const GitesPage = () => {
   return (
     <div className="gites-page">
       {searchParams.get("back")?.startsWith("/rapports/") && <Link className="reservation-ledger-back" to={searchParams.get("back")!}>← Revenir au rapport</Link>}
-      <div className="gites-listing-shell">
-        <div className="gites-header gites-header--listing">
+      <div className="card">
+        <div className="contracts-header">
           <h1 className="section-title">Hébergements</h1>
           <div className="gites-tools">
-            <button type="button" className="gites-primary-action" onClick={startCreate} disabled={loading}>
-              Nouveau gîte
+            <input ref={importInputRef} type="file" accept=".json,application/json" onChange={(event) => void importGitesFromFile(event)} hidden />
+            <button type="button" className="table-action table-action--neutral" onClick={() => void exportGites()} disabled={exportingGites || importingGites}>
+              {exportingGites ? "Export…" : "Exporter"}
             </button>
-            <input
-              ref={importInputRef}
-              type="file"
-              accept=".json,application/json"
-              onChange={(event) => void importGitesFromFile(event)}
-              style={{ display: "none" }}
-            />
-            <button
-              type="button"
-              className="table-action table-action--neutral gites-tool-button"
-              onClick={() => void exportGites()}
-              disabled={exportingGites || importingGites}
-            >
-              {exportingGites ? "Export..." : "Exporter"}
-            </button>
-            <button
-              type="button"
-              className="table-action table-action--neutral gites-tool-button"
-              onClick={triggerImport}
-              disabled={importingGites || exportingGites}
-            >
-              {importingGites ? "Import..." : "Importer"}
-            </button>
+            {canEdit && (
+              <>
+                <button type="button" className="table-action table-action--neutral" onClick={triggerImport} disabled={importingGites || exportingGites}>
+                  {importingGites ? "Import…" : "Importer"}
+                </button>
+                <button type="button" className="contracts-add" onClick={startCreate} disabled={!gitesLoaded} aria-label="Créer un gîte">
+                  <span className="contracts-add__icon" aria-hidden="true">+</span>
+                </button>
+              </>
+            )}
           </div>
-          {reordering && <div className="gites-header__status">Enregistrement de l'ordre...</div>}
         </div>
-        {notice && <div className="note note--success">{notice}</div>}
-        {error && <div className="note">{error}</div>}
-        {gites.length > 0 ? (
-          <div className="gites-listing-grid">
-            {gites.map((gite, index) => {
-              const accent = getGiteColor(gite, index);
-              const accentStyle = { "--gite-card-accent": accent } as CSSProperties;
-              const managerLabel = formatManagerLabel(gite);
-              const addressLabel = formatAddressLabel(gite);
-              const primaryPhoto =
-                (gite.photos ?? []).find((photo) => photo.is_primary) ?? (gite.photos ?? [])[0] ?? null;
-              const tags = [
-                `${gite.capacite_max} voyageurs`,
-                `${gite.nb_adultes_max} adultes max`,
-                gite.public_is_published ? "Publié site" : null,
-              ].filter((tag): tag is string => Boolean(tag));
-
-              return (
-                <article
-                  key={gite.id}
-                  className={[
-                    "gite-listing-card",
-                    primaryPhoto ? "gite-listing-card--with-photo" : "",
-                    selectedId === gite.id ? "gite-listing-card--selected" : "",
-                    draggedId === gite.id ? "gite-listing-card--dragging" : "",
-                    dragOverId === gite.id && draggedId !== gite.id ? "gite-listing-card--drag-over" : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
-                  style={accentStyle}
-                  onDragOver={(event) => handleDragOver(event, gite.id)}
-                  onDrop={(event) => void handleDrop(event, gite.id)}
-                >
-                  <div className="gite-listing-card__visual">
-                    {primaryPhoto ? (
-                      <img
-                        className="gite-listing-card__photo"
-                        src={primaryPhoto.url}
-                        alt={primaryPhoto.alt || primaryPhoto.title || gite.nom}
-                      />
-                    ) : null}
-                    <div className="gite-listing-card__visual-top">
-                      <span className="gite-listing-card__pill">{gite.prefixe_contrat}</span>
-                      <button
-                        type="button"
-                        className="drag-handle gite-listing-card__drag"
-                        draggable={!reordering}
-                        onDragStart={(event) => handleDragStart(event, gite.id)}
-                        onDragEnd={handleDragEnd}
-                        aria-label={`Réorganiser ${gite.nom}`}
-                        title="Glisser pour réorganiser"
-                        disabled={reordering}
-                      >
-                        ≡
+        {reordering && <p className="field-hint" role="status">Enregistrement de l’ordre…</p>}
+        {!editorId && notice && <div className="note note--success" role="status">{notice}</div>}
+        {!editorId && error && <div className="note" role="alert">{error}</div>}
+        <div className="invoice-list__table-scroll" role="region" aria-label="Tableau des hébergements" tabIndex={0}>
+          <table className="table invoice-list__table gite-details-table">
+            <thead>
+              <tr>
+                <th scope="col">Gîte</th>
+                <th scope="col">Adresse</th>
+                <th scope="col">Capacité</th>
+                <th scope="col">Propriétaire</th>
+                <th scope="col">Réservations</th>
+                <th scope="col">Contrats</th>
+                <th scope="col">Factures</th>
+                <th scope="col">Site</th>
+                {canEdit && <th scope="col">Actions</th>}
+              </tr>
+            </thead>
+            <tbody>
+              {gites.map((gite, index) => {
+                const primaryPhoto = gite.photos?.find((photo) => photo.is_primary) ?? gite.photos?.[0];
+                return (
+                  <tr
+                    key={gite.id}
+                    className={draggedId === gite.id ? "table-row--dragging" : dragOverId === gite.id ? "table-row--drag-over" : undefined}
+                    onClick={(event) => {
+                      if (event.target instanceof Element && event.target.closest("button")) return;
+                      event.currentTarget.querySelector<HTMLButtonElement>(".gite-details-table__name")?.focus({ preventScroll: true });
+                      selectGite(gite.id);
+                    }}
+                    onDragOver={canEdit ? (event) => handleDragOver(event, gite.id) : undefined}
+                    onDrop={canEdit ? (event) => void handleDrop(event, gite.id) : undefined}
+                  >
+                    <td>
+                      <button type="button" className="gite-details-table__name" aria-haspopup="dialog" onClick={() => selectGite(gite.id)}>
+                        {primaryPhoto ? (
+                          <img src={primaryPhoto.url} alt="" loading="lazy" />
+                        ) : (
+                          <span className="gite-details-table__swatch" style={{ backgroundColor: getGiteColor(gite, index) }} aria-hidden="true" />
+                        )}
+                        <span><strong>{gite.nom}</strong><small>{gite.prefixe_contrat}</small></span>
                       </button>
-                    </div>
-                    <div className="gite-listing-card__visual-content">
-                      <div className="gite-listing-card__visual-title">{gite.nom}</div>
-                      <div className="gite-listing-card__visual-meta">{managerLabel}</div>
-                    </div>
-                  </div>
-
-                  <div className="gite-listing-card__body">
-                    <div className="gite-listing-card__heading">
-                      <p>{addressLabel || "Adresse à compléter"}</p>
-                    </div>
-
-                    <div className="gite-listing-card__tags">
-                      {tags.map((tag) => (
-                        <span key={tag} className="gite-listing-card__tag">
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
-
-                    <div className="gite-listing-card__stats">
-                      <div>
-                        <strong>{gite.reservations_count ?? 0}</strong>
-                        <span>Rés.</span>
-                      </div>
-                      <div>
-                        <strong>{gite.contrats_count ?? 0}</strong>
-                        <span>Contrats</span>
-                      </div>
-                      <div>
-                        <strong>{gite.factures_count ?? 0}</strong>
-                        <span>Factures</span>
-                      </div>
-                    </div>
-
-                    <div className="gite-listing-card__actions">
-                      <button type="button" className="table-action table-action--primary" onClick={() => selectGite(gite.id)}>
-                        Éditer
-                      </button>
-                      <button type="button" className="table-action table-action--neutral" onClick={() => duplicate(gite.id)}>
-                        Dupliquer
-                      </button>
-                      <button
-                        type="button"
-                        className="table-action table-action--icon gite-listing-card__delete"
-                        onClick={() => remove(gite)}
-                        aria-label={`Supprimer ${gite.nom}`}
-                        title={`Supprimer ${gite.nom}`}
-                      >
-                        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                          <path
-                            d="M9 3h6m-9 3h12m-9 3v7m3-7v7m3-7v7M8 6l.7 11.2a2 2 0 0 0 2 1.8h2.6a2 2 0 0 0 2-1.8L16 6"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth="1.5"
-                          />
-                        </svg>
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="gites-empty-state">
-            <div className="gites-empty-state__title">Aucun gîte pour le moment</div>
-            <div className="field-hint">Créez votre premier gîte pour commencer à générer contrats et factures.</div>
-          </div>
-        )}
+                    </td>
+                    <td>{formatAddressLabel(gite) || "—"}</td>
+                    <td>{gite.capacite_max}</td>
+                    <td>{formatManagerLabel(gite)}</td>
+                    <td>{gite.reservations_count ?? 0}</td>
+                    <td>{gite.contrats_count ?? 0}</td>
+                    <td>{gite.factures_count ?? 0}</td>
+                    <td>{gite.public_is_published ? "Publié" : "Non publié"}</td>
+                    {canEdit && (
+                      <td className="table-actions-cell">
+                        <div className="gites-tools">
+                          <button
+                            type="button"
+                            className="drag-handle"
+                            draggable={!reordering}
+                            onDragStart={(event) => handleDragStart(event, gite.id)}
+                            onDragEnd={handleDragEnd}
+                            aria-label={`Réorganiser ${gite.nom}`}
+                            title="Glisser pour réorganiser"
+                            disabled={reordering}
+                          >
+                            ≡
+                          </button>
+                          <button type="button" className="table-action table-action--neutral" onClick={() => void duplicate(gite.id)}>
+                            Dupliquer
+                          </button>
+                          <button type="button" className="table-action table-action--icon gite-details-table__delete" onClick={() => void remove(gite)} aria-label={`Supprimer ${gite.nom}`}>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+                              <path d="M9 3h6m-9 3h12m-10 0 1 14h6l1-14M10 10v6m4-6v6" />
+                            </svg>
+                          </button>
+                        </div>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
+              {gites.length === 0 && (
+                <tr><td colSpan={canEdit ? 9 : 8}>{gitesLoaded ? "Aucun gîte pour le moment." : error ? "Chargement impossible." : "Chargement des hébergements…"}</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {placeholders.length > 0 && (
@@ -2947,76 +3000,87 @@ const GitesPage = () => {
         </div>
       )}
 
-      <div ref={formCardRef} className="gites-editor-layout">
-        <aside className="gites-editor-sidebar">
-          <div className="gites-editor-sidebar__panel">
-            <div className="gites-editor-sidebar__title">{selected ? selected.nom : "Nouveau gîte"}</div>
-            <nav className="gites-editor-sidebar__nav" aria-label="Rubriques du formulaire gîte">
-              {GITE_EDITOR_SECTION_GROUPS.map((group) => (
-                <div key={group.title} className="gites-editor-sidebar__group">
-                  <div className="gites-editor-sidebar__group-title">{group.title}</div>
-                  <div className="gites-editor-sidebar__group-links">
-                    {group.items.map((sectionId) => {
-                      const section = GITE_EDITOR_SECTION_BY_ID.get(sectionId);
-                      if (!section) return null;
-                      return (
-                        <button
-                          key={section.id}
-                          type="button"
-                          className={`gites-editor-sidebar__link${
-                            activeEditorSection === section.id ? " gites-editor-sidebar__link--active" : ""
-                          }`}
-                          onClick={() => jumpToEditorSection(section.id)}
-                        >
-                          {section.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
-            </nav>
-          </div>
-        </aside>
-
-        <div className="gites-editor-content">
-          <div className="card gites-editor-card">
-            <div className="gites-editor-header">
+      {editorId && (
+        <ReservationDetailsDrawer
+          open
+          variant="dialog"
+          className="desktop-reservation-dialog gite-details-dialog"
+          title={creating ? "Nouveau gîte" : selected?.nom ?? "Fiche gîte"}
+          eyebrow=""
+          busy={editorBusy}
+          onClose={requestCloseEditor}
+          headerDetails={editorReady && <div className="reservation-dialog__summary" aria-label="Résumé du gîte">
+            {summaryField("Nom", form.nom, "base-fiche", "gite-nom")}
+            {summaryField("Adresse", form.adresse_ligne1, "base-fiche", "gite-adresse_ligne1")}
+            {summaryField("Capacité", form.capacite_max ? `${form.capacite_max} voyageurs` : "", "base-fiche", "gite-capacite_max")}
+            {summaryField("Propriétaire", form.proprietaires_noms, "gestion-contact", "gite-proprietaires_noms")}
+            {summaryField("Arrivée", form.heure_arrivee_defaut, "sejour-services", "gite-heure_arrivee_defaut")}
+            {summaryField("Départ", form.heure_depart_defaut, "sejour-services", "gite-heure_depart_defaut")}
+          </div>}
+          navigation={editorReady && <div className="reservation-dialog__tabs" role="tablist" aria-label="Fiche du gîte">
+            {GITE_EDITOR_SECTION_GROUPS.map((group, index) => (
+              <button
+                key={group.id}
+                id={`${editorTabId}-${group.id}`}
+                type="button"
+                role="tab"
+                aria-selected={activeGroup === group}
+                aria-controls={`${editorTabId}-panel`}
+                tabIndex={activeGroup === group ? 0 : -1}
+                disabled={editorBusy}
+                onClick={() => {
+                  if (group !== activeGroup) jumpToEditorSection(group.items[0]);
+                }}
+                onKeyDown={(event) => handleEditorTabKey(event, index)}
+              >
+                {group.title}
+              </button>
+            ))}
+          </div>}
+          footer={pendingClose ? (
+            <div className="reservation-dialog__pending" role="alert">
+              <p>Des modifications ne sont pas enregistrées.</p>
               <div>
-                <div className="gites-editor-header__eyebrow">{selected ? "Édition en cours" : "Nouveau gîte"}</div>
-                <div className="section-title">{selected ? `Edition de ${selected.nom}` : "Créer un gîte"}</div>
+                <button type="button" onClick={() => void save(true)} disabled={editorBusy}>Enregistrer et fermer</button>
+                <button type="button" className="secondary" onClick={closeEditor} disabled={editorBusy}>Abandonner les modifications</button>
+                <button type="button" className="secondary" onClick={() => setPendingClose(false)} disabled={editorBusy}>Continuer l’édition</button>
               </div>
-              {gites.length > 0 ? (
-                <div className="gites-editor-tabs" role="tablist" aria-label="Changer de gîte">
-                  {gites.map((gite) => (
+            </div>
+          ) : (
+            <div className="reservation-dialog__footer">
+              <button type="button" className="secondary" onClick={requestCloseEditor} disabled={editorBusy}>{creating ? "Annuler" : "Fermer"}</button>
+              {canEdit && editorReady && (
+                <button type="button" onClick={() => void save()} disabled={editorBusy || (!creating && !dirty)}>
+                  {loading ? "Enregistrement…" : creating ? "Créer le gîte" : "Enregistrer"}
+                </button>
+              )}
+              <p role="status">{notice || (dirty ? "Modifications non enregistrées." : "")}</p>
+            </div>
+          )}
+        >
+          {error && !selectedPhoto && (
+            <div ref={editorErrorRef} className="reservation-dialog__error" role="alert" tabIndex={-1}>{error}</div>
+          )}
+          {editorReady ? (
+            <div ref={editorPanelRef} id={`${editorTabId}-panel`} className="reservation-dialog__panel"
+              role="tabpanel" aria-labelledby={`${editorTabId}-${activeGroup.id}`}>
+              {activeGroup.items.length > 1 && (
+                <div className="gite-details-dialog__sections" role="group" aria-label={activeGroup.title}>
+                  {activeGroup.items.map((id) => (
                     <button
-                      key={gite.id}
+                      key={id}
                       type="button"
-                      role="tab"
-                      aria-selected={selectedId === gite.id}
-                      className={`gites-editor-tabs__item${selectedId === gite.id ? " gites-editor-tabs__item--active" : ""}`}
-                      onClick={() => setSelectedId(gite.id)}
+                      className="table-action"
+                      aria-pressed={id === activeEditorSection}
+                      onClick={() => jumpToEditorSection(id)}
+                      disabled={editorBusy}
                     >
-                      {gite.nom}
+                      {GITE_EDITOR_SECTION_BY_ID.get(id)?.label}
                     </button>
                   ))}
                 </div>
-              ) : null}
-              <div className="gites-editor-header__actions">
-                {activeEditorSection !== "gestion-frais-statistiques" ? (
-                  <button
-                    type="button"
-                    className="table-action table-action--primary"
-                    onClick={() => void save({ keepOpen: true })}
-                    disabled={loading}
-                  >
-                    {loading ? "Enregistrement..." : "Enregistrer cette section"}
-                  </button>
-                ) : null}
-              </div>
-            </div>
-          </div>
-
+              )}
+              <fieldset className="reservation-dialog__fieldset" disabled={!canEdit || loading}>
         <div id="gite-editor-identite" className="form-section gites-editor-section" hidden={activeEditorSection !== "base-fiche"}>
           <div className="section-subtitle">Identité</div>
           <div className="grid-2">
@@ -3531,7 +3595,7 @@ const GitesPage = () => {
                         className={`gite-photo-card${dragOverPhotoId === photo.id ? " gite-photo-card--drop-target" : ""}${
                           draggedPhotoId === photo.id ? " gite-photo-card--dragging" : ""
                         }`}
-                        draggable={!savingPhotoId && !uploadingPhoto}
+                        draggable={canEdit && !savingPhotoId && !uploadingPhoto}
                         onDragStart={(event) => handlePhotoDragStart(event, photo.id)}
                         onDragOver={(event) => handlePhotoDragOver(event, photo.id)}
                         onDrop={(event) => void handlePhotoDrop(event, photo.id)}
@@ -3543,7 +3607,7 @@ const GitesPage = () => {
                             className="gite-photo-card__image-button"
                             onClick={() => openPhotoDrawer(photo.id)}
                             disabled={busy}
-                            draggable={!savingPhotoId && !uploadingPhoto}
+                            draggable={canEdit && !savingPhotoId && !uploadingPhoto}
                             title="Cliquer pour modifier, glisser pour réorganiser"
                           >
                             <span className="gite-photo-card__position">{index + 1}</span>
@@ -3643,116 +3707,99 @@ const GitesPage = () => {
         </div>
 
         {selected && selectedPhoto ? (
-          <div className="gite-photo-drawer-backdrop" onMouseDown={() => setSelectedPhotoId(null)}>
-            <aside
-              className="gite-photo-drawer"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="gite-photo-drawer-title"
-              onMouseDown={(event) => event.stopPropagation()}
-            >
-              <div className="gite-photo-drawer__header">
-                <div>
-                  <div className="gite-photo-drawer__eyebrow">Photo du gîte</div>
-                  <h2 id="gite-photo-drawer-title">
+          <ReservationDetailsDrawer
+            open
+            className="gite-photo-drawer"
+            title="Photo du gîte"
+            eyebrow=""
+            busy={Boolean(savingPhotoId)}
+            onClose={() => setSelectedPhotoId(null)}
+            headerDetails={
+              <input
+                className="gite-photo-drawer__title-input"
+                value={photoDrafts[selectedPhoto.id]?.title ?? selectedPhoto.title ?? ""}
+                aria-label="Titre de la photo"
+                placeholder="Modifier la photo"
+                disabled={savingPhotoId === selectedPhoto.id}
+                onChange={(event) => updatePhotoDraft(selectedPhoto.id, "title", event.target.value)}
+                onBlur={() => void savePhotoTitle(selectedPhoto)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    event.currentTarget.blur();
+                  }
+                }}
+              />
+            }
+            footer={<div className="gite-photo-drawer__actions">
+              <button
+                type="button"
+                className="table-action table-action--neutral"
+                onClick={() => void deletePhoto(selectedPhoto)}
+                disabled={savingPhotoId === selectedPhoto.id}
+              >
+                Supprimer
+              </button>
+              <button
+                type="button"
+                className="table-action table-action--primary"
+                onClick={() => void savePhoto(selectedPhoto)}
+                disabled={savingPhotoId === selectedPhoto.id}
+              >
+                {savingPhotoId === selectedPhoto.id ? "Enregistrement..." : "Enregistrer"}
+              </button>
+            </div>}
+          >
+            {error && <div ref={editorErrorRef} className="reservation-dialog__error" role="alert" tabIndex={-1}>{error}</div>}
+            <div className="gite-photo-drawer__preview">
+              <img
+                src={selectedPhoto.url}
+                alt={photoDrafts[selectedPhoto.id]?.alt || selectedPhoto.alt || selected.nom}
+              />
+              <div className="gite-photo-card__badges">
+                {selectedPhoto.is_primary ? <span>Principale</span> : null}
+                {selectedPhoto.is_public ? <span>Publique</span> : <span>Masquée</span>}
+              </div>
+            </div>
+            <div className="gite-photo-drawer__fields">
+              <label className="field">
+                Texte alternatif
+                <input
+                  value={photoDrafts[selectedPhoto.id]?.alt ?? selectedPhoto.alt ?? ""}
+                  onChange={(event) => updatePhotoDraft(selectedPhoto.id, "alt", event.target.value)}
+                />
+              </label>
+              <label className="field">
+                Crédit
+                <input
+                  value={photoDrafts[selectedPhoto.id]?.credit ?? selectedPhoto.credit ?? ""}
+                  onChange={(event) => updatePhotoDraft(selectedPhoto.id, "credit", event.target.value)}
+                />
+              </label>
+              <div className="gite-photo-drawer__switches">
+                <label className="switch-group">
+                  <span className="switch">
                     <input
-                      className="gite-photo-drawer__title-input"
-                      value={photoDrafts[selectedPhoto.id]?.title ?? selectedPhoto.title ?? ""}
-                      aria-label="Titre de la photo"
-                      placeholder="Modifier la photo"
+                      type="checkbox"
+                      checked={selectedPhoto.is_public}
+                      onChange={() => void savePhoto(selectedPhoto, { is_public: !selectedPhoto.is_public })}
                       disabled={savingPhotoId === selectedPhoto.id}
-                      onChange={(event) => updatePhotoDraft(selectedPhoto.id, "title", event.target.value)}
-                      onBlur={() => void savePhotoTitle(selectedPhoto)}
-                      onKeyDown={(event) => {
-                        if (event.key === "Enter") {
-                          event.preventDefault();
-                          event.currentTarget.blur();
-                        }
-                      }}
                     />
-                  </h2>
-                </div>
-                <button
-                  type="button"
-                  className="contract-return-drawer__close"
-                  onClick={() => setSelectedPhotoId(null)}
-                  aria-label="Fermer"
-                >
-                  <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-                    <path d="M5 5l10 10M15 5L5 15" fill="none" stroke="currentColor" strokeLinecap="round" />
-                  </svg>
-                </button>
-              </div>
-              <div className="gite-photo-drawer__body">
-                <div className="gite-photo-drawer__preview">
-                  <img
-                    src={selectedPhoto.url}
-                    alt={photoDrafts[selectedPhoto.id]?.alt || selectedPhoto.alt || selected.nom}
-                  />
-                  <div className="gite-photo-card__badges">
-                    {selectedPhoto.is_primary ? <span>Principale</span> : null}
-                    {selectedPhoto.is_public ? <span>Publique</span> : <span>Masquée</span>}
-                  </div>
-                </div>
-                <div className="gite-photo-drawer__fields">
-                  <label className="field">
-                    Texte alternatif
-                    <input
-                      value={photoDrafts[selectedPhoto.id]?.alt ?? selectedPhoto.alt ?? ""}
-                      onChange={(event) => updatePhotoDraft(selectedPhoto.id, "alt", event.target.value)}
-                    />
-                  </label>
-                  <label className="field">
-                    Crédit
-                    <input
-                      value={photoDrafts[selectedPhoto.id]?.credit ?? selectedPhoto.credit ?? ""}
-                      onChange={(event) => updatePhotoDraft(selectedPhoto.id, "credit", event.target.value)}
-                    />
-                  </label>
-                  <div className="gite-photo-drawer__switches">
-                    <label className="switch-group">
-                      <span className="switch">
-                        <input
-                          type="checkbox"
-                          checked={selectedPhoto.is_public}
-                          onChange={() => void savePhoto(selectedPhoto, { is_public: !selectedPhoto.is_public })}
-                          disabled={savingPhotoId === selectedPhoto.id}
-                        />
-                        <span className="slider" />
-                      </span>
-                      Publique
-                    </label>
-                    <button
-                      type="button"
-                      className="table-action table-action--neutral"
-                      onClick={() => void savePhoto(selectedPhoto, { is_primary: true })}
-                      disabled={savingPhotoId === selectedPhoto.id || selectedPhoto.is_primary}
-                    >
-                      Définir principale
-                    </button>
-                  </div>
-                </div>
-              </div>
-              <div className="gite-photo-drawer__footer">
+                    <span className="slider" />
+                  </span>
+                  Publique
+                </label>
                 <button
                   type="button"
                   className="table-action table-action--neutral"
-                  onClick={() => void deletePhoto(selectedPhoto)}
-                  disabled={savingPhotoId === selectedPhoto.id}
+                  onClick={() => void savePhoto(selectedPhoto, { is_primary: true })}
+                  disabled={savingPhotoId === selectedPhoto.id || selectedPhoto.is_primary}
                 >
-                  Supprimer
-                </button>
-                <button
-                  type="button"
-                  className="table-action table-action--primary"
-                  onClick={() => void savePhoto(selectedPhoto)}
-                  disabled={savingPhotoId === selectedPhoto.id}
-                >
-                  {savingPhotoId === selectedPhoto.id ? "Enregistrement..." : "Enregistrer"}
+                  Définir principale
                 </button>
               </div>
-            </aside>
-          </div>
+            </div>
+          </ReservationDetailsDrawer>
         ) : null}
 
         <div id="gite-editor-proprietaires" className="form-section gites-editor-section" hidden={activeEditorSection !== "gestion-contact"}>
@@ -4514,32 +4561,23 @@ const GitesPage = () => {
           </div>
         </div>
 
-        <div className="actions" style={{ marginTop: 16 }} hidden={activeEditorSection === "gestion-frais-statistiques"}>
-          <button type="button" onClick={() => void save()} disabled={loading}>
-            {loading ? "Enregistrement..." : "Enregistrer"}
-          </button>
-          {selected && (
-            <button type="button" className="secondary" onClick={startCreate}>
-              Annuler
-            </button>
-          )}
-        </div>
-      </div>
-      </div>
-      <FormCompletionAssistant
-        key={selectedId ?? "new"}
-        items={completionItems}
-        progress={giteCompletionProgress(completionItems, form.public_is_published)}
-        ariaLabel="Assistant de validation de la fiche gîte"
-        description="Complétez la fiche à votre rythme. Vous pouvez enregistrer vos informations à tout moment."
-        completeMessage="La fiche est complète. Pensez à enregistrer vos dernières modifications."
-        onNavigate={target => {
-          const item = completionItems.find(item => item.target === target);
-          if (!item) return;
-          setActiveEditorSection(item.group);
-          setCompletionTarget(target);
-        }}
-      />
+              </fieldset>
+              {canEdit && <FormCompletionAssistant
+                key={editorId}
+                items={completionItems}
+                progress={giteCompletionProgress(completionItems, form.public_is_published)}
+                ariaLabel="Assistant de validation de la fiche gîte"
+                description="Complétez la fiche à votre rythme. Vous pouvez enregistrer vos informations à tout moment."
+                completeMessage="La fiche est complète. Pensez à enregistrer vos dernières modifications."
+                onNavigate={target => {
+                  const item = completionItems.find(candidate => candidate.target === target);
+                  if (item) editFromSummary(item.group, target);
+                }}
+              />}
+            </div>
+          ) : !error && <p role="status">{gitesLoaded ? "Gîte introuvable." : "Chargement de la fiche…"}</p>}
+        </ReservationDetailsDrawer>
+      )}
     </div>
   );
 };

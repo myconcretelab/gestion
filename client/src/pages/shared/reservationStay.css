@@ -1,26 +1,3 @@
-.desktop-reservation-dialog {
-  --reservation-label: color-mix(in srgb, var(--muted) 76%, var(--card));
-}
-
-.desktop-reservation-dialog :is(label, legend, .field, .reservation-dialog__summary-item small) {
-  color: var(--reservation-label);
-  font-weight: 400;
-}
-
-.desktop-reservation-dialog .tourist-tax-switch strong {
-  font-weight: 400;
-}
-
-.desktop-reservation-dialog :is(input, select, textarea, .field > strong) {
-  color: var(--ink);
-}
-
-@media (prefers-contrast: more) {
-  .desktop-reservation-dialog {
-    --reservation-label: var(--ink);
-  }
-}
-
 .reservation-stay__facts .field :is(input, select) {
   min-height: 34px;
   padding: 4px 2px;
@@ -51,7 +28,7 @@
   font-weight: 600;
 }
 .reservation-price__table tbody th {
-  color: var(--reservation-label);
+  color: var(--detail-dialog-label);
   font-weight: 400;
 }
 .reservation-price__table .reservation-price__amount,
@@ -134,7 +111,7 @@
 }
 .reservation-options-table thead th {
   background: var(--subtle);
-  color: var(--reservation-label);
+  color: var(--detail-dialog-label);
   font-size: 0.76rem;
   font-weight: 400;
 }

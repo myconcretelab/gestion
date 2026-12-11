@@ -7578,330 +7578,11 @@ body {
   margin-bottom: 0;
 }
 
-.gites-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 8px;
-}
-
-.gites-header .section-title {
-  margin-bottom: 0;
-}
-
 .gites-tools {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-}
-
-.gites-tool-button {
-  padding: 6px 12px;
-  font-size: 0.78rem;
-}
-
-.gites-listing-shell {
-  margin-bottom: 18px;
-}
-
-.gites-header--listing {
-  margin-bottom: 18px;
-  justify-content: flex-start;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.gites-header__status {
-  color: #6b7280;
-  font-size: 0.84rem;
-  font-weight: 600;
-}
-
-.gites-primary-action {
-  background: linear-gradient(135deg, #ff5a5f 0%, #ff385c 100%);
-  box-shadow: var(--shadow-action);
-}
-
-.gites-primary-action:hover {
-  transform: translateY(-1px);
-}
-
-.gites-listing-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.gite-listing-card {
-  --gite-card-accent: var(--accent);
-  display: grid;
-  overflow: hidden;
-  border-radius: 16px;
-  border: 1px solid rgba(226, 232, 240, 0.95);
-  background: #ffffff;
-  box-shadow: 0 12px 24px rgba(15, 23, 42, 0.07);
-  transition:
-    transform 180ms ease,
-    box-shadow 220ms ease,
-    border-color 180ms ease;
-}
-
-.gite-listing-card:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 16px 30px rgba(15, 23, 42, 0.1);
-}
-
-.gite-listing-card--selected {
-  border-color: color-mix(in srgb, var(--gite-card-accent) 42%, white);
-  box-shadow:
-    0 0 0 4px rgba(226, 232, 240, 0.92),
-    0 24px 44px rgba(15, 23, 42, 0.12);
-}
-
-.gite-listing-card--dragging {
-  opacity: 0.55;
-}
-
-.gite-listing-card--drag-over {
-  border-color: #fdba74;
-  box-shadow: var(--shadow-ring);
-}
-
-.gite-listing-card__visual {
-  height: 112px;
-  padding: 12px;
-  background:
-    linear-gradient(
-      160deg,
-      color-mix(in srgb, var(--gite-card-accent) 82%, white) 0%,
-      color-mix(in srgb, var(--gite-card-accent) 36%, white) 100%
-    ),
-    linear-gradient(180deg, rgba(15, 23, 42, 0.08), rgba(15, 23, 42, 0));
-  color: #ffffff;
-  display: grid;
-  align-content: space-between;
-  gap: 10px;
-  position: relative;
-}
-
-.gite-listing-card__visual::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(180deg, rgba(15, 23, 42, 0.2), rgba(15, 23, 42, 0.42));
-  opacity: 0;
-}
-
-.gite-listing-card--with-photo .gite-listing-card__visual::after {
-  opacity: 1;
-}
-
-.gite-listing-card__photo {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.gite-listing-card__visual-top,
-.gite-listing-card__visual-content,
-.gite-listing-card__body {
-  position: relative;
-  z-index: 1;
-}
-
-.gite-listing-card__visual-content {
-  display: grid;
-  align-content: end;
-}
-
-.gite-listing-card__visual-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.gite-listing-card__pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 5px 8px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.24);
-  backdrop-filter: blur(12px);
-  font-size: 0.68rem;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
-.gite-listing-card__drag {
-  border-color: rgba(255, 255, 255, 0.28);
-  background: rgba(255, 255, 255, 0.18);
-  color: #ffffff;
-}
-
-.gite-listing-card__drag:hover {
-  border-color: rgba(255, 255, 255, 0.46);
-  background: rgba(255, 255, 255, 0.24);
-}
-
-.gite-listing-card__visual-label {
-  font-size: 0.78rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  opacity: 0.78;
-}
-
-.gite-listing-card__visual-title {
-  font-size: 1.05rem;
-  font-weight: 800;
-  line-height: 1.1;
-  max-width: 18ch;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 1;
-  overflow: hidden;
-}
-
-.gite-listing-card__visual-meta {
-  margin-top: 4px;
-  font-size: 0.74rem;
-  font-weight: 600;
-  color: color-mix(in srgb, var(--gite-card-accent) 70%, #17324b);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.gite-listing-card--with-photo .gite-listing-card__visual-meta {
-  color: rgba(255, 255, 255, 0.88);
-}
-
-.gite-listing-card__body {
-  padding: 12px;
-  display: grid;
-  gap: 10px;
-}
-
-.gite-listing-card__heading {
-  display: grid;
-  gap: 4px;
-}
-
-.gite-listing-card__heading p {
-  margin: 0;
-  color: #6b7280;
-  font-size: 0.76rem;
-  line-height: 1.35;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
-}
-
-.gite-listing-card__tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.gite-listing-card__tag {
-  display: inline-flex;
-  align-items: center;
-  padding: 5px 8px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--gite-card-accent) 10%, white);
-  color: #374151;
-  font-size: 0.7rem;
-  font-weight: 700;
-}
-
-.gite-listing-card__stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding-top: 2px;
-}
-
-.gite-listing-card__stats > div {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 4px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-
-.gite-listing-card__stats strong {
-  font-size: 0.9rem;
-  color: #111827;
-}
-
-.gite-listing-card__stats span {
-  font-size: 0.68rem;
-  font-weight: 700;
-  color: #6b7280;
-}
-
-.gite-listing-card__highlights {
-  display: grid;
-  gap: 8px;
-  min-height: 168px;
-  align-content: start;
-}
-
-.gite-listing-card__highlight {
-  padding: 11px 12px;
-  border-radius: 16px;
-  background: #fcfcfd;
-  border: 1px solid #eef2f7;
-  color: #374151;
-  font-size: 0.82rem;
-  line-height: 1.5;
-  min-height: 74px;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-}
-
-.gite-listing-card__highlight--muted {
-  color: #94a3b8;
-  font-style: italic;
-}
-
-.gite-listing-card__actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  padding-top: 2px;
-}
-
-.gite-listing-card__delete {
-  width: 30px;
-  height: 30px;
-  margin-left: auto;
-  border-radius: 10px;
-  background: transparent;
-  border-color: transparent;
-  color: #94a3b8;
-}
-
-.gite-listing-card__delete:hover {
-  background: #fff1f2;
-  color: #be123c;
-  border-color: #ffe4e6;
-  box-shadow: none;
-}
-
-.gite-listing-card__delete svg {
-  width: 14px;
-  height: 14px;
 }
 
 .gites-empty-state {
@@ -7947,105 +7628,6 @@ body {
   font-weight: 800;
 }
 
-.gites-editor-card {
-  position: sticky;
-  top: var(--topbar-sticky-offset);
-  z-index: 30;
-  background:
-    radial-gradient(
-      circle at top right,
-      rgba(45, 140, 255, 0.08),
-      transparent 26%
-    ),
-    linear-gradient(180deg, #ffffff 0%, #fbfdff 100%);
-}
-
-.gites-editor-layout {
-  display: grid;
-  grid-template-columns: 220px minmax(0, 1fr);
-  gap: 22px;
-  align-items: start;
-}
-
-.gites-editor-sidebar,
-.gites-editor-content {
-  min-width: 0;
-}
-
-.gites-editor-sidebar__panel {
-  position: sticky;
-  top: 24px;
-}
-
-.gites-editor-sidebar__title {
-  margin: 0 0 14px;
-  color: #1f2937;
-  font-size: 1.18rem;
-  font-weight: 800;
-  line-height: 1.2;
-}
-
-.gites-editor-sidebar__nav {
-  display: grid;
-  gap: 18px;
-}
-
-.gites-editor-sidebar__group {
-  display: grid;
-  gap: 6px;
-}
-
-.gites-editor-sidebar__group-title {
-  padding-left: 12px;
-  color: #9ca3af;
-  font-size: 0.7rem;
-  font-weight: 850;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.gites-editor-sidebar__group-links {
-  display: grid;
-  gap: 2px;
-}
-
-.gites-editor-sidebar__link {
-  padding: 8px 0 8px 12px;
-  border: 0;
-  border-left: 3px solid transparent;
-  border-radius: 0;
-  background: transparent;
-  color: #6b7280;
-  font: inherit;
-  font-size: 0.9rem;
-  font-weight: 650;
-  text-align: left;
-  box-shadow: none;
-  cursor: pointer;
-}
-
-.gites-editor-sidebar__link:hover {
-  color: #111827;
-  transform: none;
-  box-shadow: none;
-}
-
-.gites-editor-sidebar__link:focus-visible {
-  outline: 2px solid rgba(255, 90, 95, 0.28);
-  outline-offset: 2px;
-}
-
-.gites-editor-sidebar__link--active {
-  border-left-color: #ff5a5f;
-  color: #ff385c;
-  font-weight: 800;
-}
-
-.gites-editor-content {
-  display: grid;
-  gap: 12px;
-}
-
 .gites-editor-section {
   scroll-margin-top: 18px;
   margin-top: 0;
@@ -8073,19 +7655,6 @@ body {
 
 .gites-editor-section .section-subtitle {
   margin-bottom: 12px;
-}
-
-.gites-editor-content > .actions {
-  position: sticky;
-  bottom: 12px;
-  z-index: 5;
-  margin-top: 4px !important;
-  padding: 12px;
-  border: 1px solid rgba(226, 232, 240, 0.9);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(14px);
-  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.09);
 }
 
 .expense-summary {
@@ -8544,41 +8113,6 @@ body {
   display: flex;
   justify-content: flex-end;
   margin-top: 4px;
-}
-
-.gites-editor-header {
-  display: grid;
-  grid-template-columns: minmax(190px, 0.9fr) minmax(220px, 1.4fr) auto;
-  align-items: center;
-  gap: 14px;
-}
-
-.gites-editor-header__actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.gites-editor-header__eyebrow {
-  margin-bottom: 6px;
-  color: #6b7280;
-  font-size: 0.76rem;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-}
-
-.gites-editor-header__badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 9px 12px;
-  border-radius: 999px;
-  background: #eff6ff;
-  color: #1d4ed8;
-  font-size: 0.8rem;
-  font-weight: 800;
 }
 
 .gites-editor-tabs {
@@ -9044,55 +8578,6 @@ body {
   font-weight: 600;
 }
 
-.gite-photo-drawer-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 1260;
-  display: flex;
-  justify-content: flex-end;
-  background: rgba(15, 23, 42, 0.34);
-  backdrop-filter: blur(4px);
-  animation: reservation-details-drawer-backdrop-in 180ms ease-out;
-}
-
-.gite-photo-drawer {
-  width: min(560px, 100%);
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  background: #ffffff;
-  border-left: 1px solid rgba(226, 232, 240, 0.9);
-  box-shadow: -20px 0 40px rgba(15, 23, 42, 0.16);
-  animation: reservation-details-drawer-slide-in 240ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.gite-photo-drawer__header,
-.gite-photo-drawer__footer {
-  padding: 22px 24px;
-}
-
-.gite-photo-drawer__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  border-bottom: 1px solid #e5e7eb;
-}
-
-.gite-photo-drawer__eyebrow {
-  margin: 0 0 6px;
-  color: var(--primary);
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.gite-photo-drawer__header h2 {
-  margin: 0;
-  font-size: 1.2rem;
-}
-
 .gite-photo-drawer__title-input {
   width: min(360px, 100%);
   min-width: 0;
@@ -9122,15 +8607,6 @@ body {
   color: #6b7280;
 }
 
-.gite-photo-drawer__body {
-  flex: 1;
-  display: grid;
-  align-content: start;
-  gap: 18px;
-  padding: 24px;
-  overflow: auto;
-}
-
 .gite-photo-drawer__preview {
   position: relative;
   overflow: hidden;
@@ -9158,14 +8634,6 @@ body {
   gap: 12px;
   flex-wrap: wrap;
   padding-top: 2px;
-}
-
-.gite-photo-drawer__footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-  border-top: 1px solid #e5e7eb;
-  background: rgba(255, 255, 255, 0.92);
 }
 
 .structured-panel {
@@ -10518,35 +9986,6 @@ details.settings-sms-text-row[open] > summary {
 }
 
 @media (max-width: 760px) {
-  .gites-editor-layout {
-    grid-template-columns: 1fr;
-    gap: 14px;
-  }
-
-  .gites-editor-sidebar__panel {
-    position: static;
-  }
-
-  .gites-editor-sidebar__nav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 14px 18px;
-  }
-
-  .gites-editor-sidebar__group {
-    gap: 6px;
-  }
-
-  .gites-editor-sidebar__group-links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 12px;
-  }
-
-  .gites-editor-sidebar__group-title {
-    padding-left: 0;
-  }
-
   .structured-row,
   .structured-row--location {
     grid-template-columns: 1fr;
@@ -10592,30 +10031,6 @@ details.settings-sms-text-row[open] > summary {
   .structured-card__header {
     align-items: stretch;
     flex-direction: column;
-  }
-
-  .gites-editor-sidebar__link {
-    padding: 0 0 6px;
-    border-left: 0;
-    border-bottom: 2px solid transparent;
-  }
-
-  .gites-editor-sidebar__link--active {
-    border-bottom-color: #ff5a5f;
-  }
-
-  .gites-editor-header {
-    grid-template-columns: 1fr;
-    align-items: stretch;
-  }
-
-  .gites-editor-header__actions {
-    justify-content: stretch;
-  }
-
-  .gites-editor-header__actions .table-action {
-    width: 100%;
-    justify-content: center;
   }
 
   .gite-photo-dropzone {
@@ -14909,20 +14324,12 @@ button.personal-expenses-status:disabled {
 }
 
 @media (max-width: 1160px) {
-  .gites-listing-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
   .reservations-details-grid {
     grid-template-columns: 1fr;
   }
 }
 
 @media (max-width: 960px) {
-  .gites-listing-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .reservations-details-grid {
     grid-template-columns: 1fr;
   }
@@ -18274,44 +17681,13 @@ button.personal-expenses-status:disabled {
     font-size: clamp(1.5rem, 6vw, 1.95rem);
   }
 
-  .gites-header--listing,
-  .gites-placeholders-card__header,
-  .gites-editor-header,
-  .gite-listing-card__heading {
+  .gites-placeholders-card__header {
     flex-direction: column;
     align-items: flex-start;
   }
 
-  .gite-listing-card__heading {
-    display: grid;
-    grid-template-columns: 1fr;
-    min-height: auto;
-  }
-
-  .gite-listing-card__heading p {
-    min-height: 0;
-  }
-
-  .gite-listing-card__highlights {
-    min-height: 0;
-  }
-
-  .gites-primary-action,
-  .gites-tool-button {
-    width: 100%;
-    justify-content: center;
-  }
-
   .table-action--icon {
     margin-left: 0;
-  }
-
-  .gites-listing-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .gite-listing-card__stats {
-    grid-template-columns: 1fr;
   }
 
   .reservations-month__head-side {
@@ -18460,10 +17836,6 @@ button.personal-expenses-status:disabled {
     height: 50px;
     font-size: 28px;
     border-radius: 999px;
-  }
-  .gites-header {
-    flex-direction: column;
-    align-items: flex-start;
   }
   .stats-switches {
     width: 100%;
@@ -21681,8 +21053,6 @@ button.gite-task-card__title:hover { text-decoration: underline; text-underline-
 }
 
 /* Keep the final gîte actions above the shared completion assistant. */
-.gites-page { padding-bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }
-.gites-editor-section [id], .gites-editor-section[id] { scroll-margin-top: 100px; }
 
 /* Email text playground. Keep text legible for every configured accent color. */
 .email-preview__workspace {

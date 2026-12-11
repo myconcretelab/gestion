@@ -1,3 +1,26 @@
+:is(.desktop-reservation-dialog, .gite-photo-drawer) {
+  --detail-dialog-label: color-mix(in srgb, var(--muted) 76%, var(--card));
+}
+
+:is(.desktop-reservation-dialog, .gite-photo-drawer) :is(label, legend, .field, .reservation-dialog__summary-item small) {
+  color: var(--detail-dialog-label);
+  font-weight: 400;
+}
+
+:is(.desktop-reservation-dialog, .gite-photo-drawer) :is(input, select, textarea, .field > strong) {
+  color: var(--ink);
+}
+
+.desktop-reservation-dialog .tourist-tax-switch strong {
+  font-weight: 400;
+}
+
+@media (prefers-contrast: more) {
+  :is(.desktop-reservation-dialog, .gite-photo-drawer) {
+    --detail-dialog-label: var(--ink);
+  }
+}
+
 .desktop-reservation-dialog :is(button, input, select, summary, a):focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: -2px;
@@ -73,7 +96,7 @@
     margin-top: 5px;
   }
 
-  .desktop-reservation-dialog .reservation-dialog__summary-item:not([data-field="hote_nom"], [data-field="gite_id"], [data-field="date_entree"], [data-field="date_sortie"]) {
+  .desktop-reservation-dialog:not(.gite-details-dialog) .reservation-dialog__summary-item:not([data-field="hote_nom"], [data-field="gite_id"], [data-field="date_entree"], [data-field="date_sortie"]) {
     display: none;
   }
 

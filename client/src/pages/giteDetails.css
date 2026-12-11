@@ -1,0 +1,119 @@
+.gite-details-table tbody tr {
+  cursor: pointer;
+}
+
+.gite-details-table tbody tr:is(:hover, :focus-within) td,
+.gite-details-table tbody tr.table-row--drag-over td {
+  background: var(--primary-soft);
+}
+
+.gite-details-table__name {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 0;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  white-space: nowrap;
+  box-shadow: none;
+}
+
+.gite-details-table__name:hover {
+  transform: none;
+  box-shadow: none;
+}
+
+.gite-details-table__name small {
+  display: block;
+  color: var(--muted);
+}
+
+.gite-details-table__name img,
+.gite-details-table__swatch {
+  flex: none;
+  width: 40px;
+  height: 34px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.gite-details-table__delete svg {
+  width: 15px;
+  height: 15px;
+}
+
+.gite-details-table .gites-tools {
+  flex-wrap: nowrap;
+}
+
+.gite-details-dialog .reservation-dialog__summary-item {
+  max-width: 240px;
+}
+
+.gite-details-dialog :is(.rule-title, .expense-lines__head) {
+  color: var(--detail-dialog-label);
+  font-weight: 400;
+}
+
+.gite-details-dialog__sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gite-details-dialog__sections button[aria-pressed="true"] {
+  border-color: var(--primary-strong);
+  background: var(--primary-soft);
+  color: var(--ink);
+}
+
+.gite-details-dialog .gites-editor-section {
+  min-width: 0;
+  background: var(--card);
+  border-color: var(--border);
+  scroll-margin: 12px;
+}
+
+.gite-details-dialog .gites-editor-section[hidden] {
+  display: none;
+}
+
+.gite-details-dialog .form-assistant {
+  position: static;
+  width: min(360px, 100%);
+}
+
+.reservation-details-drawer-backdrop:has(> .gite-photo-drawer) {
+  z-index: 1260;
+}
+
+.reservation-details-drawer.gite-photo-drawer {
+  width: min(560px, 100%);
+}
+
+.gite-photo-drawer .reservation-details-drawer__body {
+  align-content: start;
+}
+
+.gite-photo-drawer__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  width: 100%;
+}
+
+@media (max-width: 760px) {
+  .gite-details-dialog .reservation-dialog__summary {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .desktop-reservation-dialog.gite-details-dialog .reservation-details-drawer__body {
+    padding-inline: 12px;
+  }
+
+  .gite-details-dialog .gites-editor-section {
+    padding: 12px;
+  }
+}
