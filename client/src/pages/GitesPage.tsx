@@ -3319,6 +3319,26 @@ const GitesPage = () => {
           </div>
         </div>
 
+        <div id="gite-editor-caracteristiques" className="form-section gites-editor-section" hidden={activeEditorSection !== "base-fiche"}>
+          <div className="section-subtitle">Caractéristiques</div>
+          <div className="help-field">
+            <div className="field">
+              <label htmlFor="gite-caracteristiques">Une caractéristique par ligne</label>
+              <textarea
+                id="gite-caracteristiques"
+                aria-describedby="gite-caracteristiques-aide"
+                value={form.caracteristiques}
+                onChange={(e) => handleChange("caracteristiques", e.target.value)}
+                rows={3}
+              />
+              <small id="gite-caracteristiques-aide">Chaque ligne devient une puce dans le contrat PDF.</small>
+            </div>
+            <HelpPopover label="Caractéristiques du gîte">
+              La liste est aussi transmise par l’API publique quand le gîte est publié.
+            </HelpPopover>
+          </div>
+        </div>
+
         <div id="gite-editor-proprietaires" className="form-section gites-editor-section" hidden={activeEditorSection !== "gestion-contact"}>
           <div className="section-subtitle">Propriétaires</div>
           <div className="grid-2">
@@ -4627,24 +4647,6 @@ const GitesPage = () => {
             </select>
             <small>S’applique aux demandes sans paiement en ligne encore en attente. Sur Stripe, le voyageur accepte les conditions générales au moment de payer.</small>
           </label>
-        </div>
-
-        <div id="gite-editor-caracteristiques" className="form-section gites-editor-section" hidden={activeEditorSection !== "sejour-regles"}>
-          <div className="section-subtitle">Caractéristiques</div>
-          <div className="help-field">
-            <label className="field">
-              Une caractéristique par ligne
-              <textarea
-                id="gite-caracteristiques"
-                value={form.caracteristiques}
-                onChange={(e) => handleChange("caracteristiques", e.target.value)}
-                rows={3}
-              />
-            </label>
-            <HelpPopover label="Caractéristiques du gîte">
-              Chaque ligne renseignée devient une puce dans le contrat PDF, sous « Caractéristiques du gîte ». La liste est aussi transmise par l’API publique quand le gîte est publié.
-            </HelpPopover>
-          </div>
         </div>
 
               </fieldset>

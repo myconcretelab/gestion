@@ -87,14 +87,16 @@ test("les manques pointent vers les champs de leur rubrique, avec une progressio
   assert.equal(giteCompletionProgress(items.slice(1), false), 80);
 });
 
-test("les points à compléter du séjour ouvrent les tarifs ou les règles", () => {
+test("les points à compléter ouvrent la fiche, les tarifs ou les règles selon le champ", () => {
   const form = completeForm();
+  form.caracteristiques = "";
   form.options_draps_par_lit = "";
   form.caution_montant_defaut = "";
   form.heure_arrivee_defaut = "";
   assert.deepEqual(
     giteFormCompletion(form, context).map(({ target, group }) => [target, group]),
     [
+      ["gite-caracteristiques", "base-fiche"],
       ["gite-options_draps_par_lit", "sejour-tarifs"],
       ["gite-caution_montant_defaut", "sejour-regles"],
       ["gite-heure_arrivee_defaut", "sejour-regles"],

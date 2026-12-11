@@ -140,7 +140,7 @@ export function giteFormCompletion(
   required(
     "caracteristiques",
     "Décrire les caractéristiques du gîte pour les documents",
-    "sejour-regles",
+    "base-fiche",
   );
 
   const numericFields = [
