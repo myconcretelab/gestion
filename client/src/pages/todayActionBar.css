@@ -125,11 +125,10 @@
 
 .today-action-bar__panels {
   position: absolute;
-  inset: 100% 0 auto auto;
+  inset: calc(100% + 13px) 0 auto auto;
   display: grid;
   gap: 6px;
   width: min(390px, calc(100vw - 42px));
-  padding-block-start: 13px;
 }
 
 .today-action-bar__panels[data-anchored] { inset-inline-end: auto; }
@@ -147,6 +146,17 @@
   flex-direction: column;
   max-height: min(480px, calc(var(--app-height) - 170px));
   padding: 7px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .today-action-bar__panel[data-group="tasks"] {
+    animation: today-task-panel-enter 150ms ease-out;
+  }
+}
+
+@keyframes today-task-panel-enter {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 .today-action-bar__panel-header {
@@ -231,7 +241,7 @@
 
 @media (max-width: 600px) {
   .today-action-bar button:not(.help-popover__trigger) { min-height: 44px; }
-  .today-action-bar__panels { padding-block-start: 10px; }
+  .today-action-bar__panels { inset-block-start: calc(100% + 10px); }
 }
 
 @media (max-width: 420px) {

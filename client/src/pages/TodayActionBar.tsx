@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import HelpPopover from "./shared/HelpPopover";
 import helpDocumentation from "./shared/helpDocumentation";
 import "./todayActionBar.css";
 
 type Group = "tasks" | "cleaning";
-type OpenPanel = { group: "tasks"; preview?: boolean }
+type OpenPanel = { group: "tasks" }
   | { group: "cleaning"; actionId?: string; fromShortcut?: boolean };
 
 export type TodayAction = {
@@ -61,7 +61,6 @@ export default function TodayActionBar({ tasks, taskCount, cleaning, movement, u
   const heading = useRef<HTMLHeadingElement>(null);
   const groupButtons = useRef<Partial<Record<Group, HTMLButtonElement | null>>>({});
   const shortcut = useRef<HTMLButtonElement | null>(null);
-  const previewCloseTimer = useRef<number>();
   const id = useId();
 
   const groups = [
@@ -71,25 +70,6 @@ export default function TodayActionBar({ tasks, taskCount, cleaning, movement, u
   const selected = groups.find((group) => group.id === open?.group);
   const detail = open?.group === "cleaning" ? cleaning.find((action) => action.id === open.actionId && action.panel) : undefined;
   const anchoredToShortcut = Boolean(detail && open?.group === "cleaning" && open.fromShortcut);
-  const preview = open?.group === "tasks" && open.preview === true;
-
-  const cancelPreviewClose = useCallback(() => window.clearTimeout(previewCloseTimer.current), []);
-  useEffect(() => cancelPreviewClose, [cancelPreviewClose]);
-
-  const previewTasks = (event: ReactPointerEvent) => {
-    if (event.pointerType !== "mouse") return;
-    cancelPreviewClose();
-    setOpen((current) => current ?? { group: "tasks", preview: true });
-  };
-
-  const leavePreview = (event: ReactPointerEvent) => {
-    if (event.pointerType !== "mouse" || !preview) return;
-    cancelPreviewClose();
-    previewCloseTimer.current = window.setTimeout(() => {
-      if (panels.current?.contains(document.activeElement)) return;
-      setOpen((current) => current?.group === "tasks" && current.preview ? null : current);
-    }, 200);
-  };
 
   useLayoutEffect(() => {
     const bar = root.current;
@@ -116,7 +96,7 @@ export default function TodayActionBar({ tasks, taskCount, cleaning, movement, u
     };
 
     position();
-    if (!preview) heading.current?.focus({ preventScroll: true });
+    heading.current?.focus({ preventScroll: true });
 
     const observer = new ResizeObserver(position);
     observer.observe(bar);
@@ -134,23 +114,16 @@ export default function TodayActionBar({ tasks, taskCount, cleaning, movement, u
       panel.style.removeProperty("left");
       panel.style.removeProperty("max-width");
     };
-  }, [open, anchoredToShortcut, detail?.id, preview]);
+  }, [open, anchoredToShortcut, detail?.id]);
 
   useEffect(() => {
     if (!open) return;
     const closeOutside = (event: PointerEvent) => {
       if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(null);
     };
-    const dismissPreview = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && preview) setOpen(null);
-    };
     document.addEventListener("pointerdown", closeOutside);
-    document.addEventListener("keydown", dismissPreview);
-    return () => {
-      document.removeEventListener("pointerdown", closeOutside);
-      document.removeEventListener("keydown", dismissPreview);
-    };
-  }, [open, preview]);
+    return () => document.removeEventListener("pointerdown", closeOutside);
+  }, [open]);
 
   const close = () => {
     setOpen(null);
@@ -208,9 +181,7 @@ export default function TodayActionBar({ tasks, taskCount, cleaning, movement, u
         </button>
       ) : null}
       {groups.filter((group) => group.show).map((group) => (
-        <div className="today-action-bar__group" key={group.id}
-          onPointerEnter={group.id === "tasks" ? previewTasks : undefined}
-          onPointerLeave={group.id === "tasks" ? leavePreview : undefined}>
+        <div className="today-action-bar__group" key={group.id}>
           <button
             ref={(element) => { groupButtons.current[group.id] = element; }}
             type="button"
@@ -219,7 +190,7 @@ export default function TodayActionBar({ tasks, taskCount, cleaning, movement, u
             aria-expanded={open?.group === group.id && !anchoredToShortcut}
             aria-controls={open?.group === group.id && !anchoredToShortcut ? id : undefined}
             onClick={() => {
-              if (open?.group === group.id && !anchoredToShortcut && !preview) close();
+              if (open?.group === group.id && !anchoredToShortcut) close();
               else setOpen({ group: group.id });
             }}
           >
@@ -263,12 +234,10 @@ export default function TodayActionBar({ tasks, taskCount, cleaning, movement, u
         </div>
       ))}
       {undo || selected ? (
-        <div className="today-action-bar__panels" ref={panels} data-anchored={selected ? true : undefined}
-          onPointerEnter={preview ? cancelPreviewClose : undefined}
-          onPointerLeave={preview ? leavePreview : undefined}>
+        <div className="today-action-bar__panels" ref={panels} data-anchored={selected ? true : undefined}>
           {!detail ? undo : null}
           {selected ? (
-            <section id={id} className="today-action-bar__panel" aria-labelledby={`${id}-heading`}>
+            <section id={id} className="today-action-bar__panel" data-group={selected.id} aria-labelledby={`${id}-heading`}>
               <div className="today-action-bar__panel-header">
                 {detail?.panel ? (
                   <button type="button" className="today-action-bar__back" aria-label="Retour aux ménages" onClick={backToList}><Icon name="back" /></button>
@@ -281,7 +250,7 @@ export default function TodayActionBar({ tasks, taskCount, cleaning, movement, u
                   >
                     {selected.id === "cleaning"
                       ? "Les ménages avec une arrivée aujourd’hui apparaissent en premier. L’heure affichée correspond à l’échéance du ménage."
-                      : "Survolez Tâches pour consulter les compteurs. Cliquez pour garder la liste ouverte, puis choisissez un gîte pour gérer ses tâches."}
+                      : "Choisissez un gîte pour ouvrir sa liste de tâches ou en ajouter une."}
                   </HelpPopover>
                 ) : null}
                 <button type="button" className="today-action-bar__close" aria-label={detail ? "Fermer les actions du ménage" : "Fermer la liste"} onClick={close}><Icon name="close" /></button>
