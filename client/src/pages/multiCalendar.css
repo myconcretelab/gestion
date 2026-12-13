@@ -153,7 +153,7 @@
   background: var(--calendar-weekend);
 }
 
-.multi-calendar-board, .multi-calendar-state {
+.multi-calendar-board, .multi-calendar-state, .multi-calendar-timeline {
   min-width: 0;
   border: 1px solid var(--calendar-line);
   border-radius: 14px;
@@ -182,11 +182,98 @@
   border-bottom: 1px solid var(--calendar-line);
 }
 
-.multi-calendar-board h2 {
+.multi-calendar-board__heading h2 {
   margin: 0;
   font-size: .96rem;
   font-weight: 750;
   letter-spacing: -.02em;
+}
+
+.multi-calendar-timeline {
+  overflow: hidden;
+}
+
+.multi-calendar-timeline h2 {
+  text-transform: capitalize;
+}
+
+.multi-calendar-timeline__scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline-start: var(--calendar-label-width);
+  scrollbar-width: none;
+}
+
+/* Keep the scroll coordinates fixed while the rendered weeks move along the track. */
+.multi-calendar-timeline__track {
+  inline-size: calc(100% + var(--calendar-last-day) * var(--calendar-day-width));
+  min-block-size: 1px;
+}
+
+.multi-calendar-timeline .multi-calendar-board {
+  inline-size: calc(var(--calendar-label-width) + var(--calendar-days) * var(--calendar-day-width));
+  margin-inline-start: calc(var(--calendar-offset) * var(--calendar-day-width));
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.multi-calendar-timeline .multi-calendar-grid {
+  grid-template-columns: var(--calendar-label-width) repeat(var(--calendar-days), var(--calendar-day-width));
+}
+
+.multi-calendar-timeline :is(.multi-calendar-property-heading, .multi-calendar-property__name, .multi-calendar-holidays__label) {
+  position: sticky;
+  z-index: 3;
+  inset-inline-start: 0;
+  border-inline-end: 1px solid var(--calendar-week-line);
+  background: var(--card);
+}
+
+.multi-calendar-timeline .multi-calendar-holidays :is(h3, p) {
+  position: sticky;
+  inset-inline-start: 0;
+  inline-size: max-content;
+}
+
+.multi-calendar-timeline .multi-calendar-night.is-loading {
+  background: repeating-linear-gradient(130deg, var(--card) 0 5px, var(--calendar-weekend) 5px 8px);
+}
+
+.multi-calendar-timeline .multi-calendar-grid .is-month-start {
+  border-inline-start: 2px solid var(--primary);
+}
+
+.multi-calendar-timeline .multi-calendar-stay {
+  overflow: clip;
+}
+
+.multi-calendar-timeline .multi-calendar-stay__name {
+  position: sticky;
+  inset-inline-start: calc(var(--calendar-label-width) + 4px);
+  flex: 0 1 auto;
+  max-inline-size: 140px;
+}
+
+.multi-calendar-timeline .multi-calendar-stay--linked {
+  justify-content: flex-start;
+}
+
+.multi-calendar-timeline .multi-calendar-stay--linked svg {
+  position: sticky;
+  inset-inline-start: calc(var(--calendar-label-width) + 4px);
+}
+
+.multi-calendar-timeline .multi-calendar-stay--linked .multi-calendar-stay__name {
+  inset-inline-start: calc(var(--calendar-label-width) + 21px);
+}
+
+.multi-calendar-timeline > .multi-calendar-state {
+  border: 0;
+  border-block-start: 1px solid var(--calendar-line);
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .multi-calendar-grid {

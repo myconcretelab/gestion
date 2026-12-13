@@ -7,6 +7,10 @@ export function shiftCalendarDay(date: Date, count: number) {
   return new Date(date.getTime() + count * DAY_MS);
 }
 
+export function calendarDayOffset(date: Date, start: Date) {
+  return (date.getTime() - start.getTime()) / DAY_MS;
+}
+
 export function startOfCalendarWeek(date: Date) {
   return shiftCalendarDay(date, -((date.getUTCDay() + 6) % 7));
 }
@@ -21,8 +25,8 @@ export function calendarSpan(
   const entry = parseIsoDateUtc(entryIso);
   const exit = parseIsoDateUtc(exitIso);
   if (!entry || !exit) return null;
-  const firstDay = (entry.getTime() - start.getTime()) / DAY_MS;
-  const afterLastDay = (exit.getTime() - start.getTime()) / DAY_MS + Number(inclusiveEnd);
+  const firstDay = calendarDayOffset(entry, start);
+  const afterLastDay = calendarDayOffset(exit, start) + Number(inclusiveEnd);
   const first = Math.max(0, firstDay);
   const end = Math.min(length, afterLastDay);
   return first < end ? {

@@ -7,8 +7,8 @@ import { canCurrentUserAccessPage, canCurrentUserViewAmounts, canCurrentUserWrit
 import { useBookingSourceOptions } from "../utils/bookingSourceOptions";
 import { fetchCalendarReservations, type CalendarGite, type CalendarReservation } from "../utils/calendarReservations";
 import { getGiteColor } from "../utils/giteColors";
-import { monthKeyForDate, timelineToday } from "../utils/monthTimeline";
-import { buildCalendarDays, calendarSpan, layoutCalendarStays, shiftCalendarDay, startOfCalendarWeek } from "../utils/multiCalendar";
+import { MAX_TIMELINE_MONTH, MIN_TIMELINE_MONTH, monthKeyForDate, monthRangeDates, timelineToday } from "../utils/monthTimeline";
+import { buildCalendarDays, calendarDayOffset, calendarSpan, layoutCalendarStays, shiftCalendarDay, startOfCalendarWeek } from "../utils/multiCalendar";
 import { buildPaymentColorMap, getPaymentColorFromMap } from "../utils/paymentColors";
 import { getReservationOptionBadges } from "../utils/reservationOptionBadges";
 import { formatUtcDateKey, parseIsoDateUtc, type SchoolHoliday } from "../utils/schoolHolidays";
@@ -22,6 +22,10 @@ import "./multiCalendar.css";
 
 const firstWeek = new Date(Date.UTC(2000, 0, 3));
 const lastDate = new Date(Date.UTC(2100, 11, 31));
+const lastDayOffset = calendarDayOffset(lastDate, firstWeek);
+const mobileDayWidth = 42;
+const mobileDaysBefore = 14;
+const mobileDaysAfter = 28;
 const zones = ["A", "B", "C"] as const;
 const formatRange = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 const formatDay = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
@@ -30,7 +34,9 @@ const formatMonth = new Intl.DateTimeFormat("fr-FR", { month: "long", year: "num
 const weekdays = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
 
 type CalendarData = Awaited<ReturnType<typeof fetchCalendarReservations>>;
-type DataState<T> = { key: string; data?: T; error?: boolean };
+type LoadedCalendar = { key: string; data: CalendarData; from: string; to: string };
+type HolidayState = { key: string; from: string; to: string; data?: SchoolHoliday[]; error?: boolean };
+type MobileBoard = { offset: number; visibleDay: number; headingId: string; from: string; to: string };
 type Selection = { anchor: HTMLButtonElement; boardId: string; reservation: CalendarReservation; gite: CalendarGite };
 type CalendarDialog =
   | { kind: "create"; anchor: HTMLButtonElement; creation: ReservationCreation }
@@ -196,7 +202,7 @@ function CalendarIcon({ name }: { name: keyof typeof icons }) {
 function HolidayBands({ days, today, state }: {
   days: CalendarDays;
   today: string;
-  state: DataState<SchoolHoliday[]> | undefined;
+  state: HolidayState | undefined;
 }) {
   const tracks = zones.map((zone) => (state?.data ?? [])
     .filter((holiday) => holiday.zone === zone)
@@ -236,12 +242,13 @@ function HolidayBands({ days, today, state }: {
 }
 
 function CalendarBoard({
-  days, today, data, holidays, canCreate, preview, previewId, onCreate, onSelect, onPreview, onLeave, onBlur,
+  days, today, data, holidays, mobile, canCreate, preview, previewId, onCreate, onSelect, onPreview, onLeave, onBlur,
 }: {
   days: CalendarDays;
   today: string;
   data: CalendarData;
-  holidays?: DataState<SchoolHoliday[]>;
+  holidays?: HolidayState;
+  mobile?: MobileBoard;
   canCreate: boolean;
   preview: Selection | null;
   previewId: string;
@@ -252,7 +259,7 @@ function CalendarBoard({
   onBlur: () => void;
 }) {
   const titleId = useId();
-  const months = days.flatMap((day, index) => index === 0 || day.monthStart ? [{ date: day.date, index }] : []);
+  const months = mobile ? [] : days.flatMap((day, index) => index === 0 || day.monthStart ? [{ date: day.date, index }] : []);
   const colors = buildPaymentColorMap(data.sourceColors);
   const gitesById = new Map(data.gites.map((gite) => [gite.id, gite]));
   const reservationsByGite = new Map<string, CalendarReservation[]>();
@@ -262,17 +269,26 @@ function CalendarBoard({
     reservations.push(reservation);
     reservationsByGite.set(reservation.gite_id, reservations);
   }
-  const rangeLabel = formatRange.formatRange(days[0].date, days[days.length - 1].date);
+  const style = {
+    "--calendar-days": days.length,
+    "--calendar-offset": mobile?.offset,
+  } as CSSProperties;
+  const firstVisible = mobile?.visibleDay ?? 0;
+  const isLoaded = (iso: string) => !mobile || (iso >= mobile.from && iso <= mobile.to);
   return (
-    <section className="multi-calendar-board" aria-labelledby={titleId} onKeyDown={moveCalendarFocus} style={{ "--calendar-days": days.length } as CSSProperties}>
-      <div className="multi-calendar-board__heading">
-        <h2 id={titleId}>{rangeLabel}</h2>
-      </div>
-      <div className="multi-calendar-grid multi-calendar-months" aria-hidden="true">
-        {months.map(({ date, index }, position) => (
-          <span key={index} style={spanStyle(index, months[position + 1]?.index ?? days.length)}>{formatMonth.format(date)}</span>
-        ))}
-      </div>
+    <section className="multi-calendar-board" aria-labelledby={mobile?.headingId ?? titleId} onKeyDown={moveCalendarFocus} style={style}>
+      {!mobile && (
+        <>
+          <div className="multi-calendar-board__heading">
+            <h2 id={titleId}>{formatRange.formatRange(days[0].date, days[days.length - 1].date)}</h2>
+          </div>
+          <div className="multi-calendar-grid multi-calendar-months" aria-hidden="true">
+            {months.map(({ date, index }, position) => (
+              <span key={index} style={spanStyle(index, months[position + 1]?.index ?? days.length)}>{formatMonth.format(date)}</span>
+            ))}
+          </div>
+        </>
+      )}
       <div className="multi-calendar-grid multi-calendar-dates">
         <span className="multi-calendar-property-heading">Gîte</span>
         {days.map((day) => (
@@ -294,7 +310,7 @@ function CalendarBoard({
           days[0].date,
           days.length,
         );
-        const firstFreeDay = days.findIndex((_, index) => !occupied.has(index));
+        const firstFreeDay = days.findIndex((day, index) => index >= firstVisible && !occupied.has(index) && isLoaded(day.iso));
         return (
           <div
             className="multi-calendar-grid multi-calendar-property"
@@ -305,9 +321,10 @@ function CalendarBoard({
               <span aria-hidden="true" /><strong>{gite.nom}</strong>
             </div>
             {days.map((day, index) => {
-              const className = `multi-calendar-night ${dayClass(day, today)}`;
+              const loaded = isLoaded(day.iso);
+              const className = `multi-calendar-night ${dayClass(day, today)}${loaded ? "" : " is-loading"}`;
               const style = { gridColumn: index + 2, gridRow: `1 / span ${lanes}` };
-              return canCreate && !occupied.has(index) ? (
+              return canCreate && loaded && !occupied.has(index) ? (
                 <button key={day.iso} type="button" className={className} style={style}
                   aria-haspopup="dialog"
                   aria-label={`Réserver ${gite.nom} le ${formatFullDay.format(day.date)}`}
@@ -331,6 +348,7 @@ function CalendarBoard({
                     className={`multi-calendar-stay multi-calendar-stay--linked${continuesBefore ? " continues-before" : ""}${continuesAfter ? " continues-after" : ""}`}
                     style={spanStyle(first, end, lane)}
                     data-day={first}
+                    tabIndex={mobile && end <= firstVisible ? -1 : undefined}
                     aria-haspopup="dialog"
                     aria-label={label}
                     title={label}
@@ -360,6 +378,7 @@ function CalendarBoard({
                   aria-describedby={previewed ? previewId : undefined}
                   aria-label={`${name}, ${gite.nom}, ${reservation.optionExpiresAt ? "option" : "réservation"}, arrivée le ${formatDay.format(parseIsoDateUtc(reservation.date_entree)!)}, départ le ${formatDay.format(parseIsoDateUtc(reservation.date_sortie)!)}${optionLabel}`}
                   data-day={first}
+                  tabIndex={mobile && end <= firstVisible ? -1 : undefined}
                   data-reservation-id={reservation.id}
                   onPointerEnter={(event) => {
                     if (event.pointerType === "mouse") onPreview(selectedStay(event.currentTarget));
@@ -396,19 +415,30 @@ export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean 
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const daysPerBoard = useDaysPerBoard();
+  const mobile = daysPerBoard === 7;
   const today = timelineToday();
   const todayIso = formatUtcDateKey(today);
   const date = readCalendarDate(params.get("date"), today);
+  const requestedDay = calendarDayOffset(date, firstWeek);
+  const [visibleDay, setVisibleDay] = useState(requestedDay);
+  const visibleDate = shiftCalendarDay(firstWeek, visibleDay);
+  const visibleMonth = monthKeyForDate(visibleDate);
+  const mobileHeadingId = useId();
+  const mobileScroll = useRef<HTMLDivElement>(null);
+  const scrollTimer = useRef<number>();
   const start = startOfCalendarWeek(date);
   const second = shiftCalendarDay(start, daysPerBoard);
   const last = shiftCalendarDay(second, daysPerBoard - 1);
-  const firstMonth = monthKeyForDate(start);
-  const lastMonth = monthKeyForDate(last);
+  const quarterStart = visibleMonth - (visibleMonth % 3);
+  // Load a month on either side of the quarter so dates stay usable as it changes.
+  const firstMonth = mobile ? Math.max(MIN_TIMELINE_MONTH, quarterStart - 1) : monthKeyForDate(start);
+  const lastMonth = mobile ? Math.min(MAX_TIMELINE_MONTH, quarterStart + 3) : monthKeyForDate(last);
   const key = `${firstMonth}:${lastMonth}`;
   const startIso = formatUtcDateKey(start);
   const lastIso = formatUtcDateKey(last);
-  const [calendar, setCalendar] = useState<DataState<CalendarData>>();
-  const [holidayState, setHolidays] = useState<DataState<SchoolHoliday[]>>();
+  const [calendar, setCalendar] = useState<LoadedCalendar>();
+  const [errorKey, setErrorKey] = useState<string>();
+  const [holidayState, setHolidays] = useState<HolidayState>();
   const [revision, setRevision] = useState(0);
   const [preview, setPreview] = useState<Selection | null>(null);
   const previewId = useId();
@@ -416,10 +446,43 @@ export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean 
   const [dialog, setDialog] = useState<CalendarDialog | null>(null);
   const savedId = useRef<string>();
   const sources = useBookingSourceOptions();
-  const displayedHolidays = holidayState?.key === startIso + lastIso ? holidayState : undefined;
-  const displayedCalendar = calendar?.key === key ? calendar : undefined;
+  const holidayRange = mobile ? monthRangeDates({ first: firstMonth, last: lastMonth }) : { from: startIso, to: lastIso };
+  const { from: holidayFrom, to: holidayTo } = holidayRange;
+  const visibleIso = formatUtcDateKey(visibleDate);
+  const displayedHolidays = holidayState?.key === holidayFrom + holidayTo ||
+    (mobile && holidayState?.data && holidayState.from <= visibleIso && visibleIso <= holidayState.to)
+    ? holidayState : undefined;
+  const displayedCalendar = mobile || calendar?.key === key ? calendar : undefined;
   const data = displayedCalendar?.data;
+  const calendarError = errorKey === key;
+  const visibleRangeEnd = formatUtcDateKey(shiftCalendarDay(firstWeek, Math.min(lastDayOffset, visibleDay + 12)));
+  const loadingVisibleDates = mobile && displayedCalendar &&
+    (visibleIso < displayedCalendar.from || visibleRangeEnd > displayedCalendar.to);
   const canCreate = canCurrentUserWritePage("reservations") && canCurrentUserAccessPage("gites") && canCurrentUserViewAmounts();
+
+  useLayoutEffect(() => {
+    const scroll = mobileScroll.current;
+    if (!mobile || !scroll) return;
+    if (Math.floor(scroll.scrollLeft / mobileDayWidth) !== requestedDay) {
+      scroll.scrollLeft = requestedDay * mobileDayWidth;
+    }
+    setVisibleDay(requestedDay);
+    return () => window.clearTimeout(scrollTimer.current);
+  }, [mobile, requestedDay]);
+
+  function rememberVisibleDate() {
+    const scroll = mobileScroll.current;
+    if (!scroll) return;
+    const nextDay = Math.max(0, Math.min(lastDayOffset, Math.floor(scroll.scrollLeft / mobileDayWidth)));
+    setVisibleDay(nextDay);
+    window.clearTimeout(scrollTimer.current);
+    if (nextDay === requestedDay) return;
+    scrollTimer.current = window.setTimeout(() => {
+      const nextParams = new URLSearchParams(params);
+      nextParams.set("date", formatUtcDateKey(shiftCalendarDay(firstWeek, nextDay)));
+      setParams(nextParams, { replace: true });
+    }, 250);
+  }
 
   const clearPreviewTimer = useCallback(() => window.clearTimeout(previewTimer.current), []);
   const dismissPreview = useCallback(() => {
@@ -468,27 +531,34 @@ export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean 
 
   useEffect(() => {
     const controller = new AbortController();
-    fetchCalendarReservations({ first: firstMonth, last: lastMonth }, controller.signal)
+    const range = { first: firstMonth, last: lastMonth };
+    fetchCalendarReservations(range, controller.signal)
       .then((data) => {
-        if (!controller.signal.aborted) setCalendar({ key, data });
+        if (controller.signal.aborted) return;
+        setCalendar({ key, data, ...monthRangeDates(range) });
+        setErrorKey(undefined);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setCalendar({ key, error: true });
+        if (!controller.signal.aborted) {
+          setErrorKey(key);
+          if (!mobile) setCalendar(undefined);
+        }
       });
     return () => controller.abort();
-  }, [key, firstMonth, lastMonth, revision]);
+  }, [key, firstMonth, lastMonth, mobile, revision]);
 
   useEffect(() => {
     const controller = new AbortController();
-    const key = startIso + lastIso;
+    const key = holidayFrom + holidayTo;
+    const range = { from: holidayFrom, to: holidayTo };
     Promise.all(zones.map((zone) => {
-      const query = new URLSearchParams({ from: startIso, to: lastIso, zone });
+      const query = new URLSearchParams({ ...range, zone });
       return apiFetch<SchoolHoliday[]>(`/school-holidays?${query}`, { signal: controller.signal });
     }))
-      .then((rows) => { if (!controller.signal.aborted) setHolidays({ key, data: rows.flat() }); })
-      .catch(() => { if (!controller.signal.aborted) setHolidays({ key, error: true }); });
+      .then((rows) => { if (!controller.signal.aborted) setHolidays({ key, ...range, data: rows.flat() }); })
+      .catch(() => { if (!controller.signal.aborted) setHolidays({ key, ...range, error: true }); });
     return () => controller.abort();
-  }, [startIso, lastIso]);
+  }, [holidayFrom, holidayTo]);
 
   useEffect(() => {
     if (!data) return;
@@ -510,9 +580,19 @@ export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean 
     return [first, shiftCalendarDay(first, daysPerBoard)].map((start) => buildCalendarDays(start, daysPerBoard));
   }, [startIso, daysPerBoard]);
 
+  const visibleWeek = startOfCalendarWeek(visibleDate);
+  const mobileOffset = Math.max(0, calendarDayOffset(visibleWeek, firstWeek) - mobileDaysBefore);
+  const mobileLength = Math.min(mobileDaysBefore + 7 + mobileDaysAfter, lastDayOffset - mobileOffset + 1);
+  const mobileDays = useMemo(
+    () => mobile ? buildCalendarDays(shiftCalendarDay(firstWeek, mobileOffset), mobileLength) : [],
+    [mobile, mobileOffset, mobileLength],
+  );
+
   function goTo(next: Date) {
     dismissPreview();
     const target = next < firstWeek ? firstWeek : next > lastDate ? lastDate : next;
+    window.clearTimeout(scrollTimer.current);
+    if (mobileScroll.current) mobileScroll.current.scrollLeft = calendarDayOffset(target, firstWeek) * mobileDayWidth;
     setParams({ date: formatUtcDateKey(target) }, { replace: true });
   }
 
@@ -522,29 +602,61 @@ export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean 
     navigate(`/reservations?${query}#reservation-${encodeURIComponent(reservation.id)}`);
   }
 
-  const previous = shiftCalendarDay(start, -2 * daysPerBoard);
-  const next = shiftCalendarDay(start, 2 * daysPerBoard);
+  const step = mobile ? 7 : 2 * daysPerBoard;
+  const navigationDate = mobile ? visibleDate : start;
+  const previous = shiftCalendarDay(navigationDate, -step);
+  const next = shiftCalendarDay(navigationDate, step);
+  const boardProps = {
+    today: todayIso,
+    holidays: displayedHolidays,
+    canCreate,
+    preview,
+    previewId,
+    onCreate: (creation: ReservationCreation, anchor: HTMLButtonElement) => {
+      dismissPreview();
+      savedId.current = undefined;
+      setDialog({ kind: "create", creation, anchor });
+    },
+    onSelect: openStay,
+    onPreview: showPreview,
+    onLeave: leavePreview,
+    onBlur: dismissPreview,
+  };
+  const calendarStatus = calendarError ? (
+    <div className="multi-calendar-state" role="alert">
+      {mobile && data ? "Impossible de charger les autres dates." : "Impossible de charger le multicalendrier."}
+      <button type="button" onClick={() => {
+        setErrorKey(undefined);
+        setRevision((value) => value + 1);
+      }}>Réessayer</button>
+    </div>
+  ) : !data || loadingVisibleDates ? (
+    <div className="multi-calendar-state" role="status">Chargement du multicalendrier…</div>
+  ) : !data.gites.length ? (
+    <div className="multi-calendar-state">Aucun gîte à afficher.</div>
+  ) : null;
   return (
     <div className="multi-calendar-page">
       <header className="multi-calendar-page__header">
         <div className="multi-calendar-page__title">
           <h1 tabIndex={-1}>Multicalendrier</h1>
           <HelpPopover label="Multicalendrier">
+            {mobile && "Faites glisser les dates vers la gauche ou la droite pour changer de période. "}
             Survolez une réservation pour un aperçu. Cliquez ou touchez pour ouvrir la fiche{canCreate ? ", ou choisissez une nuit libre pour réserver." : "."} Les bandes hachurées avec une icône de lien ouvrent le séjour qui bloque l’hébergement. Les flèches du clavier parcourent la grille.
           </HelpPopover>
         </div>
         <div className="multi-calendar-controls" aria-label="Période affichée">
           <div className="multi-calendar-controls__step">
-            <button type="button" className="multi-calendar-icon" disabled={start <= firstWeek} aria-label="Période précédente" onClick={() => goTo(previous)}><CalendarIcon name="previous" /></button>
+            <button type="button" className="multi-calendar-icon" disabled={navigationDate <= firstWeek} aria-label="Période précédente" onClick={() => goTo(previous)}><CalendarIcon name="previous" /></button>
             <button type="button" onClick={() => goTo(today)}>Aujourd’hui</button>
-            <button type="button" className="multi-calendar-icon" disabled={next > lastDate} aria-label="Période suivante" onClick={() => goTo(next)}><CalendarIcon name="next" /></button>
+            <button type="button" className="multi-calendar-icon" disabled={mobile ? navigationDate >= lastDate : next > lastDate} aria-label="Période suivante" onClick={() => goTo(next)}><CalendarIcon name="next" /></button>
           </div>
           <label className="multi-calendar-controls__date">
             <input
               type="date"
               aria-label="Aller à une date"
               title="Aller à une date"
-              value={formatUtcDateKey(date)}
+              value={mobile ? visibleIso : formatUtcDateKey(date)}
               min={formatUtcDateKey(firstWeek)}
               max={formatUtcDateKey(lastDate)}
               onChange={(event) => goTo(readCalendarDate(event.target.value, date))}
@@ -562,38 +674,33 @@ export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean 
         </div>
       )}
 
-      {displayedCalendar?.error ? (
-        <div className="multi-calendar-state" role="alert">
-          Impossible de charger le multicalendrier.
-          <button type="button" onClick={() => {
-            setCalendar(undefined);
-            setRevision((value) => value + 1);
-          }}>Réessayer</button>
+      {mobile ? (
+        <div className="multi-calendar-timeline" style={{
+          "--calendar-day-width": `${mobileDayWidth}px`,
+          "--calendar-last-day": lastDayOffset,
+        } as CSSProperties}>
+          <div className="multi-calendar-board__heading">
+            <h2 id={mobileHeadingId}>{formatMonth.format(visibleDate)}</h2>
+          </div>
+          <div className="multi-calendar-timeline__scroll" ref={mobileScroll} onScroll={rememberVisibleDate}>
+            <div className="multi-calendar-timeline__track">
+              {displayedCalendar && displayedCalendar.data.gites.length > 0 && (
+                <CalendarBoard
+                  {...boardProps}
+                  days={mobileDays}
+                  data={displayedCalendar.data}
+                  mobile={{
+                    offset: mobileOffset, visibleDay: visibleDay - mobileOffset, headingId: mobileHeadingId,
+                    from: displayedCalendar.from, to: displayedCalendar.to,
+                  }}
+                />
+              )}
+            </div>
+          </div>
+          {calendarStatus}
         </div>
-      ) : !data ? (
-        <div className="multi-calendar-state" role="status">Chargement du multicalendrier…</div>
-      ) : !data.gites.length ? (
-        <div className="multi-calendar-state">Aucun gîte à afficher.</div>
-      ) : boards.map((days) => (
-        <CalendarBoard
-          key={days[0].iso}
-          days={days}
-          today={todayIso}
-          data={data}
-          holidays={displayedHolidays}
-          canCreate={canCreate}
-          preview={preview}
-          previewId={previewId}
-          onCreate={(creation, anchor) => {
-            dismissPreview();
-            savedId.current = undefined;
-            setDialog({ kind: "create", creation, anchor });
-          }}
-          onSelect={openStay}
-          onPreview={showPreview}
-          onLeave={leavePreview}
-          onBlur={dismissPreview}
-        />
+      ) : calendarStatus ?? boards.map((days) => (
+        data && <CalendarBoard key={days[0].iso} {...boardProps} days={days} data={data} />
       ))}
 
       {preview && (

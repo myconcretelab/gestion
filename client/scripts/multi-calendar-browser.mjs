@@ -1,0 +1,177 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { createServer } from "vite";
+
+const { chromium, webkit } = createRequire(new URL("../../server/package.json", import.meta.url))("playwright");
+const root = fileURLToPath(new URL("..", import.meta.url));
+const stay = {
+  id: "new-year",
+  gite_id: "g1",
+  hote_nom: "Séjour du Nouvel An",
+  date_entree: "2026-12-30",
+  date_sortie: "2027-01-08",
+  nb_nuits: 9,
+  nb_adultes: 2,
+  prix_total: 600,
+};
+const gites = [
+  { id: "g1", nom: "La Maison du Bois", prefixe_contrat: "MB", ordre: 1 },
+  { id: "g2", nom: "La Grange", prefixe_contrat: "GR", ordre: 2, linked_gite_ids: ["g1"] },
+];
+
+const vite = process.env.MULTI_CALENDAR_TEST_URL ? null : await createServer({
+  root,
+  logLevel: "error",
+  server: { host: "127.0.0.1", port: 0 },
+});
+let browser;
+try {
+  await vite?.listen();
+  const url = new URL("/multicalendrier?date=2026-12-28", process.env.MULTI_CALENDAR_TEST_URL ?? vite.resolvedUrls.local[0]);
+  const engine = process.env.MULTI_CALENDAR_BROWSER === "webkit" ? webkit : chromium;
+  browser = await engine.launch();
+  const page = await browser.newPage({ viewport: { width: 390, height: 820 }, hasTouch: true, isMobile: true, locale: "fr-FR" });
+  const errors = [];
+  const calendarRequests = [];
+  let newYearFailure = false;
+  let distantDateFailure = false;
+  page.setDefaultTimeout(10_000);
+  await page.clock.setFixedTime(new Date("2026-12-13T12:00:00Z"));
+  page.on("pageerror", (error) => errors.push(error.message));
+
+  await page.route("**/api/**", async (route) => {
+    const requestUrl = new URL(route.request().url());
+    switch (requestUrl.pathname) {
+      case "/api/auth/session":
+        return route.fulfill({ json: {
+          required: true,
+          authenticated: true,
+          user: {
+            id: "test",
+            displayName: "Compte de test",
+            status: "owner",
+            roles: ["owner"],
+            permissions: { isOwner: true, canViewAmounts: true, canWrite: true },
+          },
+        } });
+      case "/api/installation/public-config":
+        return route.fulfill({ json: {
+          setupComplete: true,
+          organization: { tradeName: "Gestion des séjours", publicDisplayName: "Gestion des séjours" },
+          modules: { reservations: true },
+        } });
+      case "/api/reservations/calendar": {
+        const month = Number(requestUrl.searchParams.get("startMonth"));
+        const year = Number(requestUrl.searchParams.get("year"));
+        const months = Number(requestUrl.searchParams.get("months"));
+        const from = new Date(Date.UTC(year, month - 1, 1));
+        const end = new Date(Date.UTC(year, month - 1 + months, 1));
+        calendarRequests.push([year, month, months]);
+        if ((newYearFailure && month === 12) || (distantDateFailure && year === 2028)) {
+          return route.fulfill({ status: 503, json: { error: "Indisponible" } });
+        }
+        const reservations = from < Date.parse(stay.date_sortie) && end > Date.parse(stay.date_entree) ? [stay] : [];
+        return route.fulfill({ json: { gites, reservations } });
+      }
+      case "/api/reservations/new-year":
+        return route.fulfill({ json: { ...stay, gite: gites[0] } });
+      case "/api/school-holidays":
+        return route.fulfill({ json: [{
+          start: "2026-12-19", end: "2027-01-04", zone: requestUrl.searchParams.get("zone"), description: "Vacances de Noël",
+        }] });
+      default:
+        return route.fulfill({ json: [] });
+    }
+  });
+
+  await page.goto(url.toString());
+  const scroll = page.locator(".multi-calendar-timeline__scroll");
+  const heading = page.getByRole("heading", { level: 2 });
+  const dateInput = page.getByLabel("Aller à une date");
+  const property = page.locator(".multi-calendar-property__name").first();
+  const reservation = page.locator('[data-reservation-id="new-year"]');
+  await property.waitFor();
+  assert.equal(await page.locator(".multi-calendar-board").count(), 1);
+  assert.equal(await dateInput.inputValue(), "2026-12-28");
+  assert.equal(await reservation.count(), 1);
+  assert.equal(await page.locator(".multi-calendar-stay--linked").count(), 1);
+  assert.equal(await page.getByText("Zone A", { exact: true }).count(), 1);
+  const initialScroll = await scroll.evaluate((element) => element.scrollLeft);
+  const left = (await property.boundingBox()).x;
+  assert.ok(Math.abs((await page.locator('[datetime="2026-12-28"]').boundingBox()).x - (left + (await property.boundingBox()).width)) < 1);
+
+  // Cross the week, month and year boundaries in one movement, including a failed prefetch.
+  newYearFailure = true;
+  await scroll.evaluate((element, initial) => { element.scrollLeft = initial + 5.5 * 42; }, initialScroll);
+  await page.getByRole("heading", { name: "janvier 2027" }).waitFor();
+  await page.getByRole("button", { name: "Réessayer" }).waitFor();
+  assert.equal(await dateInput.inputValue(), "2027-01-02");
+  assert.equal(await reservation.count(), 1);
+  assert.equal(await reservation.locator(".multi-calendar-stay__name").evaluate((name) =>
+    document.elementFromPoint(name.getBoundingClientRect().left + 1, name.getBoundingClientRect().top + 1) === name,
+  ), true, "Le nom du séjour doit rester lisible lorsque son arrivée est hors champ.");
+  assert.ok(Math.abs((await property.boundingBox()).x - left) < 1);
+  assert.equal(await scroll.evaluate((element) => element.scrollLeft), initialScroll + 5.5 * 42);
+  await page.waitForURL(/date=2027-01-02$/);
+  assert.equal(await scroll.evaluate((element) => element.scrollLeft), initialScroll + 5.5 * 42);
+
+  newYearFailure = false;
+  await page.getByRole("button", { name: "Réessayer" }).click();
+  await page.getByRole("button", { name: "Réessayer" }).waitFor({ state: "hidden" });
+  assert.ok(calendarRequests.some(([year, month, months]) => year === 2026 && month === 12 && months === 5));
+  if (process.env.MULTI_CALENDAR_SCREENSHOT) {
+    await page.screenshot({ path: process.env.MULTI_CALENDAR_SCREENSHOT });
+  }
+
+  await reservation.click({ position: { x: 220, y: 12 } });
+  const dialog = page.getByRole("dialog");
+  await dialog.waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(await scroll.evaluate((element) => element.scrollLeft), initialScroll + 5.5 * 42);
+
+  await scroll.evaluate((element, initial) => { element.scrollLeft = initial - 118 * 42; }, initialScroll);
+  await page.getByRole("heading", { name: "septembre 2026" }).waitFor();
+  await page.getByRole("button", { name: /Réserver La Maison du Bois le mardi 1 septembre 2026/ }).waitFor({ state: "attached" });
+  assert.ok(calendarRequests.some(([year, month]) => year === 2026 && month === 6));
+  assert.ok(await page.locator(".multi-calendar-date").count() <= 49);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+
+  distantDateFailure = true;
+  await dateInput.fill("2028-07-14");
+  await page.getByRole("heading", { name: "juillet 2028" }).waitFor();
+  await page.getByRole("button", { name: "Réessayer" }).waitFor();
+  const freeNight = page.getByRole("button", { name: /Réserver La Maison du Bois le vendredi 14 juillet 2028/ });
+  assert.equal(await freeNight.count(), 0, "Les nuits non chargées ne doivent pas apparaître comme disponibles.");
+  distantDateFailure = false;
+  await page.getByRole("button", { name: "Réessayer" }).click();
+  await freeNight.waitFor({ state: "attached" });
+  await page.getByRole("button", { name: "Aujourd’hui", exact: true }).click();
+  await page.waitForURL(/date=2026-12-13$/);
+  await page.locator('.multi-calendar-date[aria-current="date"]').waitFor();
+  assert.equal(await dateInput.inputValue(), "2026-12-13");
+  assert.equal((await heading.textContent()).trim(), "décembre 2026");
+
+  if (engine === chromium) {
+    const client = await page.context().newCDPSession(page);
+    const bounds = await scroll.boundingBox();
+    await client.send("Input.synthesizeScrollGesture", {
+      x: bounds.x + bounds.width - 20,
+      y: bounds.y + 75,
+      xDistance: -126,
+      gestureSourceType: "touch",
+      preventFling: true,
+    });
+    await page.waitForFunction(() => document.querySelector('input[aria-label="Aller à une date"]').value > "2026-12-13");
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator(".multi-calendar-board").nth(1).waitFor();
+  assert.equal(await scroll.count(), 0);
+  assert.equal(await page.locator(".multi-calendar-date").count(), 56);
+  assert.deepEqual(errors, []);
+  console.log("Multicalendrier OK (mobile, navigation, réservations, reprise après erreur et bureau)");
+} finally {
+  await browser?.close();
+  await vite?.close();
+}
