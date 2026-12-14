@@ -34,13 +34,14 @@ try {
   const page = await browser.newPage({ viewport: { width: 390, height: 820 }, hasTouch: true, isMobile: true, locale: "fr-FR" });
   const errors = [];
   const calendarRequests = [];
+  let canViewAmounts = true;
+  let paymentRequests = 0;
+  let received = 200;
   let newYearFailure = false;
   let distantDateFailure = false;
   page.setDefaultTimeout(10_000);
   await page.clock.setFixedTime(new Date("2026-12-13T12:00:00Z"));
-  page.on("pageerror", (error) => errors.push(error.message));
-
-  await page.route("**/api/**", async (route) => {
+  const mockApi = async (route) => {
     const requestUrl = new URL(route.request().url());
     switch (requestUrl.pathname) {
       case "/api/auth/session":
@@ -52,7 +53,7 @@ try {
             displayName: "Compte de test",
             status: "owner",
             roles: ["owner"],
-            permissions: { isOwner: true, canViewAmounts: true, canWrite: true },
+            permissions: { isOwner: true, canViewAmounts, canWrite: true },
           },
         } });
       case "/api/installation/public-config":
@@ -76,6 +77,12 @@ try {
       }
       case "/api/reservations/new-year":
         return route.fulfill({ json: { ...stay, gite: gites[0] } });
+      case "/api/reservations/new-year/payments":
+        paymentRequests++;
+        return route.fulfill({ json: {
+          managed: true, total: 600, received, remaining: 600 - received, deposit: 200,
+          overpaid: 0, requires_review: false, entries: [],
+        } });
       case "/api/school-holidays":
         return route.fulfill({ json: [{
           start: "2026-12-19", end: "2027-01-04", zone: requestUrl.searchParams.get("zone"), description: "Vacances de Noël",
@@ -83,7 +90,9 @@ try {
       default:
         return route.fulfill({ json: [] });
     }
-  });
+  };
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.route("**/api/**", mockApi);
 
   await page.goto(url.toString());
   const scroll = page.locator(".multi-calendar-timeline__scroll");
@@ -165,10 +174,58 @@ try {
     });
     await page.waitForFunction(() => document.querySelector('input[aria-label="Aller à une date"]').value > "2026-12-13");
   }
+  const dateBeforeResize = await dateInput.inputValue();
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.locator(".multi-calendar-board").nth(1).waitFor();
-  assert.equal(await scroll.count(), 0);
-  assert.equal(await page.locator(".multi-calendar-date").count(), 56);
+  assert.equal(await scroll.count(), 1);
+  assert.equal(await dateInput.inputValue(), dateBeforeResize);
+
+  const desktop = await browser.newPage({ viewport: { width: 1440, height: 900 }, locale: "fr-FR", reducedMotion: "reduce" });
+  desktop.setDefaultTimeout(10_000);
+  desktop.on("pageerror", (error) => errors.push(error.message));
+  await desktop.route("**/api/**", mockApi);
+  await desktop.goto(url.toString());
+  const desktopScroll = desktop.locator(".multi-calendar-timeline__scroll");
+  const desktopProperty = desktop.locator(".multi-calendar-property__name").first();
+  const desktopStay = desktop.locator('[data-reservation-id="new-year"]');
+  await desktopProperty.waitFor();
+  const desktopLeft = (await desktopProperty.boundingBox()).x;
+  assert.ok(await desktop.locator(".multi-calendar-date").count() <= 70);
+
+  await desktopStay.hover();
+  const preview = desktop.getByRole("tooltip");
+  const progress = preview.getByRole("progressbar", { name: "Part du séjour réglée" });
+  await progress.waitFor();
+  assert.equal(await progress.getAttribute("aria-valuenow"), "33");
+  assert.equal(await preview.getByText("Reste à payer", { exact: true }).count(), 1);
+  assert.equal(await preview.getByText(/400\s€/).count(), 1);
+  if (process.env.MULTI_CALENDAR_DESKTOP_SCREENSHOT) {
+    await desktop.screenshot({ path: process.env.MULTI_CALENDAR_DESKTOP_SCREENSHOT });
+  }
+  await desktop.keyboard.press("Escape");
+  await preview.waitFor({ state: "hidden" });
+  received = 600;
+  const bounds = await desktopScroll.boundingBox();
+  await desktop.mouse.move(bounds.x + bounds.width - 20, bounds.y + 75);
+  await desktopStay.hover();
+  await preview.getByText("Séjour réglé").waitFor();
+  assert.equal(await progress.getAttribute("aria-valuenow"), "100");
+  await desktop.mouse.move(bounds.x + bounds.width - 20, bounds.y + 75);
+  await desktop.mouse.wheel(5.5 * 42, 0);
+  await desktop.getByRole("heading", { name: "janvier 2027" }).waitFor();
+  await desktop.waitForURL(/date=2027-01-02$/);
+  assert.ok(Math.abs((await desktopProperty.boundingBox()).x - desktopLeft) < 1);
+  await desktop.keyboard.down("Shift");
+  await desktop.mouse.wheel(0, -5.5 * 42);
+  await desktop.keyboard.up("Shift");
+  await desktop.waitForURL(/date=2026-12-28$/);
+
+  canViewAmounts = false;
+  const previousPaymentRequests = paymentRequests;
+  await desktop.reload();
+  await desktopStay.hover();
+  await preview.waitFor();
+  assert.equal(await preview.locator(".multi-calendar-payment").count(), 0);
+  assert.equal(paymentRequests, previousPaymentRequests);
   assert.deepEqual(errors, []);
   console.log("Multicalendrier OK (mobile, navigation, réservations, reprise après erreur et bureau)");
 } finally {

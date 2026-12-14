@@ -153,16 +153,13 @@
   background: var(--calendar-weekend);
 }
 
-.multi-calendar-board, .multi-calendar-state, .multi-calendar-timeline {
+.multi-calendar-timeline {
   min-width: 0;
+  overflow: hidden;
   border: 1px solid var(--calendar-line);
   border-radius: 14px;
   background: var(--card);
   box-shadow: 0 3px 14px rgb(15 23 42 / 4%);
-}
-
-.multi-calendar-board {
-  overflow: hidden;
 }
 
 .multi-calendar-state {
@@ -170,6 +167,7 @@
   align-items: center;
   gap: 12px;
   padding: 20px;
+  border-block-start: 1px solid var(--calendar-line);
   color: var(--muted);
   font-size: .9rem;
 }
@@ -187,13 +185,6 @@
   font-size: .96rem;
   font-weight: 750;
   letter-spacing: -.02em;
-}
-
-.multi-calendar-timeline {
-  overflow: hidden;
-}
-
-.multi-calendar-timeline h2 {
   text-transform: capitalize;
 }
 
@@ -201,7 +192,12 @@
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scroll-padding-inline-start: var(--calendar-label-width);
-  scrollbar-width: none;
+  scrollbar-width: thin;
+}
+
+.multi-calendar-timeline__scroll:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
 }
 
 /* Keep the scroll coordinates fixed while the rendered weeks move along the track. */
@@ -210,16 +206,13 @@
   min-block-size: 1px;
 }
 
-.multi-calendar-timeline .multi-calendar-board {
+.multi-calendar-board {
   inline-size: calc(var(--calendar-label-width) + var(--calendar-days) * var(--calendar-day-width));
   margin-inline-start: calc(var(--calendar-offset) * var(--calendar-day-width));
-  overflow: visible;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
 }
 
-.multi-calendar-timeline .multi-calendar-grid {
+.multi-calendar-grid {
+  display: grid;
   grid-template-columns: var(--calendar-label-width) repeat(var(--calendar-days), var(--calendar-day-width));
 }
 
@@ -267,36 +260,6 @@
 
 .multi-calendar-timeline .multi-calendar-stay--linked .multi-calendar-stay__name {
   inset-inline-start: calc(var(--calendar-label-width) + 21px);
-}
-
-.multi-calendar-timeline > .multi-calendar-state {
-  border: 0;
-  border-block-start: 1px solid var(--calendar-line);
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.multi-calendar-grid {
-  display: grid;
-  grid-template-columns: var(--calendar-label-width) repeat(var(--calendar-days), minmax(0, 1fr));
-}
-
-.multi-calendar-months {
-  background: color-mix(in srgb, var(--ink) 2%, var(--card));
-  border-bottom: 1px solid var(--calendar-line);
-}
-
-.multi-calendar-months span {
-  min-width: 0;
-  overflow: hidden;
-  padding: 6px 7px;
-  border-inline-start: 1px solid var(--calendar-week-line);
-  color: var(--muted);
-  font-size: .7rem;
-  font-weight: 750;
-  text-overflow: ellipsis;
-  text-transform: capitalize;
-  white-space: nowrap;
 }
 
 .multi-calendar-dates {
@@ -763,6 +726,46 @@ button.multi-calendar-stay.continues-after {
   font-size: .72rem;
 }
 
+.multi-calendar-payment {
+  display: grid;
+  gap: 7px;
+  margin-block-start: 11px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--primary-soft) 46%, var(--card));
+}
+
+.multi-calendar-payment__balance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+  color: var(--muted);
+  font-size: .74rem;
+  font-weight: 650;
+}
+
+.multi-calendar-payment__balance strong {
+  color: var(--ink);
+  font-size: .86rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.multi-calendar-payment__track {
+  block-size: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 19%, var(--card));
+}
+
+.multi-calendar-payment__track > span {
+  display: block;
+  block-size: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+}
+
 .reservation-details-drawer.multi-calendar-option-dialog {
   width: min(390px, 100%);
   height: auto;
@@ -773,6 +776,7 @@ button.multi-calendar-stay.continues-after {
 
 @media (max-width: 689px) {
   .multi-calendar-page { --calendar-label-width: clamp(74px, 22vw, 136px); }
+  .multi-calendar-timeline__scroll { scrollbar-width: none; }
   .multi-calendar-property-heading, .multi-calendar-property__name { padding-inline: 7px; }
   .multi-calendar-property__name { gap: 4px; font-size: .71rem; }
   .multi-calendar-property__name span { flex-basis: 5px; width: 5px; height: 5px; }

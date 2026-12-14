@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { getBookingSource } from "@contrats/shared";
+import { getBookingSource, isReservationPaymentTracking, type ReservationPaymentTracking } from "@contrats/shared";
 import { apiFetch } from "../utils/api";
 import { canCurrentUserAccessPage, canCurrentUserViewAmounts, canCurrentUserWritePage } from "../utils/auth";
 import { useBookingSourceOptions } from "../utils/bookingSourceOptions";
 import { fetchCalendarReservations, type CalendarGite, type CalendarReservation } from "../utils/calendarReservations";
+import { formatEuro } from "../utils/format";
 import { getGiteColor } from "../utils/giteColors";
 import { MAX_TIMELINE_MONTH, MIN_TIMELINE_MONTH, monthKeyForDate, monthRangeDates, timelineToday } from "../utils/monthTimeline";
 import { buildCalendarDays, calendarDayOffset, calendarSpan, layoutCalendarStays, shiftCalendarDay, startOfCalendarWeek } from "../utils/multiCalendar";
 import { buildPaymentColorMap, getPaymentColorFromMap } from "../utils/paymentColors";
 import { getReservationOptionBadges } from "../utils/reservationOptionBadges";
+import { getReservationPaymentSummary } from "../utils/reservationPaymentSummary";
 import { formatUtcDateKey, parseIsoDateUtc, type SchoolHoliday } from "../utils/schoolHolidays";
 import type { Reservation } from "../utils/types";
 import DesktopReservationDialog from "./shared/DesktopReservationDialog";
@@ -23,9 +25,9 @@ import "./multiCalendar.css";
 const firstWeek = new Date(Date.UTC(2000, 0, 3));
 const lastDate = new Date(Date.UTC(2100, 11, 31));
 const lastDayOffset = calendarDayOffset(lastDate, firstWeek);
-const mobileDayWidth = 42;
-const mobileDaysBefore = 14;
-const mobileDaysAfter = 28;
+const dayWidth = 42;
+const daysBefore = 14;
+const daysAfter = 14;
 const zones = ["A", "B", "C"] as const;
 const formatRange = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 const formatDay = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
@@ -34,30 +36,13 @@ const formatMonth = new Intl.DateTimeFormat("fr-FR", { month: "long", year: "num
 const weekdays = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
 
 type CalendarData = Awaited<ReturnType<typeof fetchCalendarReservations>>;
-type LoadedCalendar = { key: string; data: CalendarData; from: string; to: string };
+type LoadedCalendar = { data: CalendarData; from: string; to: string };
 type HolidayState = { key: string; from: string; to: string; data?: SchoolHoliday[]; error?: boolean };
-type MobileBoard = { offset: number; visibleDay: number; headingId: string; from: string; to: string };
-type Selection = { anchor: HTMLButtonElement; boardId: string; reservation: CalendarReservation; gite: CalendarGite };
+type Selection = { anchor: HTMLButtonElement; reservation: CalendarReservation; gite: CalendarGite };
 type CalendarDialog =
   | { kind: "create"; anchor: HTMLButtonElement; creation: ReservationCreation }
   | { kind: "stay"; anchor: HTMLButtonElement; selection: Selection };
 type CalendarDays = ReturnType<typeof buildCalendarDays>;
-
-function useDaysPerBoard() {
-  const size = () => {
-    if (window.matchMedia("(min-width: 1280px)").matches) return 28;
-    if (window.matchMedia("(min-width: 970px)").matches) return 21;
-    if (window.matchMedia("(min-width: 690px)").matches) return 14;
-    return 7;
-  };
-  const [count, setCount] = useState(size);
-  useEffect(() => {
-    const resize = () => setCount(size());
-    window.addEventListener("resize", resize);
-    return () => window.removeEventListener("resize", resize);
-  }, []);
-  return count;
-}
 
 function readCalendarDate(value: string | null, fallback: Date) {
   const date = value && parseIsoDateUtc(value);
@@ -130,10 +115,49 @@ function ReservationOverview({ reservation, source }: { reservation: CalendarRes
   );
 }
 
-function ReservationPopover({ id, selection, source, onDismiss, onEnter, onLeave }: {
+function ReservationPaymentProgress({ reservation }: { reservation: CalendarReservation }) {
+  const [tracking, setTracking] = useState<ReservationPaymentTracking | null>();
+
+  useEffect(() => {
+    const controller = new AbortController();
+    apiFetch<unknown>(`/reservations/${encodeURIComponent(reservation.id)}/payments`, { signal: controller.signal })
+      .then((data) => {
+        if (!controller.signal.aborted) setTracking(isReservationPaymentTracking(data) ? data : null);
+      })
+      .catch(() => { if (!controller.signal.aborted) setTracking(null); });
+    return () => controller.abort();
+  }, [reservation.id]);
+
+  const summary = tracking && getReservationPaymentSummary({ ...reservation, payment_tracking: tracking });
+  const amount = summary ? summary.remaining : null;
+  const label = summary
+    ? summary.review ? "Solde à vérifier"
+      : summary.state === "unknown" ? "Paiement non renseigné"
+      : summary.state === "paid" ? "Séjour réglé"
+      : tracking?.platform ? summary.label : "Reste à payer"
+    : tracking === null ? "Solde indisponible" : "Chargement du solde…";
+
+  return (
+    <div className="multi-calendar-payment" role="status">
+      <div className="multi-calendar-payment__balance">
+        <span>{label}</span>
+        {amount !== null && <strong>{formatEuro(amount, { minimumFractionDigits: 0 })}</strong>}
+      </div>
+      {summary && amount !== null && summary.state !== "unknown" && (
+        <div className="multi-calendar-payment__track" role="progressbar"
+          aria-label="Part du séjour réglée" aria-valuenow={summary.progress}>
+          <span style={{ width: `${summary.progress}%` }} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ReservationPopover({ id, selection, source, canViewPayment, onDismiss, onEnter, onLeave }: {
   id: string;
   selection: Selection;
   source: string;
+  canViewPayment: boolean;
   onDismiss: () => void;
   onEnter: () => void;
   onLeave: () => void;
@@ -148,9 +172,13 @@ function ReservationPopover({ id, selection, source, onDismiss, onEnter, onLeave
       element.setAttribute("popover", "manual");
       element.showPopover();
     }
+    const scroll = anchor.closest<HTMLElement>(".multi-calendar-timeline__scroll");
     const position = () => {
       const rect = anchor.getBoundingClientRect();
-      if (!anchor.isConnected || rect.bottom < 0 || rect.top > window.innerHeight) {
+      const bounds = scroll?.getBoundingClientRect();
+      const left = scroll && bounds ? bounds.left + parseFloat(getComputedStyle(scroll).scrollPaddingInlineStart) : 0;
+      if (!anchor.isConnected || rect.bottom < 0 || rect.top > window.innerHeight ||
+          rect.right <= left || rect.left >= (bounds?.right ?? window.innerWidth)) {
         onDismiss();
         return;
       }
@@ -161,17 +189,20 @@ function ReservationPopover({ id, selection, source, onDismiss, onEnter, onLeave
       const placeBelow = below >= offsetHeight + 8 || below >= above;
       const top = placeBelow ? rect.bottom + 8 : rect.top - offsetHeight - 8;
       element.dataset.position = placeBelow ? "below" : "above";
-      element.style.left = `${Math.max(gutter, Math.min(rect.left, window.innerWidth - offsetWidth - gutter))}px`;
+      element.style.left = `${Math.max(gutter, Math.min(Math.max(rect.left, left), window.innerWidth - offsetWidth - gutter))}px`;
       element.style.top = `${Math.max(gutter, Math.min(top, window.innerHeight - offsetHeight - gutter))}px`;
     };
     const escape = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Escape") onDismiss();
     };
     position();
+    const resize = new ResizeObserver(position);
+    resize.observe(element);
     window.addEventListener("keydown", escape);
     window.addEventListener("resize", position);
     window.addEventListener("scroll", position, true);
     return () => {
+      resize.disconnect();
       element.hidePopover?.();
       window.removeEventListener("keydown", escape);
       window.removeEventListener("resize", position);
@@ -184,6 +215,9 @@ function ReservationPopover({ id, selection, source, onDismiss, onEnter, onLeave
       <div className="multi-calendar-popover__gite">{gite.nom}</div>
       <strong>{reservationName(reservation)}</strong>
       <ReservationOverview reservation={reservation} source={source} />
+      {!reservation.optionExpiresAt && canViewPayment && (
+        <ReservationPaymentProgress key={reservation.id} reservation={reservation} />
+      )}
     </div>,
     document.body,
   );
@@ -242,13 +276,15 @@ function HolidayBands({ days, today, state }: {
 }
 
 function CalendarBoard({
-  days, today, data, holidays, mobile, canCreate, preview, previewId, onCreate, onSelect, onPreview, onLeave, onBlur,
+  days, today, calendar, holidays, offset, firstVisible, headingId, canCreate, preview, previewId, onCreate, onSelect, onPreview, onLeave, onBlur,
 }: {
   days: CalendarDays;
   today: string;
-  data: CalendarData;
+  calendar: LoadedCalendar;
   holidays?: HolidayState;
-  mobile?: MobileBoard;
+  offset: number;
+  firstVisible: number;
+  headingId: string;
   canCreate: boolean;
   preview: Selection | null;
   previewId: string;
@@ -258,8 +294,7 @@ function CalendarBoard({
   onLeave: () => void;
   onBlur: () => void;
 }) {
-  const titleId = useId();
-  const months = mobile ? [] : days.flatMap((day, index) => index === 0 || day.monthStart ? [{ date: day.date, index }] : []);
+  const { data, from, to } = calendar;
   const colors = buildPaymentColorMap(data.sourceColors);
   const gitesById = new Map(data.gites.map((gite) => [gite.id, gite]));
   const reservationsByGite = new Map<string, CalendarReservation[]>();
@@ -271,24 +306,11 @@ function CalendarBoard({
   }
   const style = {
     "--calendar-days": days.length,
-    "--calendar-offset": mobile?.offset,
+    "--calendar-offset": offset,
   } as CSSProperties;
-  const firstVisible = mobile?.visibleDay ?? 0;
-  const isLoaded = (iso: string) => !mobile || (iso >= mobile.from && iso <= mobile.to);
+  const isLoaded = (iso: string) => iso >= from && iso <= to;
   return (
-    <section className="multi-calendar-board" aria-labelledby={mobile?.headingId ?? titleId} onKeyDown={moveCalendarFocus} style={style}>
-      {!mobile && (
-        <>
-          <div className="multi-calendar-board__heading">
-            <h2 id={titleId}>{formatRange.formatRange(days[0].date, days[days.length - 1].date)}</h2>
-          </div>
-          <div className="multi-calendar-grid multi-calendar-months" aria-hidden="true">
-            {months.map(({ date, index }, position) => (
-              <span key={index} style={spanStyle(index, months[position + 1]?.index ?? days.length)}>{formatMonth.format(date)}</span>
-            ))}
-          </div>
-        </>
-      )}
+    <section className="multi-calendar-board" aria-labelledby={headingId} onKeyDown={moveCalendarFocus} style={style}>
       <div className="multi-calendar-grid multi-calendar-dates">
         <span className="multi-calendar-property-heading">Gîte</span>
         {days.map((day) => (
@@ -348,11 +370,11 @@ function CalendarBoard({
                     className={`multi-calendar-stay multi-calendar-stay--linked${continuesBefore ? " continues-before" : ""}${continuesAfter ? " continues-after" : ""}`}
                     style={spanStyle(first, end, lane)}
                     data-day={first}
-                    tabIndex={mobile && end <= firstVisible ? -1 : undefined}
+                    tabIndex={end <= firstVisible ? -1 : undefined}
                     aria-haspopup="dialog"
                     aria-label={label}
                     title={label}
-                    onClick={(event) => onSelect({ anchor: event.currentTarget, boardId: titleId, reservation, gite: origin })}
+                    onClick={(event) => onSelect({ anchor: event.currentTarget, reservation, gite: origin })}
                   >
                     <CalendarIcon name="link" />
                     <span className="multi-calendar-stay__name">{origin.nom}</span>
@@ -363,8 +385,8 @@ function CalendarBoard({
               const guests = reservation.nb_adultes + (reservation.nb_enfants_2_17 ?? 0);
               const badges = getReservationOptionBadges(reservation.options);
               const optionLabel = badges.length ? `, options : ${badges.map((badge) => badge.label).join(", ")}` : "";
-              const previewed = preview?.boardId === titleId && preview.reservation.id === reservation.id;
-              const selectedStay = (anchor: HTMLButtonElement): Selection => ({ anchor, boardId: titleId, reservation, gite });
+              const previewed = preview?.reservation.id === reservation.id;
+              const selectedStay = (anchor: HTMLButtonElement): Selection => ({ anchor, reservation, gite });
               return (
                 <button
                   key={reservation.id}
@@ -378,7 +400,7 @@ function CalendarBoard({
                   aria-describedby={previewed ? previewId : undefined}
                   aria-label={`${name}, ${gite.nom}, ${reservation.optionExpiresAt ? "option" : "réservation"}, arrivée le ${formatDay.format(parseIsoDateUtc(reservation.date_entree)!)}, départ le ${formatDay.format(parseIsoDateUtc(reservation.date_sortie)!)}${optionLabel}`}
                   data-day={first}
-                  tabIndex={mobile && end <= firstVisible ? -1 : undefined}
+                  tabIndex={end <= firstVisible ? -1 : undefined}
                   data-reservation-id={reservation.id}
                   onPointerEnter={(event) => {
                     if (event.pointerType === "mouse") onPreview(selectedStay(event.currentTarget));
@@ -414,8 +436,6 @@ function CalendarBoard({
 export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean }) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const daysPerBoard = useDaysPerBoard();
-  const mobile = daysPerBoard === 7;
   const today = timelineToday();
   const todayIso = formatUtcDateKey(today);
   const date = readCalendarDate(params.get("date"), today);
@@ -423,19 +443,15 @@ export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean 
   const [visibleDay, setVisibleDay] = useState(requestedDay);
   const visibleDate = shiftCalendarDay(firstWeek, visibleDay);
   const visibleMonth = monthKeyForDate(visibleDate);
-  const mobileHeadingId = useId();
-  const mobileScroll = useRef<HTMLDivElement>(null);
+  const headingId = useId();
+  const timelineScroll = useRef<HTMLDivElement>(null);
   const scrollTimer = useRef<number>();
-  const start = startOfCalendarWeek(date);
-  const second = shiftCalendarDay(start, daysPerBoard);
-  const last = shiftCalendarDay(second, daysPerBoard - 1);
+  const [viewportDays, setViewportDays] = useState(7);
   const quarterStart = visibleMonth - (visibleMonth % 3);
-  // Load a month on either side of the quarter so dates stay usable as it changes.
-  const firstMonth = mobile ? Math.max(MIN_TIMELINE_MONTH, quarterStart - 1) : monthKeyForDate(start);
-  const lastMonth = mobile ? Math.min(MAX_TIMELINE_MONTH, quarterStart + 3) : monthKeyForDate(last);
+  // Keep the whole viewport loaded, including when a wide screen spans more than a month.
+  const firstMonth = Math.max(MIN_TIMELINE_MONTH, quarterStart - 1);
+  const lastMonth = Math.min(MAX_TIMELINE_MONTH, quarterStart + (viewportDays >= 28 ? 4 : 3));
   const key = `${firstMonth}:${lastMonth}`;
-  const startIso = formatUtcDateKey(start);
-  const lastIso = formatUtcDateKey(last);
   const [calendar, setCalendar] = useState<LoadedCalendar>();
   const [errorKey, setErrorKey] = useState<string>();
   const [holidayState, setHolidays] = useState<HolidayState>();
@@ -446,34 +462,56 @@ export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean 
   const [dialog, setDialog] = useState<CalendarDialog | null>(null);
   const savedId = useRef<string>();
   const sources = useBookingSourceOptions();
-  const holidayRange = mobile ? monthRangeDates({ first: firstMonth, last: lastMonth }) : { from: startIso, to: lastIso };
-  const { from: holidayFrom, to: holidayTo } = holidayRange;
+  const { from: holidayFrom, to: holidayTo } = monthRangeDates({ first: firstMonth, last: lastMonth });
   const visibleIso = formatUtcDateKey(visibleDate);
   const displayedHolidays = holidayState?.key === holidayFrom + holidayTo ||
-    (mobile && holidayState?.data && holidayState.from <= visibleIso && visibleIso <= holidayState.to)
+    (holidayState?.data && holidayState.from <= visibleIso && visibleIso <= holidayState.to)
     ? holidayState : undefined;
-  const displayedCalendar = mobile || calendar?.key === key ? calendar : undefined;
-  const data = displayedCalendar?.data;
+  const data = calendar?.data;
   const calendarError = errorKey === key;
-  const visibleRangeEnd = formatUtcDateKey(shiftCalendarDay(firstWeek, Math.min(lastDayOffset, visibleDay + 12)));
-  const loadingVisibleDates = mobile && displayedCalendar &&
-    (visibleIso < displayedCalendar.from || visibleRangeEnd > displayedCalendar.to);
-  const canCreate = canCurrentUserWritePage("reservations") && canCurrentUserAccessPage("gites") && canCurrentUserViewAmounts();
+  const visibleRangeEnd = formatUtcDateKey(shiftCalendarDay(firstWeek, Math.min(lastDayOffset, visibleDay + viewportDays)));
+  const loadingVisibleDates = calendar && (visibleIso < calendar.from || visibleRangeEnd > calendar.to);
+  const canViewPayment = canCurrentUserViewAmounts() && canCurrentUserAccessPage("reservations");
+  const canCreate = canCurrentUserWritePage("reservations") && canCurrentUserAccessPage("gites") && canViewPayment;
 
   useLayoutEffect(() => {
-    const scroll = mobileScroll.current;
-    if (!mobile || !scroll) return;
-    if (Math.floor(scroll.scrollLeft / mobileDayWidth) !== requestedDay) {
-      scroll.scrollLeft = requestedDay * mobileDayWidth;
+    const scroll = timelineScroll.current;
+    if (!scroll) return;
+    const measure = () => {
+      const labelWidth = parseFloat(getComputedStyle(scroll).scrollPaddingInlineStart);
+      setViewportDays(Math.max(1, Math.ceil((scroll.clientWidth - labelWidth) / dayWidth)));
+    };
+    const scrollWithShift = (event: WheelEvent) => {
+      if (!event.shiftKey || event.ctrlKey || event.deltaX || !event.deltaY) return;
+      event.preventDefault();
+      const scale = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? dayWidth
+        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? scroll.clientWidth : 1;
+      scroll.scrollLeft += event.deltaY * scale;
+    };
+    measure();
+    const resize = new ResizeObserver(measure);
+    resize.observe(scroll);
+    scroll.addEventListener("wheel", scrollWithShift, { passive: false });
+    return () => {
+      scroll.removeEventListener("wheel", scrollWithShift);
+      resize.disconnect();
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const scroll = timelineScroll.current;
+    if (!scroll) return;
+    if (Math.floor(scroll.scrollLeft / dayWidth) !== requestedDay) {
+      scroll.scrollLeft = requestedDay * dayWidth;
     }
     setVisibleDay(requestedDay);
     return () => window.clearTimeout(scrollTimer.current);
-  }, [mobile, requestedDay]);
+  }, [requestedDay]);
 
   function rememberVisibleDate() {
-    const scroll = mobileScroll.current;
+    const scroll = timelineScroll.current;
     if (!scroll) return;
-    const nextDay = Math.max(0, Math.min(lastDayOffset, Math.floor(scroll.scrollLeft / mobileDayWidth)));
+    const nextDay = Math.max(0, Math.min(lastDayOffset, Math.floor(scroll.scrollLeft / dayWidth)));
     setVisibleDay(nextDay);
     window.clearTimeout(scrollTimer.current);
     if (nextDay === requestedDay) return;
@@ -535,17 +573,14 @@ export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean 
     fetchCalendarReservations(range, controller.signal)
       .then((data) => {
         if (controller.signal.aborted) return;
-        setCalendar({ key, data, ...monthRangeDates(range) });
+        setCalendar({ data, ...monthRangeDates(range) });
         setErrorKey(undefined);
       })
       .catch(() => {
-        if (!controller.signal.aborted) {
-          setErrorKey(key);
-          if (!mobile) setCalendar(undefined);
-        }
+        if (!controller.signal.aborted) setErrorKey(key);
       });
     return () => controller.abort();
-  }, [key, firstMonth, lastMonth, mobile, revision]);
+  }, [key, firstMonth, lastMonth, revision]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -575,24 +610,19 @@ export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean 
     return () => window.clearTimeout(timer);
   }, [data]);
 
-  const boards = useMemo(() => {
-    const first = parseIsoDateUtc(startIso)!;
-    return [first, shiftCalendarDay(first, daysPerBoard)].map((start) => buildCalendarDays(start, daysPerBoard));
-  }, [startIso, daysPerBoard]);
-
   const visibleWeek = startOfCalendarWeek(visibleDate);
-  const mobileOffset = Math.max(0, calendarDayOffset(visibleWeek, firstWeek) - mobileDaysBefore);
-  const mobileLength = Math.min(mobileDaysBefore + 7 + mobileDaysAfter, lastDayOffset - mobileOffset + 1);
-  const mobileDays = useMemo(
-    () => mobile ? buildCalendarDays(shiftCalendarDay(firstWeek, mobileOffset), mobileLength) : [],
-    [mobile, mobileOffset, mobileLength],
+  const offset = Math.max(0, calendarDayOffset(visibleWeek, firstWeek) - daysBefore);
+  const length = Math.min(daysBefore + 7 + viewportDays + daysAfter, lastDayOffset - offset + 1);
+  const days = useMemo(
+    () => buildCalendarDays(shiftCalendarDay(firstWeek, offset), length),
+    [offset, length],
   );
 
   function goTo(next: Date) {
     dismissPreview();
     const target = next < firstWeek ? firstWeek : next > lastDate ? lastDate : next;
     window.clearTimeout(scrollTimer.current);
-    if (mobileScroll.current) mobileScroll.current.scrollLeft = calendarDayOffset(target, firstWeek) * mobileDayWidth;
+    if (timelineScroll.current) timelineScroll.current.scrollLeft = calendarDayOffset(target, firstWeek) * dayWidth;
     setParams({ date: formatUtcDateKey(target) }, { replace: true });
   }
 
@@ -602,10 +632,9 @@ export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean 
     navigate(`/reservations?${query}#reservation-${encodeURIComponent(reservation.id)}`);
   }
 
-  const step = mobile ? 7 : 2 * daysPerBoard;
-  const navigationDate = mobile ? visibleDate : start;
-  const previous = shiftCalendarDay(navigationDate, -step);
-  const next = shiftCalendarDay(navigationDate, step);
+  const step = Math.max(7, Math.floor(viewportDays / 7) * 7);
+  const previous = shiftCalendarDay(visibleDate, -step);
+  const next = shiftCalendarDay(visibleDate, step);
   const boardProps = {
     today: todayIso,
     holidays: displayedHolidays,
@@ -624,7 +653,7 @@ export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean 
   };
   const calendarStatus = calendarError ? (
     <div className="multi-calendar-state" role="alert">
-      {mobile && data ? "Impossible de charger les autres dates." : "Impossible de charger le multicalendrier."}
+      {data ? "Impossible de charger les autres dates." : "Impossible de charger le multicalendrier."}
       <button type="button" onClick={() => {
         setErrorKey(undefined);
         setRevision((value) => value + 1);
@@ -641,22 +670,22 @@ export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean 
         <div className="multi-calendar-page__title">
           <h1 tabIndex={-1}>Multicalendrier</h1>
           <HelpPopover label="Multicalendrier">
-            {mobile && "Faites glisser les dates vers la gauche ou la droite pour changer de période. "}
-            Survolez une réservation pour un aperçu. Cliquez ou touchez pour ouvrir la fiche{canCreate ? ", ou choisissez une nuit libre pour réserver." : "."} Les bandes hachurées avec une icône de lien ouvrent le séjour qui bloque l’hébergement. Les flèches du clavier parcourent la grille.
+            Faites défiler les dates horizontalement au doigt, au pavé tactile ou avec Maj et la molette.
+            Survolez une réservation pour un aperçu{canViewPayment ? " du séjour et de son paiement" : ""}. Cliquez ou touchez pour ouvrir la fiche{canCreate ? ", ou choisissez une nuit libre pour réserver." : "."} Les bandes hachurées avec une icône de lien ouvrent le séjour qui bloque l’hébergement. Les flèches du clavier parcourent la grille.
           </HelpPopover>
         </div>
         <div className="multi-calendar-controls" aria-label="Période affichée">
           <div className="multi-calendar-controls__step">
-            <button type="button" className="multi-calendar-icon" disabled={navigationDate <= firstWeek} aria-label="Période précédente" onClick={() => goTo(previous)}><CalendarIcon name="previous" /></button>
+            <button type="button" className="multi-calendar-icon" disabled={visibleDay === 0} aria-label="Période précédente" onClick={() => goTo(previous)}><CalendarIcon name="previous" /></button>
             <button type="button" onClick={() => goTo(today)}>Aujourd’hui</button>
-            <button type="button" className="multi-calendar-icon" disabled={mobile ? navigationDate >= lastDate : next > lastDate} aria-label="Période suivante" onClick={() => goTo(next)}><CalendarIcon name="next" /></button>
+            <button type="button" className="multi-calendar-icon" disabled={visibleDay === lastDayOffset} aria-label="Période suivante" onClick={() => goTo(next)}><CalendarIcon name="next" /></button>
           </div>
           <label className="multi-calendar-controls__date">
             <input
               type="date"
               aria-label="Aller à une date"
               title="Aller à une date"
-              value={mobile ? visibleIso : formatUtcDateKey(date)}
+              value={visibleIso}
               min={formatUtcDateKey(firstWeek)}
               max={formatUtcDateKey(lastDate)}
               onChange={(event) => goTo(readCalendarDate(event.target.value, date))}
@@ -674,40 +703,31 @@ export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean 
         </div>
       )}
 
-      {mobile ? (
-        <div className="multi-calendar-timeline" style={{
-          "--calendar-day-width": `${mobileDayWidth}px`,
-          "--calendar-last-day": lastDayOffset,
-        } as CSSProperties}>
-          <div className="multi-calendar-board__heading">
-            <h2 id={mobileHeadingId}>{formatMonth.format(visibleDate)}</h2>
-          </div>
-          <div className="multi-calendar-timeline__scroll" ref={mobileScroll} onScroll={rememberVisibleDate}>
-            <div className="multi-calendar-timeline__track">
-              {displayedCalendar && displayedCalendar.data.gites.length > 0 && (
-                <CalendarBoard
-                  {...boardProps}
-                  days={mobileDays}
-                  data={displayedCalendar.data}
-                  mobile={{
-                    offset: mobileOffset, visibleDay: visibleDay - mobileOffset, headingId: mobileHeadingId,
-                    from: displayedCalendar.from, to: displayedCalendar.to,
-                  }}
-                />
-              )}
-            </div>
-          </div>
-          {calendarStatus}
+      <div className="multi-calendar-timeline" style={{
+        "--calendar-day-width": `${dayWidth}px`,
+        "--calendar-last-day": lastDayOffset,
+      } as CSSProperties}>
+        <div className="multi-calendar-board__heading">
+          <h2 id={headingId}>{formatMonth.format(visibleDate)}</h2>
         </div>
-      ) : calendarStatus ?? boards.map((days) => (
-        data && <CalendarBoard key={days[0].iso} {...boardProps} days={days} data={data} />
-      ))}
+        <div className="multi-calendar-timeline__scroll" ref={timelineScroll} onScroll={rememberVisibleDate}
+          tabIndex={0} role="region" aria-labelledby={headingId}>
+          <div className="multi-calendar-timeline__track">
+            {calendar && calendar.data.gites.length > 0 && (
+              <CalendarBoard {...boardProps} days={days} calendar={calendar} headingId={headingId}
+                offset={offset} firstVisible={visibleDay - offset} />
+            )}
+          </div>
+        </div>
+        {calendarStatus}
+      </div>
 
       {preview && (
         <ReservationPopover
           id={previewId}
           selection={preview}
           source={sources.label(getBookingSource(preview.reservation))}
+          canViewPayment={canViewPayment}
           onDismiss={dismissPreview}
           onEnter={clearPreviewTimer}
           onLeave={leavePreview}
