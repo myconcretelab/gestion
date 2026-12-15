@@ -520,10 +520,6 @@ const App = () => {
     },
   ];
   const visibleNavItems = navItems.filter((item) => canAccessPage(item.pageId) && !(item.requiresAmounts && !canViewAmounts) && (!("module" in item) || moduleEnabled(item.module as ModuleKey)));
-  const reservationBadgeLabel =
-    recentImportedReservationsCount > 0
-      ? `${recentImportedReservationsCount} nouvelle${recentImportedReservationsCount > 1 ? "s" : ""} réservation${recentImportedReservationsCount > 1 ? "s" : ""} sur les dernières 24 heures`
-        : null;
   const bookingRequestsBadgeLabel =
     pendingBookingRequestsCount > 0
       ? `${pendingBookingRequestsCount} demande${pendingBookingRequestsCount > 1 ? "s" : ""} à traiter`
@@ -862,17 +858,8 @@ const App = () => {
   }, []);
 
   const renderNavLabel = (item: { to: string; label: string; mobileLabel?: string }) => (
-    <span className={`nav-item-label${item.to === "/reservations" || item.to === "/demandes" ? " nav-item-label--with-badge" : ""}`}>
+    <span className={`nav-item-label${item.to === "/demandes" ? " nav-item-label--with-badge" : ""}`}>
       <span className="nav__label">{item.mobileLabel ?? item.label}</span>
-      {item.to === "/reservations" && recentImportedReservationsCount > 0 ? (
-        <span
-          className="nav-badge nav-badge--reservation"
-          aria-label={reservationBadgeLabel ?? undefined}
-          title={reservationBadgeLabel ?? undefined}
-        >
-          {recentImportedReservationsCount}
-        </span>
-      ) : null}
       {item.to === "/demandes" && pendingBookingRequestsCount > 0 ? (
         <span
           className="nav-badge nav-badge--reservation"

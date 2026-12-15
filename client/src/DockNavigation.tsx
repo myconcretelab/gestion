@@ -65,6 +65,9 @@ export function DockNavigation({ brand, headerActionsRef, items, settingsMenu, r
     : group.destinations.length > 0 || group.id === "account");
   const selected = visible.find((group) => group.id === open && "links" in group);
   const inSettings = selected?.id === "settings";
+  const reservationBadgeLabel = reservationCount === 1
+    ? "1 nouvelle réservation sur les dernières 24 heures"
+    : `${reservationCount} nouvelles réservations sur les dernières 24 heures`;
 
   const placePanel = useCallback(() => {
     const control = open ? controls.current[open] : null;
@@ -190,6 +193,7 @@ export function DockNavigation({ brand, headerActionsRef, items, settingsMenu, r
           {group.id === "account" && index > 0 ? <span className="nav-dock__separator" aria-hidden="true" /> : null}
           <button ref={(node) => { controls.current[group.id] = node; }} type="button"
             className={className} aria-label={group.label} title={group.label} aria-expanded={open === group.id}
+            aria-describedby={badge > 0 ? "nav-dock-stays-badge" : undefined}
             aria-current={group.id === "settings" && active ? "location" : undefined}
             aria-controls={open === group.id ? "nav-dock-flyout" : undefined} onKeyDown={(event) => moveFocus(event, index)}
             onClick={(event) => {
@@ -198,13 +202,18 @@ export function DockNavigation({ brand, headerActionsRef, items, settingsMenu, r
               setOpen(open === group.id ? null : group.id);
             }}>
             <Icon name={group.icon} />
-            {badge > 0 ? <span className="nav-dock__badge" aria-label={`${badge} notification${badge > 1 ? "s" : ""}`}>{badge}</span> : null}
+            {badge > 0 ? <span id="nav-dock-stays-badge" className="nav-dock__badge" aria-label={`${badge} notification${badge > 1 ? "s" : ""}`}>{badge}</span> : null}
           </button>
         </Fragment>;
       })}</div>
       {selected ? <div id="nav-dock-flyout" ref={panelRef} className="nav-dock__flyout" style={position} role="group" aria-labelledby="nav-dock-flyout-title">
         <div className="nav-dock__heading">
-          <strong id="nav-dock-flyout-title">{selected.label}</strong>
+          <strong id="nav-dock-flyout-title">
+            {selected.label}
+            {selected.id === "stays" && reservationCount > 0 ? (
+              <span className="nav-badge" aria-label={reservationBadgeLabel} title={reservationBadgeLabel}>{reservationCount}</span>
+            ) : null}
+          </strong>
           <button type="button" className="nav-dock__close" aria-label="Fermer le menu" onClick={() => closePanel(selected.id)}><Icon name="close" /></button>
         </div>
         {selected.id === "account" && userName ? <div className="nav-dock__profile"><strong>{userName}</strong>{userTitle ? <span>{userTitle}</span> : null}</div> : null}

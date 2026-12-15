@@ -105,7 +105,12 @@ html[data-template] .app .topbar.topbar--dock {
   border-bottom: 1px solid var(--border);
   font-size: 1rem;
 }
-.nav-dock__heading strong { flex: 1; }
+.nav-dock__heading strong {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+}
 .nav-dock__close {
   display: grid;
   place-items: center;
