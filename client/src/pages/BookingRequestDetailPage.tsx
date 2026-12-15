@@ -13,7 +13,6 @@ import {
   type DocumentEmailTextSettings,
 } from "../utils/documentEmail";
 import {
-  buildApprovedReservationHref,
   formatBookingRequestCreatedAt,
   getRequestTimelineLabel,
   getRequestTimelineValue,
@@ -23,6 +22,7 @@ import {
 } from "./bookingRequestUi";
 import DocumentEmailComposerDialog from "./shared/DocumentEmailComposerDialog";
 import ReservationOptionsEditor from "./shared/ReservationOptionsEditor";
+import ReservationLink from "./shared/ReservationLink";
 
 type ApprovalEmailComposerState = {
   requestId: string;
@@ -324,6 +324,8 @@ const BookingRequestDetailPage = () => {
     });
   };
 
+  const approvedReservationId = request?.approved_reservation?.id ?? request?.approved_reservation_id;
+
   return (
     <main className="page-shell booking-request-detail-page">
       <Link to={backTarget} className="booking-request-detail-page__back">
@@ -572,10 +574,10 @@ const BookingRequestDetailPage = () => {
                   <div className="booking-requests-page__decision">
                     <strong>Note de décision</strong>
                     <p>{request.decision_note || "Aucune note enregistrée."}</p>
-                    {request.approved_reservation?.id || request.approved_reservation_id ? (
-                      <Link to={buildApprovedReservationHref(request)} className="button-secondary">
+                    {approvedReservationId ? (
+                      <ReservationLink reservationId={approvedReservationId} className="button-secondary">
                         Voir la réservation créée
-                      </Link>
+                      </ReservationLink>
                     ) : null}
                   </div>
                 )}

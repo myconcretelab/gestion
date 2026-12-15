@@ -1,29 +1,46 @@
+import type { Location } from "react-router-dom";
+
+export type ReservationDialogView = "stay" | "payments" | "invoice-split";
+type ReservationDialogTarget = { reservationId: string; view?: ReservationDialogView };
+
+export function reservationDialogLink(location: Location, { reservationId, view = "stay" }: ReservationDialogTarget) {
+  const search = new URLSearchParams(location.search);
+  search.set("reservation", reservationId);
+  if (view === "stay") search.delete("reservationView");
+  else search.set("reservationView", view);
+  return {
+    to: `${location.pathname}?${search}${location.hash}`,
+    state: { reservationDialogBackground: location },
+  };
+}
+
+export function getReservationDialogRoute(location: Location) {
+  const search = new URLSearchParams(location.search);
+  const legacy = location.pathname === "/reservations" && !search.has("reservation");
+  const reservationId = search.get(legacy ? "focus" : "reservation")?.trim();
+  if (!reservationId) return null;
+
+  const requestedView = search.get("reservationView");
+  let view: ReservationDialogView = "stay";
+  if (requestedView === "invoice-split" || (legacy && search.get("invoices") === "1")) view = "invoice-split";
+  else if (requestedView === "payments" || (legacy && search.get("payments") === "1")) view = "payments";
+  for (const key of legacy ? ["focus", "payments", "invoices"] : ["reservation", "reservationView"]) search.delete(key);
+  const hash = legacy && location.hash.startsWith("#reservation-") ? "" : location.hash;
+  const savedBackground = (location.state as { reservationDialogBackground?: Location } | null)?.reservationDialogBackground;
+  const background = !legacy && savedBackground?.pathname === location.pathname ? savedBackground : null;
+  const remainingSearch = search.toString();
+  return {
+    reservationId,
+    view,
+    canGoBack: Boolean(background),
+    background: background ?? { ...location, search: remainingSearch ? `?${remainingSearch}` : "", hash },
+  };
+}
+
 export type ReservationsLocationPeriod = {
   year: number;
   month: number | 0;
 };
-
-const reservationFocusHref = (
-  action: "invoices" | "payments",
-  reservationId: string,
-  stayDate?: string,
-) => {
-  const params = new URLSearchParams({
-    focus: reservationId,
-    tab: "all-gites",
-    [action]: "1",
-    month: "0",
-  });
-  if (stayDate && /^\d{4}-/.test(stayDate))
-    params.set("year", stayDate.slice(0, 4));
-  return `/reservations?${params}#reservation-${encodeURIComponent(reservationId)}`;
-};
-
-export const reservationPaymentsHref = (reservationId: string, stayDate?: string) =>
-  reservationFocusHref("payments", reservationId, stayDate);
-
-export const reservationInvoicesHref = (reservationId: string, stayDate?: string) =>
-  reservationFocusHref("invoices", reservationId, stayDate);
 
 export const getReservationsLocationPeriod = (
   search: string,

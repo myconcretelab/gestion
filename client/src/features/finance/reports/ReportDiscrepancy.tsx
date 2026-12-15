@@ -1,7 +1,6 @@
 import HelpPopover from "../../../pages/shared/HelpPopover";
 import helpDocumentation from "../../../pages/shared/helpDocumentation";
 import { useId, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
 import {
   categoryLabel,
   formatReportValue,
@@ -18,7 +17,7 @@ import {
   type ReportResult,
 } from "@contrats/shared";
 import { canCurrentUserAccessPage } from "../../../utils/auth";
-import { reservationPaymentsHref } from "../../../utils/reservationNavigation";
+import ReservationLink from "../../../pages/shared/ReservationLink";
 import type { ReportWorkspace } from "./ReportsPage";
 import { ReportDialog, ReportIcon } from "./ReportUi";
 import { automaticResolutionNote } from "./reportAutomaticResolution";
@@ -238,15 +237,13 @@ export default function ReportDiscrepancy({
                     </span>
                     {row.reservationId &&
                       canCurrentUserAccessPage("reservations") && (
-                        <Link
+                        <ReservationLink
                           className="rp-text-button"
-                          to={reservationPaymentsHref(
-                            row.reservationId,
-                            row.stayDate,
-                          )}
+                          reservationId={row.reservationId}
+                          view="payments"
                         >
                           Voir les règlements
-                        </Link>
+                        </ReservationLink>
                       )}
                   </header>
                   {before &&

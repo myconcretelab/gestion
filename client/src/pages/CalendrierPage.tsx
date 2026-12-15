@@ -25,10 +25,7 @@ import { buildSchoolHolidayDateSet } from "../utils/schoolHolidays";
 import { getReservationMonthlyAmountsForMonth } from "../utils/reservationMonthlyAmounts";
 import ReservationContractIcon from "./shared/ReservationContractIcon";
 import GiteTabs from "./shared/GiteTabs";
-import {
-  buildCalendarReservationReturnHref,
-  buildMobileReservationEditorHref,
-} from "./shared/mobileReservationEditor";
+import type { ReservationCreation } from "./shared/reservationEditDraft";
 import type { Contrat, Reservation } from "../utils/types";
 
 const MONTHS = [
@@ -435,7 +432,9 @@ const CalendrierPage = ({ smsEnabled }: { smsEnabled: boolean }) => {
   const [floatingPopoverLayout, setFloatingPopoverLayout] = useState<FloatingPopoverLayout>(null);
   const [selectedDateRange, setSelectedDateRange] = useState<SelectedDateRange>(null);
   const [mobileActionReservationId, setMobileActionReservationId] = useState<string | null>(null);
-  const [reservationDialog, setReservationDialog] = useState<CalendarReservation | null>(null);
+  const [reservationDialog, setReservationDialog] = useState<(
+    { reservation: CalendarReservation; creation?: never } | { creation: ReservationCreation; reservation?: never }
+  ) | null>(null);
   const [sourcePickerReservationId, setSourcePickerReservationId] = useState<string | null>(null);
   const [sourceUpdating, setSourceUpdating] = useState(false);
   const [sourceUpdateError, setSourceUpdateError] = useState<string | null>(null);
@@ -1019,68 +1018,20 @@ const CalendrierPage = ({ smsEnabled }: { smsEnabled: boolean }) => {
     [isSelectableDateRange, selectableDateSetsByMonth]
   );
 
-  const buildCalendarBackHref = useCallback(
-    (monthNumber: number, targetYear = visibleYear) =>
-      buildCalendarReservationReturnHref({
-        giteId: selectedGiteId,
-        year: targetYear,
-        month: monthNumber,
-      }),
-    [selectedGiteId, visibleYear]
-  );
-
-  const openReservationInsertFromSelection = useCallback(
-    (monthNumber: number, targetYear = visibleYear) => {
-      if (!selectedDateRange || !selectedGiteId || selectedRangeNights <= 0) return;
-
-      const params = new URLSearchParams();
-      params.set("create", "1");
-      params.set("entry", selectedDateRange.startIso);
-      params.set("exit", selectedDateRange.endIso);
-      params.set("year", String(targetYear));
-      params.set("month", String(monthNumber));
-      params.set("tab", selectedGiteId);
-      navigate(`/reservations?${params.toString()}`);
-    },
-    [navigate, selectedDateRange, selectedGiteId, selectedRangeNights, visibleYear]
-  );
-
-  const openMobileReservationCreateFromSelection = useCallback(
-    (monthNumber: number, targetYear = visibleYear) => {
-      if (!selectedDateRange || !selectedGiteId || selectedRangeNights <= 0) return;
-
-      navigate(
-        buildMobileReservationEditorHref({
-          mode: "create",
-          origin: "calendar",
-          backHref: buildCalendarBackHref(monthNumber, targetYear),
-          giteId: selectedGiteId,
-          entry: selectedDateRange.startIso,
-          exit: selectedDateRange.endIso,
-        })
-      );
-    },
-    [buildCalendarBackHref, navigate, selectedDateRange, selectedGiteId, selectedRangeNights]
-  );
-
-  const openReservationInListing = useCallback(
-    (reservation: Reservation) => {
-      const params = new URLSearchParams();
-      const reservationStartDate = parseIsoDate(reservation.date_entree);
-      params.set("focus", reservation.id);
-      params.set("year", String(reservationStartDate.getUTCFullYear()));
-      if (reservation.gite_id) {
-        params.set("tab", reservation.gite_id);
-      }
-      navigate(`/reservations?${params.toString()}#reservation-${reservation.id}`);
-    },
-    [navigate]
-  );
+  const openReservationFromSelection = () => {
+    if (!selectedDateRange || !selectedGiteId || selectedRangeNights <= 0) return;
+    setReservationDialog({ creation: {
+      giteId: selectedGiteId,
+      giteName: selectedGite?.nom ?? "",
+      entry: selectedDateRange.startIso,
+      exit: selectedDateRange.endIso,
+    } });
+  };
 
   const openMobileReservationEditor = (reservation: CalendarReservation) => {
     closeMobileReservationActions();
     setSelectedDateRange(null);
-    setReservationDialog(reservation);
+    setReservationDialog({ reservation });
   };
 
   const handleReservationOpen = useCallback(
@@ -1098,21 +1049,9 @@ const CalendrierPage = ({ smsEnabled }: { smsEnabled: boolean }) => {
       }
 
       setHoveredReservation(null);
-      setReservationDialog(reservation);
+      setReservationDialog({ reservation });
     },
     [navigate, usesViewportScroll]
-  );
-
-  const handleReservationInsertFromSelection = useCallback(
-    (monthNumber: number, targetYear = visibleYear) => {
-      if (usesViewportScroll) {
-        openMobileReservationCreateFromSelection(monthNumber, targetYear);
-        return;
-      }
-
-      openReservationInsertFromSelection(monthNumber, targetYear);
-    },
-    [openMobileReservationCreateFromSelection, openReservationInsertFromSelection, usesViewportScroll, visibleYear]
   );
 
   const getScrollOffset = useCallback(
@@ -1592,7 +1531,7 @@ const CalendrierPage = ({ smsEnabled }: { smsEnabled: boolean }) => {
                                           aria-label="Créer une réservation sur ces dates"
                                           onClick={(event) => {
                                             event.stopPropagation();
-                                            handleReservationInsertFromSelection(monthData.monthNumber, monthData.year);
+                                            openReservationFromSelection();
                                           }}
                                         >
                                           +
@@ -1815,7 +1754,7 @@ const CalendrierPage = ({ smsEnabled }: { smsEnabled: boolean }) => {
             <button
               type="button"
               className="calendar-quick-create-bar__primary"
-              onClick={() => handleReservationInsertFromSelection((selectedDateRange?.monthIndex ?? activeMonthIndex) + 1)}
+              onClick={openReservationFromSelection}
             >
               Éditer
             </button>
@@ -1884,9 +1823,13 @@ const CalendrierPage = ({ smsEnabled }: { smsEnabled: boolean }) => {
 
       {reservationDialog ? (
         <DesktopReservationDialog
-          key={reservationDialog.id}
-          reservations={[{ label: "Séjour", reservation: { ...reservationDialog, gite: gites.find((gite) => gite.id === reservationDialog.gite_id) } }]}
-          initialReservationId={reservationDialog.id}
+          key={reservationDialog.reservation?.id ?? "create"}
+          {...(reservationDialog.creation ? { creation: reservationDialog.creation } : {
+            reservations: [{ label: "Séjour", reservation: {
+              ...reservationDialog.reservation, gite: gites.find((gite) => gite.id === reservationDialog.reservation.gite_id),
+            } }],
+            initialReservationId: reservationDialog.reservation.id,
+          })}
           smsEnabled={smsEnabled}
           onDeleted={(deleted) => {
             setReservations((current) => current.filter((item) => item.id !== deleted.id));
@@ -1894,8 +1837,8 @@ const CalendrierPage = ({ smsEnabled }: { smsEnabled: boolean }) => {
             void timeline.refresh();
           }}
           onClose={() => setReservationDialog(null)}
-          onOpenReservation={openReservationInListing}
           onSaved={(updated) => {
+            if (reservationDialog.creation) setSelectedDateRange(null);
             setReservationDetailsById((current) => ({ ...current, [updated.id]: { ...updated, has_linked_contract: Boolean(updated.linked_contract) } }));
             setReservations((current) => current.map((item) => item.id === updated.id ? { ...updated, has_linked_contract: Boolean(updated.linked_contract) } : item));
             void timeline.refresh();

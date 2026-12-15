@@ -289,6 +289,24 @@ createRoot(document.getElementById("root")).render(React.createElement(BrowserRo
       `${view} ${width}px · fenêtre initiale et pagination dans les deux sens vérifiées`,
     );
 
+    if (isCalendar) {
+      await page.goto(start + "?view=calendar");
+      const currentDays = month(november).locator(".calendar-day--selectable");
+      await currentDays.filter({ has: page.getByText("24", { exact: true }) }).click();
+      await currentDays.filter({ has: page.getByText("26", { exact: true }) }).click();
+      const create = desktopCalendar
+        ? month(november).getByRole("button", { name: "Créer une réservation sur ces dates" })
+        : page.locator(".calendar-quick-create-bar").getByRole("button", { name: "Éditer", exact: true });
+      await create.click();
+      const dialog = page.getByRole("dialog", { name: "Nouvelle réservation", exact: true });
+      assert.equal(await dialog.getByLabel("Arrivée", { exact: true }).inputValue(), "2026-11-24");
+      assert.equal(await dialog.getByLabel("Départ", { exact: true }).inputValue(), "2026-11-26");
+      assert.equal(new URL(page.url()).pathname, "/calendrier");
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+      assert.deepEqual(errors, []);
+    }
+
     if (!isCalendar && width === 1440) {
       await page.goto(
         start +

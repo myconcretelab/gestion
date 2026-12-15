@@ -1,7 +1,6 @@
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import DesktopReservationDialog from "./shared/DesktopReservationDialog";
 import { sanitizeMobileReservationBackHref } from "./shared/mobileReservationEditor";
-import type { Reservation } from "../utils/types";
 
 export default function MobileReservationEditorPage({ smsEnabled }: { smsEnabled: boolean }) {
   const navigate = useNavigate();
@@ -11,11 +10,6 @@ export default function MobileReservationEditorPage({ smsEnabled }: { smsEnabled
   const close = () => navigate(backHref, { replace: true });
   const mode = params.get("mode");
   const reservationId = params.get("reservationId")?.trim();
-  const openReservation = (reservation: Reservation) => {
-    const query = new URLSearchParams({ focus: reservation.id, year: reservation.date_entree.slice(0, 4) });
-    if (reservation.gite_id) query.set("tab", reservation.gite_id);
-    navigate(`/reservations?${query}#reservation-${encodeURIComponent(reservation.id)}`, { replace: true });
-  };
 
   if (mode === "edit" && !reservationId) {
     return <section className="card">
@@ -37,7 +31,6 @@ export default function MobileReservationEditorPage({ smsEnabled }: { smsEnabled
           } })}
       smsEnabled={smsEnabled}
       onClose={close}
-      onOpenReservation={openReservation}
       onDeleted={close}
     />
   );

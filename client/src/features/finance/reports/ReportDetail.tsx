@@ -1,7 +1,7 @@
 import HelpPopover from "../../../pages/shared/HelpPopover";
 import helpDocumentation from "../../../pages/shared/helpDocumentation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import type { ReportWorkspace } from "./ReportsPage";
 import AccommodationBreakdown from "./AccommodationBreakdown";
 import ReportCopyAmount from "./ReportCopyAmount";
@@ -15,8 +15,8 @@ import ReportNightRegisterIssues from "./ReportNightRegisterIssues";
 import ReportDiscrepancy, { resolutionLabel } from "./ReportDiscrepancy";
 import ReportPaymentAlerts from "./ReportPaymentAlerts";
 import ReservationPaymentPopover from "../../../pages/shared/ReservationPaymentPopover";
+import ReservationLink from "../../../pages/shared/ReservationLink";
 import { canCurrentUserAccessPage } from "../../../utils/auth";
-import { reservationPaymentsHref } from "../../../utils/reservationNavigation";
 import {
   nightGuestGroupsLabel,
   reportHasPendingChanges,
@@ -25,7 +25,7 @@ import {
   reportReviewCount,
 } from "@contrats/shared";
 import useReportPaymentReservations from "./useReportPaymentReservations";
-import { canAccessReportSource, sourceCorrectionHref } from "./reportSources";
+import { canAccessReportSource, sourceCorrectionLink } from "./reportSources";
 import {
   categoryLabel,
   evaluateWorkspaceReport,
@@ -73,6 +73,7 @@ export default function ReportDetail({
   workspace: ReportWorkspace;
 }) {
   const { reportId } = useParams();
+  const location = useLocation();
   const {
     state,
     mutate,
@@ -771,7 +772,6 @@ export default function ReportDetail({
                               tracking,
                               bookingSource,
                             );
-                            void refresh();
                           }}
                         />
                       ) : (
@@ -842,22 +842,12 @@ export default function ReportDetail({
           canOverride={
             report.kind !== "social" && report.kind !== "tourist" && !saving
           }
-          sourceHref={
-            selectedRow.reservationId
-              ? reservationPaymentsHref(
-                  selectedRow.reservationId,
-                  selectedRow.stayDate,
-                )
-              : undefined
-          }
           existingOverride={state.overrides[key]?.[selectedRow.id]}
           correctionLinks={selectedRow.issues
-            .filter((issue) => issue.kind !== "correction")
+            .filter((issue) => issue.kind !== "correction" && canAccessReportSource(issue, selectedRow))
             .map((issue) => ({
               issue,
-              href: canAccessReportSource(issue, selectedRow)
-                ? sourceCorrectionHref(workspace, report.id, selectedRow, issue)
-                : "",
+              link: sourceCorrectionLink(workspace, report.id, selectedRow, issue, location),
             }))}
           onClose={() => setSelectedRow(null)}
           onSave={(override) => void correct(selectedRow, override)}
@@ -960,7 +950,6 @@ function OperationDialog({
   formattedValue,
   canEdit,
   canOverride,
-  sourceHref,
   existingOverride,
   correctionLinks,
   onClose,
@@ -971,11 +960,10 @@ function OperationDialog({
   formattedValue: string;
   canEdit: boolean;
   canOverride: boolean;
-  sourceHref?: string;
   existingOverride?: OperationOverride;
   correctionLinks: Array<{
     issue: EvaluatedOperation["issues"][number];
-    href: string;
+    link: ReturnType<typeof sourceCorrectionLink>;
   }>;
   onClose: () => void;
   onSave: (override?: OperationOverride) => void;
@@ -1062,10 +1050,10 @@ function OperationDialog({
           </div>
         </dl>
       )}
-      {sourceHref && (
-        <Link className="rp-text-button" to={sourceHref}>
-          Voir les règlements dans le listing <ReportIcon name="arrow" />
-        </Link>
+      {row.reservationId && canCurrentUserAccessPage("reservations") && (
+        <ReservationLink className="rp-text-button" reservationId={row.reservationId} view="payments" onClick={onClose}>
+          Voir les règlements du séjour <ReportIcon name="arrow" />
+        </ReservationLink>
       )}
       {row.allocationNote && <p className="rp-muted">{row.allocationNote}</p>}
       <div className="rp-operation-explanation">
@@ -1083,16 +1071,16 @@ function OperationDialog({
         <p>{row.reason}</p>
         {canEdit &&
           correctionLinks
-            .filter((item) => Boolean(item.href))
             .filter(
               (item, index, items) =>
-                items.findIndex((other) => other.href === item.href) === index,
+                items.findIndex((other) => other.link.to === item.link.to) === index,
             )
-            .map(({ issue, href }) => (
+            .map(({ issue, link }) => (
               <Link
                 className="rp-button rp-button--secondary"
-                key={href}
-                to={href}
+                key={link.to}
+                {...link}
+                onClick={link.state ? onClose : undefined}
               >
                 {issue.actionLabel}
                 <ReportIcon name="arrow" />

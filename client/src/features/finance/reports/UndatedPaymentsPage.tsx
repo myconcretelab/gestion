@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { categoryLabel, formatReportValue } from "@contrats/shared";
 import { canCurrentUserAccessPage } from "../../../utils/auth";
-import { reservationPaymentsHref } from "../../../utils/reservationNavigation";
+import ReservationLink from "../../../pages/shared/ReservationLink";
 import type { ReportWorkspace } from "./ReportsPage";
 import ReportPageHeader from "./ReportPageHeader";
 import "./ota.css";
@@ -120,14 +120,12 @@ export default function UndatedPaymentsPage({
                   <td>
                     {canCurrentUserAccessPage("reservations") &&
                     row.reservationId ? (
-                      <Link
-                        to={reservationPaymentsHref(
-                          row.reservationId,
-                          row.stayDate,
-                        )}
+                      <ReservationLink
+                        reservationId={row.reservationId}
+                        view="payments"
                       >
                         Compléter le règlement
-                      </Link>
+                      </ReservationLink>
                     ) : (
                       "Accès aux règlements requis"
                     )}

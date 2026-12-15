@@ -42,7 +42,7 @@ export const ReservationPaymentTile = ({ reservation, expanded, onToggle, detail
 };
 
 export const ReservationPaymentDetails = ({ reservation, detailsId, monthlyTotal, onChangeSource, onUpdated }: Omit<Props, "expanded" | "onToggle"> & {
-  onChangeSource: () => void;
+  onChangeSource?: () => void;
   onUpdated?: (tracking: ReservationPaymentTracking, bookingSource?: string) => void;
 }) => {
   const summary = getReservationPaymentSummary(reservation);
@@ -85,7 +85,7 @@ export const ReservationPaymentDetails = ({ reservation, detailsId, monthlyTotal
       <div className="reservation-payment-details__actions">
         {contract && canCurrentUserViewAmounts() && canCurrentUserAccessPage("contracts") ?
           <a href={`/contrats/${contract.id}`}>Gérer les règlements ↗</a> : null}
-        {!isPlatformReservationSource(source) ? <button type="button" onClick={onChangeSource}
+        {onChangeSource && !isPlatformReservationSource(source) ? <button type="button" onClick={onChangeSource}
           aria-label="Modifier la source ou le moyen de paiement">Modifier l’origine</button> : null}
       </div>
       {payment?.request_id && canCurrentUserAccessPage("booking_requests") ?

@@ -16,7 +16,8 @@ import SignedDocumentLightbox from "./shared/SignedDocumentLightbox";
 import ContractReturnDrawer from "./shared/ContractReturnDrawer";
 import { useContractConfirmationEmailNotice } from "./shared/useContractConfirmationEmailNotice";
 import { toDateInputValue } from "./shared/rentalForm";
-import { reservationPaymentsHref } from "../utils/reservationNavigation";
+import ReservationLink from "./shared/ReservationLink";
+import { reservationPaymentChanged } from "./shared/ReservationPaymentsEditor";
 
 type EmailComposerState = {
   recipient: string;
@@ -60,15 +61,39 @@ const ContratDetailPage = () => {
   const normalizeInternalComment = (value: string | null | undefined) =>
     String(value ?? "").trim();
 
-  const load = async () => {
+  const load = useCallback(async (signal?: AbortSignal) => {
     if (!id) return;
-    const data = await apiFetch<Contrat>(`/contracts/${id}`);
-    setContrat(data);
-  };
+    const data = await apiFetch<Contrat>(`/contracts/${id}`, { signal });
+    if (!signal?.aborted) setContrat(data);
+  }, [id]);
 
   useEffect(() => {
-    load().catch((err) => setError(err.message));
-  }, [id]);
+    const controller = new AbortController();
+    void load(controller.signal).catch((err) => {
+      if (!controller.signal.aborted) setError(err.message);
+    });
+    return () => controller.abort();
+  }, [load]);
+
+  const reservationId = contrat?.reservation_id;
+  useEffect(() => {
+    if (!reservationId) return;
+    let controller: AbortController | undefined;
+    const refreshPayment = (event: Event) => {
+      if ((event as CustomEvent<{ reservationId: string }>).detail.reservationId !== reservationId) return;
+      controller?.abort();
+      const request = new AbortController();
+      controller = request;
+      void load(request.signal).catch((err) => {
+        if (!request.signal.aborted) setError(err.message);
+      });
+    };
+    window.addEventListener(reservationPaymentChanged, refreshPayment);
+    return () => {
+      controller?.abort();
+      window.removeEventListener(reservationPaymentChanged, refreshPayment);
+    };
+  }, [load, reservationId]);
 
   useEffect(() => {
     setReceptionDateInput(toDateInputValue(contrat?.date_reception_contrat));
@@ -529,7 +554,7 @@ const ContratDetailPage = () => {
               </label>
               <span>Reçu en retour</span>
             </div>
-            {contrat.reservation_id ? <Link to={reservationPaymentsHref(contrat.reservation_id, contrat.date_debut)}>Voir les règlements dans le listing ↗</Link> : null}
+            {contrat.reservation_id ? <ReservationLink reservationId={contrat.reservation_id} view="payments">Voir les règlements du séjour</ReservationLink> : null}
             <div className="arrhes-card__editor">
               <label className="field">
                 Date de réception du contrat

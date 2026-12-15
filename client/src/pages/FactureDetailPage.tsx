@@ -15,7 +15,7 @@ import {
 } from "../utils/documentEmail";
 import DocumentEmailComposerDialog from "./shared/DocumentEmailComposerDialog";
 import { invoiceDisplayNumber, invoiceLifecycleLabel } from "../utils/invoiceLifecycle";
-import { reservationInvoicesHref } from "../utils/reservationNavigation";
+import ReservationLink from "./shared/ReservationLink";
 import { canCurrentUserAccessPage, canCurrentUserManageIntegrations } from "../utils/auth";
 import ElectronicInvoicePanel from "./shared/ElectronicInvoicePanel";
 
@@ -284,7 +284,7 @@ const FactureDetailPage = () => {
         {facture.lifecycle_status === "issued" && canCurrentUserManageIntegrations() && <ElectronicInvoicePanel key={facture.id} invoiceId={facture.id} />}
         {facture.lifecycle_status === "legacy" && <p className="note">Document historique conservé avec son numéro et son PDF d’origine. Les corrections nécessitent une reprise vérifiée de son émetteur et de ses montants.</p>}
         {facture.split_stay && facture.reservation_id && canCurrentUserAccessPage("reservations") && (
-          <p><Link to={reservationInvoicesHref(facture.reservation_id, facture.date_debut)}>Voir la répartition du séjour</Link></p>
+          <p><ReservationLink reservationId={facture.reservation_id} view="invoice-split">Voir la répartition du séjour</ReservationLink></p>
         )}
         {facture.original_invoice && <p>Avoir de la <Link to={`/factures/${facture.original_invoice.id}`}>facture {facture.original_invoice.numero_facture}</Link>.</p>}
         {facture.credit_notes?.map((credit) => <p key={credit.id}><Link to={`/factures/${credit.id}`}>{credit.lifecycle_status === "draft" ? "Consulter le brouillon d’avoir" : `Consulter l’avoir ${credit.numero_facture}`}</Link></p>)}

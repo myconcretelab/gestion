@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  getReservationDialogRoute,
   getReservationsLocationPeriod,
-  reservationPaymentsHref,
+  reservationDialogLink,
 } from "../src/utils/reservationNavigation";
 
 test("initialise directement l'année et le mois demandés par un lien", () => {
@@ -25,20 +26,31 @@ test("utilise l'année courante quand les paramètres sont absents ou invalides"
   );
 });
 
-test("les liens de règlements ciblent le séjour dans le listing, y compris une autre année", () => {
-  const url = new URL(
-    reservationPaymentsHref("reservation /1", "2027-04-29"),
-    "https://example.test",
-  );
-  assert.equal(url.pathname, "/reservations");
-  assert.equal(url.searchParams.get("focus"), "reservation /1");
-  assert.equal(url.searchParams.get("payments"), "1");
-  assert.equal(url.searchParams.get("year"), "2027");
-  assert.equal(url.searchParams.get("month"), "0");
-  assert.equal(url.searchParams.get("tab"), "all-gites");
-  const unknownPeriod = new URL(
-    reservationPaymentsHref("reservation-2"),
-    url.origin,
-  );
-  assert.equal(unknownPeriod.searchParams.has("year"), false);
+test("les règlements s’ouvrent au-dessus du rapport avec ses filtres et son ancre", () => {
+  const background = {
+    pathname: "/rapports/social", search: "?month=2027-04&gite=1&gite=2", hash: "#operations", key: "report", state: null,
+  };
+  const { to, state } = reservationDialogLink(background, { reservationId: "reservation /1", view: "payments" });
+  const url = new URL(to, "https://example.test");
+  assert.equal(url.pathname, background.pathname);
+  assert.deepEqual(url.searchParams.getAll("gite"), ["1", "2"]);
+  const location = { pathname: url.pathname, search: url.search, hash: url.hash, key: "popup", state };
+  assert.deepEqual(getReservationDialogRoute(location), {
+    background, reservationId: "reservation /1", view: "payments", canGoBack: true,
+  });
+  const direct = getReservationDialogRoute({ ...location, state: null });
+  assert.equal(direct?.canGoBack, false);
+  assert.equal(direct?.background.search, background.search);
+  assert.equal(direct?.background.hash, background.hash);
+});
+
+test("les anciens liens de réservation ouvrent la fiche ou l’action demandée", () => {
+  const background = { pathname: "/reservations", search: "?year=2027&tab=gite-1", hash: "", key: "default", state: null };
+  assert.equal(getReservationDialogRoute(background), null);
+  for (const [parameters, view] of [["", "stay"], ["&payments=1", "payments"], ["&invoices=1", "invoice-split"]]) {
+    const location = { ...background, search: background.search + "&focus=reservation-1" + parameters, hash: "#reservation-reservation-1" };
+    assert.deepEqual(getReservationDialogRoute(location), {
+      reservationId: "reservation-1", view, canGoBack: false, background,
+    });
+  }
 });

@@ -1,6 +1,5 @@
 import HelpPopover from "../shared/HelpPopover";
 import { useEffect, useMemo, useState } from "react";
-import TodayReservationClickSetting from "../shared/TodayReservationClickSetting";
 import type { AppUser } from "../../utils/auth";
 import {
   DEFAULT_TODAY_WIDGET_PREFERENCES,
@@ -118,12 +117,6 @@ export default function TodayWidgetsSettings({ currentUser }: { currentUser?: Ap
         </div>
       </div>
 
-      <TodayReservationClickSetting
-        value={draft.options.timeline.desktopReservationAction}
-        onChange={(desktopReservationAction) => update((current) => ({
-          ...current, options: { ...current.options, timeline: { desktopReservationAction } },
-        }))}
-      />
 
       <div className="widget-settings__section">
         <div className="widget-settings__section-heading">

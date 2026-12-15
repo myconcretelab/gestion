@@ -626,12 +626,6 @@ export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean 
     setParams({ date: formatUtcDateKey(target) }, { replace: true });
   }
 
-  function openInReservations(reservation: Reservation) {
-    const query = new URLSearchParams({ focus: reservation.id, year: reservation.date_entree.slice(0, 4) });
-    if (reservation.gite_id) query.set("tab", reservation.gite_id);
-    navigate(`/reservations?${query}#reservation-${encodeURIComponent(reservation.id)}`);
-  }
-
   const step = Math.max(7, Math.floor(viewportDays / 7) * 7);
   const previous = shiftCalendarDay(visibleDate, -step);
   const next = shiftCalendarDay(visibleDate, step);
@@ -742,7 +736,6 @@ export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean 
           }}
           creation={dialog.creation}
           onClose={closeDialog}
-          onOpenReservation={openInReservations}
           onSaved={refreshCalendar}
         />
       ) : dialog?.selection.reservation.optionExpiresAt ? (
@@ -767,7 +760,6 @@ export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean 
           reservations={[{ label: "Séjour", reservation: { ...dialog.selection.reservation, gite: dialog.selection.gite } }]}
           initialReservationId={dialog.selection.reservation.id}
           onClose={closeDialog}
-          onOpenReservation={openInReservations}
           onSaved={refreshCalendar}
         />
       ) : null}

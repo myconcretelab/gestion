@@ -1,12 +1,11 @@
 import { useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
 import {
   reportPaymentAlertSignature,
   type ReportResult,
 } from "@contrats/shared";
 import type { ReportWorkspace } from "./ReportsPage";
 import { canCurrentUserAccessPage } from "../../../utils/auth";
-import { reservationPaymentsHref } from "../../../utils/reservationNavigation";
+import ReservationLink from "../../../pages/shared/ReservationLink";
 
 const money = (cents: number) =>
   (cents / 100).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
@@ -113,15 +112,13 @@ export default function ReportPaymentAlerts({
               )}
             </div>
             {!archived && canCurrentUserAccessPage("reservations") && (
-              <Link
+              <ReservationLink
                 className="rp-text-button"
-                to={reservationPaymentsHref(
-                  alert.reservationId,
-                  alert.stays[0].arrival,
-                )}
+                reservationId={alert.reservationId}
+                view="payments"
               >
                 Voir les règlements
-              </Link>
+              </ReservationLink>
             )}
           </li>
         ))}

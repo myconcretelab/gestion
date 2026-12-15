@@ -19,6 +19,7 @@ import {
   getCurrentAuthUserId,
 } from "../../../utils/auth";
 import { apiFetch, isApiError } from "../../../utils/api";
+import { reservationPaymentChanged } from "../../../pages/shared/ReservationPaymentsEditor";
 import { ReportIcon } from "./ReportUi";
 import OtaImportPage from "./OtaImportPage";
 import UndatedPaymentsPage from "./UndatedPaymentsPage";
@@ -145,6 +146,19 @@ export default function ReportsPage() {
     const controller = new AbortController();
     void refresh(controller.signal);
     return () => controller.abort();
+  }, [refresh]);
+  useEffect(() => {
+    let controller: AbortController | undefined;
+    const refreshPayments = () => {
+      controller?.abort();
+      controller = new AbortController();
+      void refresh(controller.signal, true);
+    };
+    window.addEventListener(reservationPaymentChanged, refreshPayments);
+    return () => {
+      controller?.abort();
+      window.removeEventListener(reservationPaymentChanged, refreshPayments);
+    };
   }, [refresh]);
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "auto" });

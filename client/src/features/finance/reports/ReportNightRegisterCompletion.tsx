@@ -1,13 +1,12 @@
 import HelpPopover from "../../../pages/shared/HelpPopover";
 import helpDocumentation from "../../../pages/shared/helpDocumentation";
 import { useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
 import {
   nightRegisterCompletionSchema,
   type NightRegister,
 } from "@contrats/shared";
 import { canCurrentUserAccessPage } from "../../../utils/auth";
-import { reservationPaymentsHref } from "../../../utils/reservationNavigation";
+import ReservationLink from "../../../pages/shared/ReservationLink";
 import type { ReportWorkspace } from "./ReportsPage";
 
 const moneyInput = (value: number | null) =>
@@ -180,12 +179,13 @@ export default function ReportNightRegisterCompletion({
               {row.arrival.split("-").reverse().join("/")}
             </summary>
             {canCurrentUserAccessPage("reservations") && (
-              <Link
+              <ReservationLink
                 className="rp-text-button"
-                to={reservationPaymentsHref(row.reservationId, row.arrival)}
+                reservationId={row.reservationId}
+                view="payments"
               >
                 Vérifier la réservation et ses règlements
-              </Link>
+              </ReservationLink>
             )}
             {row.allocationProposal && (
               <div className="rp-allocation-proposal">

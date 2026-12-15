@@ -21453,16 +21453,6 @@ button.gite-task-card__title:hover { text-decoration: underline; text-underline-
 :is(.reservation-payment-popover, .desktop-reservation-dialog) .reservation-payment-details a { color: var(--ink); }
 .reservation-payment-settings input[type="checkbox"] { accent-color: var(--primary); }
 
-.today-reservation-click-setting {
-  display: grid;
-  gap: 8px;
-  padding: 18px;
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  background: var(--card);
-}
-.today-reservation-click-setting label { display: grid; gap: 10px; min-width: 0; font-size: .82rem; }
-.today-reservation-click-setting select { width: 100%; min-width: 0; }
 .desktop-reservation-dialog .reservation-details-drawer__body { align-content: start; }
 .reservation-dialog__section { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--card); }
 .reservation-dialog__section h3 { margin: 0; font-size: .9rem; }

@@ -284,8 +284,6 @@ try {
       otaFailApply: 0,
       otaApplies: 0,
       otaHistory: [],
-      listingReservationRequests: [],
-      showListingReservation: false,
       extraReservationDetailsReads: 0,
       extraReservation: {
         id: "reservation-extra",
@@ -664,17 +662,27 @@ try {
       else if (pathname === "/api/reservations/reservation-extra") {
         fixture.extraReservationDetailsReads++;
         body = fixture.extraReservation;
+      } else if (pathname === "/api/reservations/reservation-a") {
+        body = { ...fixture.extraReservation, ...fixture.paymentReservation, source_paiement: "Direct" };
       } else if (pathname === "/api/reservations") {
-        const { from, to } = Object.fromEntries(
-          new URL(request.url()).searchParams,
-        );
-        fixture.listingReservationRequests.push(from);
-        body =
-          fixture.showListingReservation &&
-          fixture.extraReservation.date_entree <= to &&
-          fixture.extraReservation.date_sortie >= from
-            ? [fixture.extraReservation]
-            : [];
+        body = [];
+      } else if (pathname === "/api/reservations/reservation-unpaid") {
+        body = {
+          ...fixture.extraReservation,
+          id: "reservation-unpaid",
+          hote_nom: "Séjour impayé",
+          booking_source: "Direct",
+          prix_total: 100,
+          payment_tracking: { managed: true, total: 100, deposit: 0, received: 0, remaining: 100, entries: [] },
+        };
+      } else if (pathname === "/api/reservations/reservation-extra/payments/pricing" && method === "GET") {
+        body = {
+          revision: "1",
+          source: "Airbnb",
+          amountCents: 8500,
+          rule: { percent: 15, rounding: "cent", scope: "accommodation" },
+          options: [],
+        };
       } else if (
         [
           "/api/reservations/placeholders",
@@ -1074,12 +1082,19 @@ try {
     0,
   );
   assert.match(await unpaidPanel.innerText(), /100,00\s*€/);
+  const unpaidLink = unpaidPanel.getByRole("link", { name: "Voir les règlements" });
   assert.match(
-    await unpaidPanel
-      .getByRole("link", { name: "Voir les règlements" })
-      .getAttribute("href"),
-    /reservation-unpaid/,
+    await unpaidLink.getAttribute("href"),
+    /^\/rapports\/social\?.*reservation=reservation-unpaid.*reservationView=payments/,
   );
+  const unpaidReportUrl = unpaidPage.url();
+  await unpaidLink.click();
+  const unpaidDialog = unpaidPage.getByRole("dialog", { name: "Réservation", exact: true });
+  await unpaidDialog.getByRole("tabpanel", { name: "Règlements", exact: true }).waitFor();
+  assert.equal(new URL(unpaidPage.url()).pathname, new URL(unpaidReportUrl).pathname);
+  await unpaidPage.keyboard.press("Escape");
+  await unpaidDialog.waitFor({ state: "hidden" });
+  assert.equal(unpaidPage.url(), unpaidReportUrl);
   await noOverflow(unpaidPage);
   await capture(unpaidPage, "reports-ended-stay-unpaid-desktop.png");
   await unpaidPage.setViewportSize({ width: 390, height: 844 });
@@ -2545,7 +2560,7 @@ try {
     await staysToComplete
       .getByRole("link", { name: "Voir les règlements" })
       .getAttribute("href"),
-    /focus=reservation-a.*payments=1/,
+    /reservation=reservation-a.*reservationView=payments/,
   );
   await staysToComplete
     .getByRole("button", {
@@ -3015,15 +3030,14 @@ try {
     .first()
     .click();
   assert.equal(await page.getByLabel("Traitement", { exact: true }).count(), 0);
-  assert.ok(
-    await page
-      .getByRole("link", { name: /Voir les règlements dans le listing/ })
-      .isVisible(),
-  );
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Fermer", exact: true })
-    .click();
+  const reportUrl = page.url();
+  await page.getByRole("link", { name: "Voir les règlements du séjour" }).click();
+  const reportReservationDialog = page.getByRole("dialog", { name: "Réservation", exact: true });
+  await reportReservationDialog.getByRole("tabpanel", { name: "Règlements", exact: true }).waitFor();
+  assert.equal(await page.getByRole("dialog").count(), 1);
+  await page.keyboard.press("Escape");
+  await reportReservationDialog.waitFor({ state: "hidden" });
+  assert.equal(page.url(), reportUrl);
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "Exporter", exact: true }).click();
   assert.match(
@@ -3825,17 +3839,14 @@ try {
     true,
   );
 
-  otaFixture.showListingReservation = true;
   otaFixture.extraReservation.date_entree = "2027-04-29";
   otaFixture.extraReservation.date_sortie = "2027-05-02";
   await otaPage.goto(
     `${origin}/reservations?focus=reservation-extra&payments=1&tab=all-gites&month=0`,
   );
-  await otaPage
-    .getByRole("dialog", { name: "Règlements", exact: true })
-    .waitFor();
+  const reservationDialog = otaPage.getByRole("dialog", { name: "Réservation", exact: true });
+  await reservationDialog.getByRole("tab", { name: "Règlements", selected: true }).waitFor();
   assert.ok(otaFixture.extraReservationDetailsReads > 0);
-  assert.ok(otaFixture.listingReservationRequests.includes("2027-04-01"));
   await otaPage.getByRole("button", { name: /Ajouter un règlement/ }).click();
   await otaPage
     .getByLabel("Moyen", { exact: true })

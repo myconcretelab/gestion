@@ -1,11 +1,10 @@
-import { Link } from "react-router-dom";
 import type {
   EvaluatedOperation,
   NightRegister,
   NightRegisterRow,
 } from "@contrats/shared";
 import { canCurrentUserAccessPage } from "../../../utils/auth";
-import { reservationPaymentsHref } from "../../../utils/reservationNavigation";
+import ReservationLink from "../../../pages/shared/ReservationLink";
 import ReportNightRegisterCompletion from "./ReportNightRegisterCompletion";
 import type { ReportWorkspace } from "./ReportsPage";
 
@@ -60,12 +59,13 @@ export default function ReportNightRegisterIssues({
               ))}
             </ul>
             {canAccessReservations && (
-              <Link
+              <ReservationLink
                 className="rp-text-button"
-                to={reservationPaymentsHref(row.reservationId, row.arrival)}
+                reservationId={row.reservationId}
+                view="payments"
               >
                 Voir les règlements
-              </Link>
+              </ReservationLink>
             )}
           </li>
         ))}

@@ -3,7 +3,6 @@ import HelpPopover from "./shared/HelpPopover";
 import helpDocumentation from "./shared/helpDocumentation";
 import { getBookingSource, type ReservationPaymentTracking } from "@contrats/shared";
 import { reservationPaymentChanged } from "./shared/ReservationPaymentsEditor";
-import TodayReservationClickSetting from "./shared/TodayReservationClickSetting";
 import DesktopReservationDialog, { type DesktopReservationSelection } from "./shared/DesktopReservationDialog";
 import TodayIntervenantHours from "./shared/TodayIntervenantHours";
 import MobileReservationInfoDrawer from "./shared/MobileReservationInfoDrawer";
@@ -31,7 +30,8 @@ import {
 } from "../utils/paymentColors";
 import { buildSmsHref, buildTelephoneHref } from "../utils/sms";
 import { getReservationOptionBadges, type ReservationOptionBadge } from "../utils/reservationOptionBadges";
-import { buildMobileReservationEditorHref } from "./shared/mobileReservationEditor";
+import ReservationLink from "./shared/ReservationLink";
+import type { ReservationCreation } from "./shared/reservationEditDraft";
 import type { Gite, Reservation } from "../utils/types";
 import type { AppUser } from "../utils/auth";
 import { isCleaningReadinessLate, isCleaningReadinessVisible } from "./cleaningTaskStatus";
@@ -51,7 +51,6 @@ import {
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TOTAL_DAY_COUNT = 14;
 const MOBILE_RESERVATION_BREAKPOINT = 760;
-const TODAY_RETURN_HREF = "/aujourdhui";
 
 type TodayPrimaryOverviewPayload = {
   today: string;
@@ -380,18 +379,6 @@ const getIcalConflictDiffLabels = (conflict: TodayIcalConflict) => {
   return labels.length > 0 ? labels : ["Métadonnées"];
 };
 
-const buildConflictReservationHref = (conflict: TodayIcalConflict) => {
-  const current = getConflictCurrentSnapshot(conflict);
-  const giteId = current.gite_id;
-  if (!giteId) return "/reservations";
-  const startDate = parseIsoDate(current.date_entree);
-  const params = new URLSearchParams();
-  params.set("focus", conflict.reservation_id);
-  params.set("year", String(startDate.getUTCFullYear()));
-  params.set("tab", giteId);
-  return `/reservations?${params.toString()}#reservation-${conflict.reservation_id}`;
-};
-
 const mixHexColors = (baseHex: string, targetHex: string, weight: number) => {
   const parse = (value: string) => {
     const normalized = value.replace("#", "").trim();
@@ -519,50 +506,7 @@ const getEventCleaningCheckedAt = (
   return readinessByArrivalId.get(arrivalReservation.id)?.checked_at ?? null;
 };
 
-const buildReservationFocusHref = (event: TodayEvent) => {
-  const reservationStartDate = parseIsoDate(event.primaryReservation.date_entree);
-  const params = new URLSearchParams();
-  params.set("focus", event.primaryReservation.id);
-  params.set("year", String(reservationStartDate.getUTCFullYear()));
-  params.set("tab", event.giteId);
-  return `/reservations?${params.toString()}#reservation-${event.primaryReservation.id}`;
-};
-
-const buildReservationHref = (reservationId: string, giteId: string | null | undefined, startDateIso: string) => {
-  if (!giteId) return "/reservations";
-  const reservationStartDate = parseIsoDate(startDateIso);
-  const params = new URLSearchParams();
-  params.set("focus", reservationId);
-  params.set("year", String(reservationStartDate.getUTCFullYear()));
-  params.set("tab", giteId);
-  return `/reservations?${params.toString()}#reservation-${reservationId}`;
-};
-
 const formatNotificationDayLabel = (dayCount: number) => `${dayCount} jour${dayCount > 1 ? "s" : ""}`;
-
-const buildReservationCreateHref = (giteId: string, dateIso: string) => {
-  const date = parseIsoDate(dateIso);
-  const params = new URLSearchParams();
-  params.set("create", "1");
-  params.set("entry", dateIso);
-  params.set("exit", toIsoDate(addUtcDays(date, 1)));
-  params.set("year", String(date.getUTCFullYear()));
-  params.set("month", String(date.getUTCMonth() + 1));
-  params.set("tab", giteId);
-  return `/reservations?${params.toString()}`;
-};
-
-const buildMobileReservationCreateHref = (giteId: string, dateIso: string) => {
-  const date = parseIsoDate(dateIso);
-  return buildMobileReservationEditorHref({
-    mode: "create",
-    origin: "today",
-    backHref: TODAY_RETURN_HREF,
-    giteId,
-    entry: dateIso,
-    exit: toIsoDate(addUtcDays(date, 1)),
-  });
-};
 
 const getTimelinePercent = (dayIndex: number, totalDays: number) => {
   if (totalDays <= 1) return 0;
@@ -680,11 +624,10 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, c
   const [deferredOverview, setDeferredOverview] = useState<TodayDeferredOverviewPayload | null>(null);
   const [notificationDayCount, setNotificationDayCount] = useState(() => widgetPreferences.options.notificationArchive.dayCount);
   const [notificationSliderValue, setNotificationSliderValue] = useState(() => widgetPreferences.options.notificationArchive.dayCount);
-  const [reservationDialog, setReservationDialog] = useState<{
-    id: string;
-    initialReservationId: string;
-    reservations: DesktopReservationSelection[];
-  } | null>(null);
+  const [reservationDialog, setReservationDialog] = useState<({ id: string } & (
+    { initialReservationId: string; reservations: DesktopReservationSelection[]; creation?: never }
+    | { creation: ReservationCreation; reservations?: never }
+  )) | null>(null);
   const [mobileActionState, setMobileActionState] = useState<TodayMobileActionState>(null);
   const [mobilePaymentDetails, setMobilePaymentDetails] = useState<{
     id: string; reservation?: Reservation; error?: string;
@@ -1205,7 +1148,7 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, c
     [visibleIcalConflicts, visibleNewReservations]
   );
 
-  const openMobileReservationEditor = (reservation: Reservation) => {
+  const openReservationEditor = (reservation: DesktopReservationSelection["reservation"]) => {
     closeMobileReservationActions();
     setReservationDialog({
       id: reservation.id,
@@ -1216,18 +1159,14 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, c
 
   const openReservationForEvent = (event: TodayEvent) => {
     if (!usesViewportScroll) {
-      if (widgetPreferences.options.timeline.desktopReservationAction === "drawer") {
-        setReservationDialog({
-          id: event.id,
-          initialReservationId: event.primaryReservation.id,
-          reservations: [
-            ...(event.departureReservation ? [{ label: "Départ", reservation: event.departureReservation }] : []),
-            ...(event.arrivalReservation ? [{ label: "Arrivée", reservation: event.arrivalReservation }] : []),
-          ],
-        });
-        return;
-      }
-      navigate(buildReservationFocusHref(event));
+      setReservationDialog({
+        id: event.id,
+        initialReservationId: event.primaryReservation.id,
+        reservations: [
+          ...(event.departureReservation ? [{ label: "Départ", reservation: event.departureReservation }] : []),
+          ...(event.arrivalReservation ? [{ label: "Arrivée", reservation: event.arrivalReservation }] : []),
+        ],
+      });
       return;
     }
 
@@ -1598,7 +1537,7 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, c
             time: nextMovement.time.replace(/^0/, "").replace(/:00$/, " h").replace(":", " h "),
             dateLabel: movementDateLabel,
             shortDate: movementShortDate,
-            opensDialog: !usesViewportScroll && widgetPreferences.options.timeline.desktopReservationAction === "drawer",
+            opensDialog: !usesViewportScroll,
             onSelect: openNextMovement,
           } : undefined}
           undo={cleaningReadinessUndo ? (
@@ -1726,13 +1665,15 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, c
                               totalDays
                             )})`,
                           }}
-                          onClick={() =>
-                            navigate(
-                              usesViewportScroll
-                                ? buildMobileReservationCreateHref(row.gite.id, day.iso)
-                                : buildReservationCreateHref(row.gite.id, day.iso)
-                            )
-                          }
+                          onClick={() => setReservationDialog({
+                            id: `create:${row.gite.id}:${day.iso}`,
+                            creation: {
+                              giteId: row.gite.id,
+                              giteName: row.gite.nom,
+                              entry: day.iso,
+                              exit: toIsoDate(addUtcDays(parseIsoDate(day.iso), 1)),
+                            },
+                          })}
                           title={`Nouvelle réservation ${row.gite.nom} à partir du ${getEventDateLabel(day.iso)}`}
                           aria-label={`Créer une réservation pour ${row.gite.nom} à partir du ${getEventDateLabel(day.iso)}`}
                         />
@@ -2134,12 +2075,6 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, c
             </header>
 
             <div className="today-widget-manager__content">
-              <TodayReservationClickSetting
-                value={widgetPreferences.options.timeline.desktopReservationAction}
-                onChange={(desktopReservationAction) => updateWidgetPreferences((current) => ({
-                  ...current, options: { ...current.options, timeline: { desktopReservationAction } },
-                }))}
-              />
               {TODAY_WIDGET_CATALOG.map((catalogWidget) => {
                 const widget = widgetPreferences.widgets[catalogWidget.id];
                 const enabledOrder = widgetPreferences.order.filter((id) => widgetPreferences.widgets[id].enabled);
@@ -2322,17 +2257,7 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, c
                       <button
                         type="button"
                         className="table-action"
-                        onClick={() => {
-                          if (usesViewportScroll || widgetPreferences.options.timeline.desktopReservationAction === "reservation") {
-                            navigate(buildReservationHref(reservation.id, reservation.gite_id, reservation.date_entree));
-                          } else {
-                            setReservationDialog({
-                              id: reservation.id,
-                              initialReservationId: reservation.id,
-                              reservations: [{ label: "Séjour", reservation }],
-                            });
-                          }
-                        }}
+                        onClick={() => openReservationEditor(reservation)}
                       >
                         Ouvrir
                       </button>
@@ -2436,13 +2361,9 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, c
                         Supprimer la réservation
                       </button>
                     )}
-                    <button
-                      type="button"
-                      className="table-action"
-                      onClick={() => navigate(buildConflictReservationHref(conflict))}
-                    >
+                    <ReservationLink className="table-action" reservationId={conflict.reservation_id}>
                       Ouvrir
-                    </button>
+                    </ReservationLink>
                   </div>
                   {icalConflictErrors[conflict.id] ? (
                     <div className="today-conflict-card__error" role="alert">
@@ -2556,8 +2477,9 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, c
       {reservationDialog ? (
         <DesktopReservationDialog
           key={reservationDialog.id}
-          reservations={reservationDialog.reservations}
-          initialReservationId={reservationDialog.initialReservationId}
+          {...(reservationDialog.creation
+            ? { creation: reservationDialog.creation }
+            : { initialReservationId: reservationDialog.initialReservationId, reservations: reservationDialog.reservations })}
           smsEnabled={smsEnabled}
           onClose={() => setReservationDialog(null)}
           onDeleted={(deleted) => {
@@ -2567,12 +2489,11 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, c
             setReservationDialog(null);
             void loadData({ preserveContent: true });
           }}
-          onOpenReservation={(reservation) => navigate(buildReservationHref(reservation.id, reservation.gite_id, reservation.date_entree))}
           onSaved={(updated) => {
             setPrimaryOverview((current) => current ? {
               ...current, reservations: current.reservations.map((item) => item.id === updated.id ? updated : item),
             } : current);
-            setReservationDialog((current) => current ? {
+            setReservationDialog((current) => current?.reservations ? {
               ...current, reservations: current.reservations.map((item) => item.reservation.id === updated.id ? { ...item, reservation: updated } : item),
             } : current);
             void loadData({ preserveContent: true });
@@ -2648,7 +2569,7 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, c
             setSourcePickerReservationId((current) => current === mobileActionReservation.id ? null : mobileActionReservation.id);
           }}
           onClose={closeMobileReservationActions}
-          onEdit={() => openMobileReservationEditor(mobileActionReservation)}
+          onEdit={() => openReservationEditor(mobileActionReservation)}
           sourcePicker={
             sourcePickerReservationId === mobileActionReservation.id
               ? {

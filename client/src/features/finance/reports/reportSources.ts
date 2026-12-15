@@ -1,8 +1,8 @@
 import type { ReportWorkspace } from "./ReportsPage";
 import type { EvaluatedOperation, ReportIssue } from "./reportModel";
 import { canCurrentUserAccessPage } from "../../../utils/auth";
-import { buildMobileReservationEditorHref } from "../../../pages/shared/mobileReservationEditor";
-import { reservationPaymentsHref } from "../../../utils/reservationNavigation";
+import type { Location } from "react-router-dom";
+import { reservationDialogLink } from "../../../utils/reservationNavigation";
 
 export const canAccessReportSource = (
   issue: ReportIssue,
@@ -19,28 +19,22 @@ export const canAccessReportSource = (
           ? "statistics"
           : "reservations",
   );
-export function sourceCorrectionHref(
+export function sourceCorrectionLink(
   workspace: ReportWorkspace,
   reportId: string,
   row: EvaluatedOperation,
   issue: ReportIssue,
-) {
+  location: Location,
+): { to: string; state?: ReturnType<typeof reservationDialogLink>["state"] } {
   const back = workspace.href(`/${reportId}`);
   if (issue.kind === "fiscal")
-    return `/parametres/entreprises?entreprise=${encodeURIComponent(issue.sourceId ?? "")}&back=${encodeURIComponent(back)}`;
+    return { to: `/parametres/entreprises?entreprise=${encodeURIComponent(issue.sourceId ?? "")}&back=${encodeURIComponent(back)}` };
   if (issue.kind === "settings" || issue.kind === "correction")
-    return workspace.href(`/${reportId}/modifier`);
+    return { to: workspace.href(`/${reportId}/modifier`) };
   if (issue.kind === "operator" && row.propertyId !== "unassigned")
-    return `/gites?gite=${encodeURIComponent(row.propertyId)}&section=base-fiche&back=${encodeURIComponent(back)}`;
+    return { to: `/gites?gite=${encodeURIComponent(row.propertyId)}&section=base-fiche&back=${encodeURIComponent(back)}` };
   const reservationId = row.reservationId ?? row.reservation;
   if (row.categoryUncertain || issue.actionLabel === "Vérifier les prestations")
-    return `${workspace.href(`/ventiler/${encodeURIComponent(reservationId)}`)}&rapport=${encodeURIComponent(reportId)}`;
-  if (issue.kind === "operator")
-    return buildMobileReservationEditorHref({
-      mode: "edit",
-      origin: "calendar",
-      backHref: back,
-      reservationId,
-    });
-  return reservationPaymentsHref(reservationId, row.stayDate);
+    return { to: `${workspace.href(`/ventiler/${encodeURIComponent(reservationId)}`)}&rapport=${encodeURIComponent(reportId)}` };
+  return reservationDialogLink(location, { reservationId, view: issue.kind === "operator" ? "stay" : "payments" });
 }

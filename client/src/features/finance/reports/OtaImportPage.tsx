@@ -14,7 +14,7 @@ import {
   canCurrentUserAccessPage,
 } from "../../../utils/auth";
 import { formatEuro, formatDate } from "../../../utils/format";
-import { reservationPaymentsHref } from "../../../utils/reservationNavigation";
+import ReservationLink from "../../../pages/shared/ReservationLink";
 import type { ReportWorkspace } from "./ReportsPage";
 import ReportPageHeader from "./ReportPageHeader";
 import "./ota.css";
@@ -458,16 +458,13 @@ export default function OtaImportPage({
                               </span>
                             )}
                           {effectiveChoices[row.key]?.reservationId && (
-                            <Link
-                              target="_blank"
-                              rel="noopener noreferrer"
+                            <ReservationLink
                               className="rp-text-button"
-                              to={reservationPaymentsHref(
-                                effectiveChoices[row.key].reservationId,
-                              )}
+                              reservationId={effectiveChoices[row.key].reservationId}
+                              view="payments"
                             >
                               Ouvrir la réservation ↗
-                            </Link>
+                            </ReservationLink>
                           )}
                           {row.status === "new" && (
                             <button
@@ -703,14 +700,13 @@ export default function OtaImportPage({
                       {item.roundingAdjustments?.map((adjustment, index) => (
                         <p key={index}>
                           {canCurrentUserAccessPage("reservations") ? (
-                            <Link
-                              to={reservationPaymentsHref(
-                                adjustment.reservationId,
-                              )}
+                            <ReservationLink
+                              reservationId={adjustment.reservationId}
+                              view="payments"
                             >
                               {adjustment.reservationLabel ??
                                 "Voir la réservation"}
-                            </Link>
+                            </ReservationLink>
                           ) : (
                             (adjustment.reservationLabel ?? "Réservation")
                           )}

@@ -12,13 +12,14 @@ const { chromium } = createRequire(
 const screenshots = await mkdtemp(
   path.join(tmpdir(), "contracts-signed-document-"),
 );
-const vite = await createServer({
+const vite = process.env.CONTRACTS_TEST_URL ? null : await createServer({
   root: fileURLToPath(new URL("..", import.meta.url)),
   logLevel: "error",
   server: { host: "127.0.0.1", port: 0 },
 });
-await vite.listen();
-const origin = `http://127.0.0.1:${vite.httpServer.address().port}`;
+await vite?.listen();
+const origin = new URL(process.env.CONTRACTS_TEST_URL ?? vite.resolvedUrls.local[0]).origin;
+const appUrl = (pathname) => new URL(pathname, origin).href;
 const pdf = Buffer.from("%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\n%%EOF");
 const originalContract = {
   id: "contract-a",
@@ -78,6 +79,21 @@ let linkedReservation = {
 };
 let failUpload = false;
 let uploads = 0;
+let reservationLinksEnabled = false;
+let invoiceSplitPosts = 0;
+const invoice = {
+  id: "invoice-a",
+  numero_facture: "LIB-F-001",
+  locataire_nom: originalContract.locataire_nom,
+  date_debut: originalContract.date_debut,
+  date_fin: originalContract.date_fin,
+  arrhes_montant: 0,
+  solde_montant: 250,
+  lifecycle_status: "draft",
+  document_kind: "invoice",
+  split_stay: true,
+  reservation_id: linkedReservation.id,
+};
 const returnUpdates = [];
 const unexpectedRequests = [];
 const errors = [];
@@ -103,7 +119,7 @@ try {
           id: "test",
           status: "custom",
           displayName: "Compte de test",
-          pageAccess: ["contracts", "invoices"],
+          pageAccess: ["contracts", "invoices", ...(reservationLinksEnabled ? ["reservations", "gites"] : [])],
           permissions: { isOwner: false, canWrite: true, canViewAmounts: true },
         },
       };
@@ -124,7 +140,7 @@ try {
         modules: {
           contracts: true,
           invoices: true,
-          reservations: false,
+          reservations: reservationLinksEnabled,
           ical: false,
           pump_airbnb: false,
         },
@@ -140,6 +156,29 @@ try {
       body = linkedReservation;
     } else if (pathname === "/api/reservations/invoice-options") {
       body = [linkedReservation];
+    } else if (pathname === "/api/reservations/recent-imports/count") {
+      body = { count: 0 };
+    } else if (pathname === "/api/invoices/invoice-a") {
+      body = invoice;
+    } else if (pathname === "/api/invoices/reservation/reservation-a/split") {
+      if (method === "POST") {
+        const { totalCents, recipients, requestId } = request.postDataJSON();
+        assert.equal(totalCents, 75_000);
+        assert.ok(requestId);
+        assert.deepEqual(recipients, [{ name: linkedReservation.hote_nom, email: linkedReservation.email, cents: 50_000, taxCents: 0 }]);
+        invoiceSplitPosts++;
+      }
+      body = {
+        totalCents: 75_000,
+        remainingCents: invoiceSplitPosts ? 0 : 50_000,
+        remainingTaxCents: 0,
+        canComplete: true,
+        blockedReason: null,
+        invoices: [
+          { id: invoice.id, number: invoice.numero_facture, name: "Première part", lifecycle: "draft", cents: 25_000 },
+          ...(invoiceSplitPosts ? [{ id: "invoice-b", number: null, name: "Part restante", lifecycle: "draft", cents: 50_000 }] : []),
+        ],
+      };
     } else if (pathname === "/api/invoices") {
       body = [];
     } else if (pathname === "/api/invoices/fiscal-preview") {
@@ -184,7 +223,7 @@ try {
       const { payments_managed, ...response } = contract;
       body = response;
     } else if (
-      /\/api\/contracts\/contract-a\/(signed-document|pdf)$/.test(pathname) &&
+      (/\/api\/contracts\/contract-a\/(signed-document|pdf)$/.test(pathname) || pathname === "/api/invoices/invoice-a/pdf") &&
       method === "GET"
     ) {
       return route.fulfill({ contentType: "application/pdf", body: pdf });
@@ -199,7 +238,6 @@ try {
   });
   const dialog = page.getByRole("dialog", {
     name: `Contrat ${contract.numero_contrat}`,
-    exact: true,
   });
   const save = dialog.getByRole("button", {
     name: "Enregistrer le document",
@@ -220,7 +258,7 @@ try {
     );
   };
 
-  await page.goto(`${origin}/contrats`);
+  await page.goto(appUrl("/contrats"));
   await page.getByText("Retour reçu", { exact: true }).waitFor();
   await page
     .getByRole("button", { name: "Ajouter le contrat signé", exact: true })
@@ -467,10 +505,44 @@ try {
     assert.equal(await page.locator("#invoice-buyer-phone").inputValue(), savedContact.telephone);
     assert.equal(await page.locator("#invoice-buyer-email").inputValue(), savedContact.email);
   }
+  reservationLinksEnabled = true;
+  linkedReservation = { ...linkedReservation, prix_total: 750, source_paiement: "Direct", linked_contract: contract };
+  await page.goto(appUrl("/contrats/contract-a?filter=recent"));
+  const paymentLink = page.getByRole("link", { name: "Voir les règlements du séjour" });
+  await paymentLink.click();
+  const reservationDialog = page.getByRole("dialog", { name: "Réservation", exact: true });
+  await reservationDialog.getByRole("tabpanel", { name: "Règlements", exact: true }).waitFor();
+  await reservationDialog.getByRole("region", { name: "Détail du règlement" }).waitFor();
+  assert.equal(new URL(page.url()).pathname, "/contrats/contract-a");
+  assert.equal(new URL(page.url()).searchParams.get("filter"), "recent");
+  assert.equal(await page.locator(".detail-number").first().innerText(), contract.numero_contrat);
+  await page.keyboard.press("Escape");
+  await reservationDialog.waitFor({ state: "hidden" });
+  assert.equal(page.url(), appUrl("/contrats/contract-a?filter=recent"));
+  assert.equal(await paymentLink.evaluate((link) => document.activeElement === link), true);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  const invoiceUrl = appUrl("/factures/invoice-a#invoice");
+  await page.goto(invoiceUrl);
+  await page.getByRole("link", { name: "Voir la répartition du séjour" }).click();
+  const split = reservationDialog.getByRole("region", { name: "Répartition de la facturation" });
+  await split.getByRole("link", { name: /Première part/ }).waitFor();
+  assert.equal(new URL(page.url()).pathname, "/factures/invoice-a");
+  assert.equal(await page.locator('iframe[title="Facture PDF"]').count(), 1);
+  await split.getByRole("button", { name: "Créer le brouillon", exact: true }).click();
+  await split.getByRole("link", { name: /Part restante/ }).waitFor();
+  assert.equal(invoiceSplitPosts, 1);
+  await page.goBack();
+  await reservationDialog.waitFor({ state: "hidden" });
+  assert.equal(page.url(), invoiceUrl);
+  await page.goForward();
+  await split.getByRole("link", { name: /Part restante/ }).waitFor();
+  assert.equal(invoiceSplitPosts, 1);
+
   assert.deepEqual(unexpectedRequests, []);
   assert.deepEqual(errors, []);
   console.log(
-    `Contrat signé, coordonnées du locataire et préremplissage de facture validés. Captures : ${screenshots}`,
+    `Contrats, factures et ouvertures du popup vérifiés. Captures : ${screenshots}`,
   );
 } catch (error) {
   const page = browser?.contexts()[0]?.pages()[0];
@@ -482,5 +554,5 @@ try {
   throw error;
 } finally {
   await browser?.close();
-  await vite.close();
+  await vite?.close();
 }

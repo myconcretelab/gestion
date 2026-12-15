@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch, isAbortError } from "../../utils/api";
 import { canCurrentUserWritePage } from "../../utils/auth";
@@ -36,9 +36,15 @@ const equalShare = (cents: number, count: number, index: number) =>
 export default function ReservationInvoiceSplitDrawer({
   reservation,
   onClose,
+  onBusyChange,
+  onSaved,
+  onNavigate,
 }: {
   reservation: Reservation;
-  onClose: () => void;
+  onClose?: () => void;
+  onBusyChange?: (busy: boolean) => void;
+  onSaved?: () => void;
+  onNavigate?: (href: string) => void;
 }) {
   const [summary, setSummary] = useState<SplitSummary | null>(null);
   const [recipients, setRecipients] = useState<Recipient[]>([]);
@@ -134,7 +140,7 @@ export default function ReservationInvoiceSplitDrawer({
         part.taxCents <= part.cents,
     ),
   );
-  const formId = "reservation-invoice-split";
+  const formId = useId();
   const canAllocate = Boolean(
     summary && allowWrite && !summary.blockedReason && countMax >= countMin,
   );
@@ -143,6 +149,7 @@ export default function ReservationInvoiceSplitDrawer({
     if (!ready || !summary || submitting.current) return;
     submitting.current = true;
     setBusy(true);
+    onBusyChange?.(true);
     setError("");
     const body = { totalCents: summary.totalCents, recipients: parts };
     const payload = JSON.stringify(body);
@@ -160,6 +167,7 @@ export default function ReservationInvoiceSplitDrawer({
           ? `${parts.length} brouillons créés.`
           : "Brouillon créé.",
       );
+      onSaved?.();
     } catch (err) {
       setError(
         err instanceof Error
@@ -169,40 +177,21 @@ export default function ReservationInvoiceSplitDrawer({
     } finally {
       submitting.current = false;
       setBusy(false);
+      onBusyChange?.(false);
     }
   };
 
-  return (
-    <ReservationDetailsDrawer
-      open
-      title="Répartir la facturation"
-      busy={busy}
-      onClose={onClose}
-      summary={[
-        reservation.hote_nom,
-        [
-          reservation.gite?.nom,
-          `${formatDate(reservation.date_entree)} – ${formatDate(reservation.date_sortie)}`,
-        ]
-          .filter(Boolean)
-          .join(" · "),
-      ]}
-      footer={
-        canAllocate ? (
-          <button type="submit" form={formId} disabled={busy || !ready}>
-            {busy
-              ? "Création en cours…"
-              : recipients.length === 1
-                ? "Créer le brouillon"
-                : `Créer les ${recipients.length} brouillons`}
-          </button>
-        ) : (
-          <button type="button" className="secondary" onClick={onClose}>
-            Fermer
-          </button>
-        )
-      }
-    >
+  const submitButton = canAllocate && recipients.length > 0 ? (
+    <button type="submit" form={formId} disabled={busy || !ready}>
+      {busy
+        ? "Création en cours…"
+        : recipients.length === 1
+          ? "Créer le brouillon"
+          : `Créer les ${recipients.length} brouillons`}
+    </button>
+  ) : null;
+  const content = (
+    <>
       {error && (
         <p role="alert" className="error">
           {error}
@@ -244,7 +233,14 @@ export default function ReservationInvoiceSplitDrawer({
               <ul className="reservation-invoice-split__invoices">
                 {summary.invoices.map((invoice) => (
                   <li key={invoice.id}>
-                    <Link to={`/factures/${invoice.id}`}>
+                    <Link to={`/factures/${encodeURIComponent(invoice.id)}`} onClick={(event) => {
+                      if (busy) {
+                        event.preventDefault();
+                      } else if (onNavigate && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+                        event.preventDefault();
+                        onNavigate(event.currentTarget.pathname);
+                      }
+                    }}>
                       <strong>{invoice.name}</strong>
                       <small>
                         {invoice.number ? `${invoice.number} · ` : ""}
@@ -372,6 +368,28 @@ export default function ReservationInvoiceSplitDrawer({
           )}
         </div>
       )}
+    </>
+  );
+  if (!onClose) return (
+    <div className="reservation-invoice-split">
+      {content}
+      {submitButton && <div className="actions">{submitButton}</div>}
+    </div>
+  );
+  return (
+    <ReservationDetailsDrawer
+      open
+      title="Répartir la facturation"
+      busy={busy}
+      onClose={onClose}
+      summary={[
+        reservation.hote_nom,
+        [reservation.gite?.nom, `${formatDate(reservation.date_entree)} – ${formatDate(reservation.date_sortie)}`]
+          .filter(Boolean).join(" · "),
+      ]}
+      footer={submitButton ?? <button type="button" className="secondary" onClick={onClose} disabled={busy}>Fermer</button>}
+    >
+      {content}
     </ReservationDetailsDrawer>
   );
 }

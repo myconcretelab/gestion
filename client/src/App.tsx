@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useState, type ReactNode } from "react";
-import { Route, Routes, Navigate, useLocation } from "react-router-dom";
+import { Route, Routes, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { DockNavigation } from "./DockNavigation";
 import SettingsShell from "./pages/settings/SettingsShell";
 import { getSettingsMenu, lodgingSettingsPath, notificationChannelsPath } from "./pages/settings/settingsNavigation";
@@ -10,6 +10,7 @@ import { BOOKING_REQUESTS_CHANGED_EVENT } from "./utils/bookingRequestsBadge";
 import { RECENT_IMPORTED_RESERVATIONS_CREATED_EVENT } from "./utils/recentImportsBadge";
 import type { ModuleKey, PublicInstallationConfig } from "./utils/installation";
 import { clearPushOnAccountChange, disableDeviceNotifications } from "./utils/pushNotifications";
+import { getReservationDialogRoute } from "./utils/reservationNavigation";
 
 const GitesPage = lazy(() => import("./features/properties"));
 const ContratsListPage = lazy(() => import("./pages/ContratsListPage"));
@@ -24,6 +25,7 @@ const ReservationsPage = lazy(() => import("./features/reservations"));
 const BookingRequestsPage = lazy(() => import("./pages/BookingRequestsPage"));
 const BookingRequestDetailPage = lazy(() => import("./pages/BookingRequestDetailPage"));
 const MobileReservationEditorPage = lazy(() => import("./pages/MobileReservationEditorPage"));
+const DesktopReservationDialog = lazy(() => import("./pages/shared/DesktopReservationDialog"));
 const CalendrierPage = lazy(() => import("./pages/CalendrierPage"));
 const MultiCalendarPage = lazy(() => import("./pages/MultiCalendarPage"));
 const StatisticsPage = lazy(() => import("./pages/StatisticsPage"));
@@ -320,6 +322,7 @@ const PageAccess = ({ allowed, children }: { allowed: boolean; children: ReactNo
 
 const App = () => {
   const location = useLocation();
+  const navigate = useNavigate();
   const [authSession, setAuthSession] = useState<ServerAuthSession | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [startupError, setStartupError] = useState<string | null>(null);
@@ -935,6 +938,13 @@ const App = () => {
     return <Suspense fallback={<main className="auth-shell">Préparation de votre espace…</main>}><ClientOnboardingPage onComplete={openNewClientWorkspace} onLogout={() => void logout()} /></Suspense>;
   }
 
+  const reservationDialog = getReservationDialogRoute(location);
+  const closeReservationDialog = () => {
+    if (!reservationDialog) return;
+    if (reservationDialog.canGoBack) navigate(-1);
+    else navigate(reservationDialog.background, { replace: true, state: reservationDialog.background.state });
+  };
+
   return (
     <div className={`app${canWrite ? "" : " app--read-only"}${canViewAmounts ? "" : " app--amounts-hidden"}`}>
       <DockNavigation
@@ -975,7 +985,7 @@ const App = () => {
       />
       <main className="content">
         <Suspense fallback={<div className="card">Chargement...</div>}>
-          <Routes>
+          <Routes location={reservationDialog?.background ?? location}>
             <Route path="/" element={<Navigate to={visibleNavItems[0]?.to ?? "/aujourdhui"} replace />} />
             <Route path="/aujourdhui" element={<PageAccess allowed={canAccessPage("today")}><TodayPage
               currentUser={currentUser}
@@ -1036,6 +1046,18 @@ const App = () => {
           </Routes>
         </Suspense>
       </main>
+      {reservationDialog && (
+        <Suspense fallback={<div className="card" role="status">Chargement de la réservation…</div>}>
+          <DesktopReservationDialog
+            key={`${reservationDialog.reservationId}:${reservationDialog.view}`}
+            initialReservationId={reservationDialog.reservationId}
+            initialView={reservationDialog.view}
+            smsEnabled={moduleEnabled("sms")}
+            onClose={closeReservationDialog}
+            onDeleted={closeReservationDialog}
+          />
+        </Suspense>
+      )}
       {appNotice ? (
         <div
           className={`app-sync-notice app-sync-notice--${appNotice.tone}`}

@@ -12,8 +12,7 @@ import type { Contrat, ContratOptions, Reservation } from "../../utils/types";
 import ReservationOptionsEditor from "./ReservationOptionsEditor";
 import SignedDocumentLightbox from "./SignedDocumentLightbox";
 import { toDateInputValue } from "./rentalForm";
-import { reservationPaymentsHref } from "../../utils/reservationNavigation";
-import { Link } from "react-router-dom";
+import ReservationLink from "./ReservationLink";
 
 type ContractReturnDrawerProps = {
   open: boolean;
@@ -516,7 +515,7 @@ const ContractReturnDrawer = ({ open, contract, mode = "return", onClose, onUpda
                 </select>
               </label>
 
-              {contract.reservation_id ? <Link to={reservationPaymentsHref(contract.reservation_id, contract.date_debut)} onClick={onClose}>Voir les règlements dans le listing ↗</Link> : null}
+              {contract.reservation_id ? <ReservationLink reservationId={contract.reservation_id} view="payments" onClick={onClose}>Voir les règlements du séjour</ReservationLink> : null}
               <div className="contract-return-drawer__amount-card">
                 <span>Montant des arrhes prévues</span>
                 <strong>{formatEuro(contract.arrhes_montant)}</strong>
