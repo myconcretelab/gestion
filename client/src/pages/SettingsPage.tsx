@@ -109,6 +109,7 @@ type IcalCronState = {
     enabled: boolean;
     auto_sync_on_app_load: boolean;
     auto_run_pump_for_new_airbnb_ical: boolean;
+    mark_new_reservations_for_review: boolean;
   };
   scheduler: "external";
   running: boolean;
@@ -1821,6 +1822,7 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
     enabled: true,
     auto_sync_on_app_load: false,
     auto_run_pump_for_new_airbnb_ical: false,
+    mark_new_reservations_for_review: false,
   });
   const [savingCron, setSavingCron] = useState(false);
   const [loadingIcalPreview, setLoadingIcalPreview] = useState(false);
@@ -4262,7 +4264,7 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
       });
       setIcalCronState(response.state);
       setCronDraft(response.config);
-      setIcalNotice("Planification iCal enregistrée.");
+      setIcalNotice("Réglages iCal enregistrés.");
     } catch (error: any) {
       setIcalError(error.message);
     } finally {
@@ -9033,6 +9035,28 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
                       <option value="0">Non</option>
                     </select>
                   </label>
+                  <div className="field">
+                    <div>
+                      <label htmlFor="ical-mark-new-reservations">Signaler les nouveaux séjours iCal « À vérifier »</label>
+                      <HelpPopover label="Vérification des nouveaux séjours iCal">
+                        Le statut sera ajouté aux séjours créés lors des prochaines synchronisations iCal.
+                      </HelpPopover>
+                    </div>
+                    <select
+                      id="ical-mark-new-reservations"
+                      value={cronDraft.mark_new_reservations_for_review ? "1" : "0"}
+                      onChange={(event) =>
+                        setCronDraft((previous) => ({
+                          ...previous,
+                          mark_new_reservations_for_review: event.target.value === "1",
+                        }))
+                      }
+                      disabled={savingCron}
+                    >
+                      <option value="1">Oui</option>
+                      <option value="0">Non</option>
+                    </select>
+                  </div>
                 </div>
                 <div className="actions" style={{ marginTop: 12 }}>
                   <button
@@ -9041,7 +9065,7 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
                     onClick={() => void saveCronConfig()}
                     disabled={savingCron || syncingIcal || loadingIcalPreview}
                   >
-                    {savingCron ? "Enregistrement..." : "Enregistrer le cron"}
+                    {savingCron ? "Enregistrement..." : "Enregistrer les réglages iCal"}
                   </button>
                   <button
                     type="button"

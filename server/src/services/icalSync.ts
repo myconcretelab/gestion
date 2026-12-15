@@ -7,13 +7,13 @@ import {
   stripIcalToVerifyMarker,
 } from "@contrats/shared";
 import prisma from "../db/prisma.js";
+import { getOrganizationId } from "./organizationContext.js";
 import { listBookingChannels } from "./bookingChannels.js";
 import { newReservationTouristTax } from "./touristTaxCollection.js";
 import { encodeJsonField } from "../utils/jsonFields.js";
 import { env } from "../config/env.js";
 import { appendImportLog, buildImportLogEntry, readImportLog } from "./importLog.js";
 import {
-  buildDefaultIcalCronConfig,
   mergeIcalCronConfig,
   readIcalCronConfig,
   writeIcalCronConfig,
@@ -836,7 +836,7 @@ export const previewIcalReservations = async (): Promise<IcalPreviewResult> => {
   return buildIcalPreviewResult(loaded);
 };
 
-const toCreatePayload = (reservation: IcalPreviewItem) => {
+const toCreatePayload = (reservation: IcalPreviewItem, markForReview: boolean) => {
   const dateEntree = parseIsoDateToUtc(reservation.date_entree);
   const dateSortie = parseIsoDateToUtc(reservation.date_sortie);
   if (!dateEntree || !dateSortie) {
@@ -862,7 +862,7 @@ const toCreatePayload = (reservation: IcalPreviewItem) => {
     source_paiement: resolveReservationSource(reservation),
     booking_source: reservation.booking_source,
     airbnb_url: reservation.airbnb_url,
-    commentaire: ICAL_TO_VERIFY_MARKER,
+    commentaire: markForReview ? ICAL_TO_VERIFY_MARKER : null,
     frais_optionnels_montant: 0,
     frais_optionnels_libelle: null,
     frais_optionnels_declares: false,
@@ -886,8 +886,7 @@ type PumpFollowUpRunner = () => Promise<{
   };
 }>;
 
-let activeSyncPromise: Promise<IcalSyncResult> | null = null;
-let cronConfig: IcalCronConfig = readIcalCronConfig(buildDefaultIcalCronConfig());
+const activeSyncPromises = new Map<string, Promise<IcalSyncResult>>();
 let pumpFollowUpRunner: PumpFollowUpRunner = async () => {
   const { runPumpCronImport } = await import("./pumpCron.js");
   return runPumpCronImport("pump-ical-follow-up");
@@ -932,8 +931,8 @@ const buildPumpFollowUpMessage = (summary: {
 }) =>
   `Pump relancé: ${summary.created_count} création(s), ${summary.updated_count} mise(s) à jour, ${summary.skipped_count} ignorée(s), ${summary.pump.reservation_count} réservation(s) vues côté Pump.`;
 
-const runPumpFollowUpIfNeeded = async (result: IcalSyncResult): Promise<IcalSyncResult> => {
-  if (!cronConfig.auto_run_pump_for_new_airbnb_ical) {
+const runPumpFollowUpIfNeeded = async (result: IcalSyncResult, enabled: boolean): Promise<IcalSyncResult> => {
+  if (!enabled) {
     return result;
   }
 
@@ -1135,7 +1134,7 @@ const syncMissingReservationsToVerify = async (loaded: Awaited<ReturnType<typeof
   return { marked_count, cleared_count, deleted_count, deleted_items };
 };
 
-const runSync = async (): Promise<IcalSyncResult> => {
+const runSync = async (markNewReservationsForReview: boolean): Promise<IcalSyncResult> => {
   const loaded = await loadParsedIcalReservations(true);
   const preview = await buildIcalPreviewResult(loaded);
   let created_count = 0;
@@ -1156,7 +1155,12 @@ const runSync = async (): Promise<IcalSyncResult> => {
   for (const item of preview.reservations) {
     if (item.status === "new") {
       const touristTax = await newReservationTouristTax(item.gite_id, item.final_source);
-      await prisma.reservation.create({ data: { ...toCreatePayload(item), options: encodeJsonField(touristTax ? { tourist_tax: touristTax } : {}) } });
+      await prisma.reservation.create({
+        data: {
+          ...toCreatePayload(item, markNewReservationsForReview),
+          options: encodeJsonField(touristTax ? { tourist_tax: touristTax } : {}),
+        },
+      });
       created_count += 1;
       inserted_items.push({
         giteName: item.gite_nom,
@@ -1223,12 +1227,14 @@ const runSync = async (): Promise<IcalSyncResult> => {
     inserted_items,
     updated_items,
     deleted_items,
-    to_verify_marked_count: toVerifySync.marked_count,
+    to_verify_marked_count: toVerifySync.marked_count + (markNewReservationsForReview ? created_count : 0),
     to_verify_cleared_count: toVerifySync.cleared_count,
   };
 };
 
 export const syncIcalReservations = async (options?: SyncOptions): Promise<IcalSyncResult> => {
+  const organizationId = getOrganizationId();
+  const activeSyncPromise = activeSyncPromises.get(organizationId);
   if (activeSyncPromise) return activeSyncPromise;
 
   // The in-process promise protects concurrent HTTP requests. The lock file
@@ -1244,10 +1250,11 @@ export const syncIcalReservations = async (options?: SyncOptions): Promise<IcalS
     throw error;
   }
 
-  activeSyncPromise = (async () => {
+  const syncPromise = (async () => {
     try {
-      const synced = await runSync();
-      const result = await runPumpFollowUpIfNeeded(synced);
+      const config = readIcalCronConfig();
+      const synced = await runSync(config.mark_new_reservations_for_review);
+      const result = await runPumpFollowUpIfNeeded(synced, config.auto_run_pump_for_new_airbnb_ical);
 
       if (options?.log_source) {
         try {
@@ -1300,15 +1307,16 @@ export const syncIcalReservations = async (options?: SyncOptions): Promise<IcalS
       throw error;
     }
   })().finally(() => {
-    activeSyncPromise = null;
+    activeSyncPromises.delete(organizationId);
     releaseIcalCronLock();
   });
 
-  return activeSyncPromise;
+  activeSyncPromises.set(organizationId, syncPromise);
+  return syncPromise;
 };
 
 export const runAppLoadIcalSync = async (): Promise<IcalAutoSyncResponse> => {
-  if (!cronConfig.auto_sync_on_app_load) {
+  if (!readIcalCronConfig().auto_sync_on_app_load) {
     return {
       status: "skipped-disabled",
       summary: null,
@@ -1325,6 +1333,7 @@ export const runAppLoadIcalSync = async (): Promise<IcalAutoSyncResponse> => {
     };
   }
 
+  const activeSyncPromise = activeSyncPromises.get(getOrganizationId());
   if (activeSyncPromise) {
     const summary = await activeSyncPromise;
     return {
@@ -1368,10 +1377,9 @@ type ScheduledIcalSyncRun = {
 };
 
 export const runScheduledIcalSync = async (options?: { source?: "ical-cron" }): Promise<ScheduledIcalSyncRun> => {
-  cronConfig = readIcalCronConfig(buildDefaultIcalCronConfig());
   const source = options?.source ?? "ical-cron";
 
-  if (!cronConfig.enabled) {
+  if (!readIcalCronConfig().enabled) {
     return { status: "skipped-disabled", result: null };
   }
 
@@ -1416,12 +1424,12 @@ export const runScheduledIcalSync = async (options?: { source?: "ical-cron" }): 
 };
 
 export const updateIcalSyncCronConfig = async (patch: Partial<IcalCronConfig>) => {
-  cronConfig = mergeIcalCronConfig(cronConfig, patch);
-  writeIcalCronConfig(cronConfig);
-  return cronConfig;
+  const config = mergeIcalCronConfig(readIcalCronConfig(), patch);
+  writeIcalCronConfig(config);
+  return config;
 };
 
-export const getIcalSyncCronConfig = () => cronConfig;
+export const getIcalSyncCronConfig = () => readIcalCronConfig();
 
 export const setPumpFollowUpRunnerForTests = (runner: PumpFollowUpRunner | null) => {
   pumpFollowUpRunner =
@@ -1434,10 +1442,10 @@ export const setPumpFollowUpRunnerForTests = (runner: PumpFollowUpRunner | null)
 
 export const getIcalCronState = (): IcalCronState => {
   const persistedState = readIcalCronRunState();
-  const running = persistedState.running || Boolean(activeSyncPromise);
+  const running = persistedState.running || activeSyncPromises.has(getOrganizationId());
 
   return {
-    config: cronConfig,
+    config: getIcalSyncCronConfig(),
     scheduler: "external",
     running,
     last_run_at: persistedState.last_run_at,

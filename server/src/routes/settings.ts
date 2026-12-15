@@ -193,6 +193,7 @@ const cronConfigSchema = z
     enabled: z.boolean(),
     auto_sync_on_app_load: z.boolean().optional(),
     auto_run_pump_for_new_airbnb_ical: z.boolean().optional(),
+    mark_new_reservations_for_review: z.boolean().optional(),
   })
   .passthrough()
   .transform(
@@ -201,6 +202,7 @@ const cronConfigSchema = z
       auto_sync_on_app_load: payload.auto_sync_on_app_load ?? false,
       auto_run_pump_for_new_airbnb_ical:
         payload.auto_run_pump_for_new_airbnb_ical ?? false,
+      mark_new_reservations_for_review: payload.mark_new_reservations_for_review ?? false,
     }),
   );
 const cronImportSchema = z.union([

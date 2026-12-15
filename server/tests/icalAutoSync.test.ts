@@ -537,6 +537,7 @@ test("syncIcalReservations relance Pump apres creation Airbnb si l'option est ac
       enabled: true,
       auto_sync_on_app_load: false,
       auto_run_pump_for_new_airbnb_ical: true,
+      mark_new_reservations_for_review: true,
     });
     setPumpFollowUpRunnerForTests(async () => {
       pumpTriggerCount += 1;
@@ -569,6 +570,7 @@ test("syncIcalReservations relance Pump apres creation Airbnb si l'option est ac
     const result = await syncIcalReservations();
 
     assert.equal(result.created_count, 1);
+    assert.equal(result.to_verify_marked_count, 1);
     assert.equal(pumpTriggerCount, 1);
     assert.equal(result.pump_follow_up?.status, "success");
     assert.equal(result.pump_follow_up?.updated_count, 1);
@@ -598,6 +600,7 @@ test("syncIcalReservations ne relance pas Pump si la creation iCal n'est pas Air
       enabled: true,
       auto_sync_on_app_load: false,
       auto_run_pump_for_new_airbnb_ical: true,
+      mark_new_reservations_for_review: false,
     });
     setPumpFollowUpRunnerForTests(async () => {
       pumpTriggerCount += 1;
@@ -616,7 +619,10 @@ test("syncIcalReservations ne relance pas Pump si la creation iCal n'est pas Air
     prisma.icalSource.findMany = async () => createSourceWithType("Virement");
     prisma.reservation.findFirst = async () => null;
     prisma.reservation.findMany = async () => [];
-    prisma.reservation.create = async ({ data }: any) => ({ id: "reservation-2", ...data });
+    prisma.reservation.create = async ({ data }: any) => {
+      assert.equal(data.commentaire, null);
+      return { id: "reservation-2", ...data };
+    };
     global.fetch = (async () =>
       ({
         ok: true,
@@ -627,6 +633,7 @@ test("syncIcalReservations ne relance pas Pump si la creation iCal n'est pas Air
     const result = await syncIcalReservations();
 
     assert.equal(result.created_count, 1);
+    assert.equal(result.to_verify_marked_count, 0);
     assert.equal(pumpTriggerCount, 0);
     assert.equal(result.pump_follow_up, undefined);
   } finally {

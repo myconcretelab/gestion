@@ -7,6 +7,7 @@ export type IcalCronConfig = {
   enabled: boolean;
   auto_sync_on_app_load: boolean;
   auto_run_pump_for_new_airbnb_ical: boolean;
+  mark_new_reservations_for_review: boolean;
 };
 
 const settingsFile = () => organizationDataPath("ical-cron-settings.json");
@@ -26,6 +27,7 @@ export const buildDefaultIcalCronConfig = (): IcalCronConfig => ({
   enabled: env.ICAL_SYNC_ENABLED,
   auto_sync_on_app_load: false,
   auto_run_pump_for_new_airbnb_ical: false,
+  mark_new_reservations_for_review: false,
 });
 
 type IcalCronConfigInput = Partial<IcalCronConfig> & {
@@ -41,6 +43,10 @@ export const normalizeIcalCronConfig = (input: IcalCronConfigInput, fallback: Ic
   auto_run_pump_for_new_airbnb_ical: toBoolean(
     input.auto_run_pump_for_new_airbnb_ical,
     fallback.auto_run_pump_for_new_airbnb_ical
+  ),
+  mark_new_reservations_for_review: toBoolean(
+    input.mark_new_reservations_for_review,
+    fallback.mark_new_reservations_for_review,
   ),
 });
 

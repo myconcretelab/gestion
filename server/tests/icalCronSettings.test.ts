@@ -1,9 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mergeIcalCronConfig, normalizeIcalCronConfig, type IcalCronConfig } from "../src/services/icalCronSettings.ts";
+import {
+  buildDefaultIcalCronConfig,
+  mergeIcalCronConfig,
+  normalizeIcalCronConfig,
+  type IcalCronConfig,
+} from "../src/services/icalCronSettings.ts";
 
 test("la config iCal legacy est reduite au simple flag enabled", () => {
   const fallback: IcalCronConfig = {
+    ...buildDefaultIcalCronConfig(),
     enabled: true,
     auto_sync_on_app_load: true,
     auto_run_pump_for_new_airbnb_ical: true,
@@ -24,6 +30,7 @@ test("la config iCal legacy est reduite au simple flag enabled", () => {
     enabled: false,
     auto_sync_on_app_load: true,
     auto_run_pump_for_new_airbnb_ical: true,
+    mark_new_reservations_for_review: false,
   });
 });
 
@@ -32,6 +39,7 @@ test("mergeIcalCronConfig conserve l'activation et l'auto-import", () => {
     enabled: true,
     auto_sync_on_app_load: false,
     auto_run_pump_for_new_airbnb_ical: false,
+    mark_new_reservations_for_review: true,
   };
 
   const config = mergeIcalCronConfig(current, {
@@ -44,5 +52,6 @@ test("mergeIcalCronConfig conserve l'activation et l'auto-import", () => {
     enabled: false,
     auto_sync_on_app_load: true,
     auto_run_pump_for_new_airbnb_ical: true,
+    mark_new_reservations_for_review: true,
   });
 });
