@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { DayPicker, type DateRange } from "@daypicker/react";
 import { fr } from "@daypicker/react/locale";
 import { Link } from "react-router-dom";
+import { stripIcalToVerifyMarker } from "@contrats/shared";
 import "@daypicker/react/style.css";
 import { apiFetch, formatApiErrorMessage, isAbortError } from "../utils/api";
 import { getGiteColor } from "../utils/giteColors";
@@ -1906,13 +1907,14 @@ const OperationsPrintPage = () => {
                         {showComments || showPhones ? (
                           <td className="operations-table__information-cell">
                             {stays.map(({ reservation }) => {
-                              const hasInformation = (showPhones && reservation.telephone) || (showComments && reservation.commentaire);
+                              const note = stripIcalToVerifyMarker(reservation.commentaire);
+                              const hasInformation = (showPhones && reservation.telephone) || (showComments && note);
                               if (!hasInformation) return null;
                               return (
                                 <div key={reservation.id} className="operations-stay-information">
                                   {isRotation ? <strong>{reservation.hote_nom}</strong> : null}
                                   {showPhones && reservation.telephone ? <span>{reservation.telephone}</span> : null}
-                                  {showComments && reservation.commentaire ? <span>{reservation.commentaire}</span> : null}
+                                  {showComments && note ? <span>{note}</span> : null}
                                 </div>
                               );
                             })}

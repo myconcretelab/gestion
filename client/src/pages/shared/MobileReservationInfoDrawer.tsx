@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useId, useState, type ComponentProps } from "react";
-import { getBookingSource } from "@contrats/shared";
+import { getBookingSource, stripIcalToVerifyMarker } from "@contrats/shared";
 import { canCurrentUserViewAmounts, canCurrentUserWritePage } from "../../utils/auth";
 import { ReservationPaymentDetails, ReservationPaymentTile } from "./ReservationPaymentSummary";
 import { formatEuro } from "../../utils/format";
@@ -83,7 +83,7 @@ const MobileReservationInfoDrawer = ({
         ) : <ReservationPaymentDetails reservation={reservation}
           detailsId={paymentDetailsId} monthlyTotal={total} onChangeSource={onToggleSource}
           onUpdated={(payment_tracking, booking_source) => setLocalUpdate({ id: reservation.id, payment_tracking, booking_source })} /> : null}
-        note={reservation.commentaire}
+        note={stripIcalToVerifyMarker(reservation.commentaire)}
         paymentAction={canSharePayment ? <button type="button" className="mobile-reservation-actions__payment-link"
           aria-label="Envoyer un lien de paiement Stripe" onClick={() => setPaymentLinkOpen(true)}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3" /><path d="M3 10h18M7 15h3" /></svg>

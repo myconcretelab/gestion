@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, ty
 import { Link, useLocation } from "react-router-dom";
 import type { HeaderNavItem } from "./HeaderNavigation";
 import type { SettingsMenuItem } from "./pages/settings/settingsNavigation";
+import { RECENT_RESERVATIONS_HREF } from "./utils/recentImportsBadge";
 
 const paths = {
   home: "M3 10 12 3l9 7v11H3V10Zm6 11v-7h6v7",
@@ -208,12 +209,14 @@ export function DockNavigation({ brand, headerActionsRef, items, settingsMenu, r
       })}</div>
       {selected ? <div id="nav-dock-flyout" ref={panelRef} className="nav-dock__flyout" style={position} role="group" aria-labelledby="nav-dock-flyout-title">
         <div className="nav-dock__heading">
-          <strong id="nav-dock-flyout-title">
-            {selected.label}
-            {selected.id === "stays" && reservationCount > 0 ? (
-              <span className="nav-badge" aria-label={reservationBadgeLabel} title={reservationBadgeLabel}>{reservationCount}</span>
+          <div className="nav-dock__heading-title">
+            <strong id="nav-dock-flyout-title">{selected.label}</strong>
+            {selected.id === "stays" && reservationCount > 0 && selected.destinations.some((item) => item.to === "/reservations") ? (
+              <Link to={RECENT_RESERVATIONS_HREF} className="nav-badge nav-dock__recent-link"
+                aria-label={`Voir les imports récents · ${reservationBadgeLabel}`}
+                title={reservationBadgeLabel} onClick={() => setOpen(null)}>{reservationCount}</Link>
             ) : null}
-          </strong>
+          </div>
           <button type="button" className="nav-dock__close" aria-label="Fermer le menu" onClick={() => closePanel(selected.id)}><Icon name="close" /></button>
         </div>
         {selected.id === "account" && userName ? <div className="nav-dock__profile"><strong>{userName}</strong>{userTitle ? <span>{userTitle}</span> : null}</div> : null}

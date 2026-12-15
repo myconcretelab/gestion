@@ -330,6 +330,128 @@ createRoot(document.getElementById("root")).render(React.createElement(BrowserRo
     }
     await page.close();
   }
+
+  const appOrigin = process.env.RESERVATIONS_TEST_URL ?? vite.resolvedUrls.local[0];
+  for (const width of [1440, 390]) {
+    const page = await browser.newPage({ viewport: { width, height: 800 } });
+    page.setDefaultTimeout(10_000);
+    await page.clock.setFixedTime(new Date("2026-12-15T12:00:00Z"));
+    const ordinary = { ...stay, id: "ordinary", hote_nom: "Séjour saisi manuellement" };
+    const imported = {
+      ...stay,
+      id: "recent-ical",
+      hote_nom: "Voyageur iCal",
+      createdAt: "2026-12-15T10:00:00Z",
+      origin_system: "ical",
+      commentaire: "[ICAL_TO_VERIFY]\nNote à conserver",
+    };
+    const nextYear = {
+      ...imported,
+      id: "next-year-import",
+      hote_nom: "Voyageur de l’année suivante",
+      date_entree: "2027-12-30",
+      date_sortie: "2028-01-03",
+      commentaire: null,
+    };
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    let verificationRequests = 0;
+    await page.route("**/api/**", async (route) => {
+      const { pathname, searchParams } = new URL(route.request().url());
+      let body;
+      switch (pathname) {
+        case "/api/auth/session":
+          body = { required: true, authenticated: true, user: {
+            id: "test", displayName: "Compte de test", status: "owner", roles: ["owner"],
+            permissions: { isOwner: true, canViewAmounts: true, canWrite: true },
+          } };
+          break;
+        case "/api/installation/public-config":
+          body = { setupComplete: true, organization: { tradeName: "Séjours" }, modules: { reservations: true } };
+          break;
+        case "/api/reservations/recent-imports/count":
+          body = { count: 2 };
+          break;
+        case "/api/reservations":
+          if (searchParams.get("recentImports") === "1") {
+            assert.equal(searchParams.has("from") || searchParams.has("to"), false);
+            body = [imported, nextYear];
+          } else {
+            const from = searchParams.get("from");
+            const to = searchParams.get("to");
+            const search = searchParams.get("q")?.toLowerCase() ?? "";
+            body = [imported, ordinary].filter((row) =>
+              row.hote_nom.toLowerCase().includes(search) && from <= row.date_sortie && to >= row.date_entree);
+          }
+          break;
+        case "/api/reservations/recent-ical":
+          body = imported;
+          break;
+        case "/api/reservations/recent-ical/ical-verification":
+          assert.equal(route.request().method(), "PATCH");
+          assert.equal(route.request().postData(), null);
+          verificationRequests++;
+          if (verificationRequests === 1)
+            return route.fulfill({ status: 409, json: { error: "Le commentaire a changé. Réessayez." } });
+          imported.commentaire = "Note à conserver";
+          body = { commentaire: imported.commentaire };
+          break;
+        case "/api/gites":
+          body = [gite];
+          break;
+        case "/api/reservations/years":
+          body = [2026, 2027, 2028];
+          break;
+        case "/api/settings/source-colors":
+          body = { colors: {} };
+          break;
+        default:
+          body = [];
+      }
+      return route.fulfill({ json: body });
+    });
+
+    await page.goto(new URL("/reservations", appOrigin).href);
+    await page.getByRole("button", { name: "Séjours", exact: true }).click();
+    const recentLink = page.getByRole("link", { name: /^Voir les imports récents/ });
+    assert.equal(await recentLink.textContent(), "2");
+    await recentLink.click();
+    await page.getByRole("heading", { name: /Imports des dernières 24 heures/ }).waitFor();
+    await page.getByRole("link", { name: nextYear.hote_nom }).waitFor();
+    assert.equal(await page.getByText(ordinary.hote_nom, { exact: true }).count(), 0);
+
+    const traveller = page.getByRole("link", { name: imported.hote_nom, exact: true }).first();
+    await traveller.click();
+    const dialog = page.getByRole("dialog", { name: "Réservation", exact: true });
+    const verify = dialog.getByRole("button", { name: "Marquer comme vérifiée" });
+    await verify.click();
+    await dialog.getByRole("alert").getByText(/Le commentaire a changé/).waitFor();
+    await verify.click();
+    await dialog.getByRole("status").getByText("Réservation marquée comme vérifiée.").waitFor();
+    assert.equal(await dialog.getByLabel("Notes").inputValue(), "Note à conserver");
+    assert.equal(verificationRequests, 2);
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal(new URL(page.url()).search, "?recentImports=1");
+    await page.getByText("À vérifier", { exact: true }).waitFor({ state: "hidden" });
+
+    await page.getByRole("link", { name: "Toutes les réservations" }).click();
+    const search = page.getByRole("textbox", { name: /Recherche \(hôte/ });
+    await search.fill("Voyageur iCal");
+    await traveller.scrollIntoViewIfNeeded();
+    const before = await page.evaluate(() => window.scrollY);
+    await traveller.focus();
+    await traveller.press("Enter");
+    await dialog.getByLabel("Notes").waitFor();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    assert.equal(await search.inputValue(), "Voyageur iCal");
+    assert.equal(await traveller.evaluate((element) => document.activeElement === element), true);
+    assert.ok(Math.abs((await page.evaluate(() => window.scrollY)) - before) <= 1);
+    assert.deepEqual(errors, []);
+    console.log(`Imports récents, vérification iCal et retour au tableau vérifiés à ${width} px`);
+    await page.close();
+  }
 } finally {
   await browser?.close();
   await vite?.close();

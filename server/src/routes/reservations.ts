@@ -2,7 +2,14 @@ import { blockingGiteWhere, buildAvailabilityLinksByGite, giteAvailabilityLinkSe
 import { assertNoContractOption, lockBookingGite } from "../modules/bookingPayments/locking.js";
 import reportAllocationRouter from "../modules/finance/reports/allocationRoutes.js";
 import reservationPaymentsRouter from "./reservationPayments.js";
-import { getBookingSource, OTA_OPTION_KEYS } from "@contrats/shared";
+import {
+  getBookingSource,
+  hasIcalToVerifyMarker,
+  OTA_OPTION_KEYS,
+  RECENT_IMPORTED_RESERVATION_ORIGINS,
+  RECENT_IMPORTED_RESERVATION_WINDOW_MS,
+  stripIcalToVerifyMarker,
+} from "@contrats/shared";
 import { loadReservationPaymentTracking, setReservationBookingSource, hasRecordedPayments, moveRecordedPayments, assertReservationPaymentsDeletable } from "../modules/reservationPayments/ledger.js";
 import { reservationPaymentsForIds } from "../modules/bookingPayments/contracts.js";
 import { createTouristTaxStayForSource, applyTouristTaxCollection, parseTouristTaxSettings } from "@contrats/shared";
@@ -504,6 +511,11 @@ const makeUtcDate = (year: number, month: number, day: number) => {
   return date;
 };
 
+const recentReservationImportsWhere = (now = new Date()): Prisma.ReservationWhereInput => ({
+  origin_system: { in: [...RECENT_IMPORTED_RESERVATION_ORIGINS] },
+  createdAt: { gte: new Date(+now - RECENT_IMPORTED_RESERVATION_WINDOW_MS), lte: now },
+});
+
 const buildReservationListWhere = (query: Record<string, unknown>) => {
   const giteId = typeof query.giteId === "string" ? query.giteId : undefined;
   const yearRaw = typeof query.year === "string" ? Number(query.year) : undefined;
@@ -511,7 +523,7 @@ const buildReservationListWhere = (query: Record<string, unknown>) => {
   const fromRaw = typeof query.from === "string" ? query.from : undefined;
   const toRaw = typeof query.to === "string" ? query.to : undefined;
 
-  const where: any = {};
+  const where: Prisma.ReservationWhereInput = query.recentImports === "1" ? recentReservationImportsWhere() : {};
 
   if (giteId) {
     where.gite_id = giteId;
@@ -1839,15 +1851,13 @@ router.get("/years", async (_req, res, next) => {
 
 router.get("/recent-imports/count", async (_req, res, next) => {
   try {
-    const since = new Date(Date.now() - DAY_MS);
-    const count = await prisma.reservation.count({
-      where: {
-        origin_system: { in: ["ical", "pump", "booked"] },
-        createdAt: { gte: since },
-      },
+    const now = new Date();
+    const rows = await prisma.reservation.findMany({
+      where: recentReservationImportsWhere(now),
+      select: { id: true, stay_group_id: true },
     });
-
-    res.json({ count, since: since.toISOString() });
+    const count = new Set(rows.map((row) => row.stay_group_id || row.id)).size;
+    res.json({ count, since: new Date(+now - RECENT_IMPORTED_RESERVATION_WINDOW_MS).toISOString() });
   } catch (err) {
     next(err);
   }
@@ -1935,7 +1945,9 @@ router.get("/", async (req, res, next) => {
         gite: { select: reservationGiteSelect },
         placeholder: { select: reservationPlaceholderSelect },
       },
-      orderBy: [{ date_entree: "asc" }, { createdAt: "asc" }],
+      orderBy: req.query.recentImports === "1"
+        ? [{ createdAt: "desc" }, { id: "asc" }]
+        : [{ date_entree: "asc" }, { createdAt: "asc" }],
     });
 
     const filtered = q
@@ -2292,6 +2304,41 @@ router.get("/:id", async (req, res, next) => {
     return res.json(await hydrateReservationWithLinkedContract(reservation, reservationDocumentAccess(req, res.locals?.authenticatedAppUser)));
   } catch (err) {
     next(err);
+  }
+});
+
+router.patch("/:id/ical-verification", async (req, res, next) => {
+  const conflict = new Error("Le commentaire a changé. Réessayez pour vérifier la version actuelle.");
+  try {
+    const select = { id: true, stay_group_id: true, commentaire: true } as const;
+    const result = await prisma.$transaction(async (tx) => {
+      const reservation = await tx.reservation.findUnique({ where: { id: req.params.id }, select });
+      if (!reservation) return null;
+
+      const rows = reservation.stay_group_id
+        ? await tx.reservation.findMany({ where: { stay_group_id: reservation.stay_group_id }, select })
+        : [reservation];
+      const current = rows.find((row) => row.id === reservation.id);
+      if (!current) throw conflict;
+      let commentaire = current.commentaire;
+      for (const row of rows) {
+        if (!hasIcalToVerifyMarker(row.commentaire)) continue;
+        const cleaned = stripIcalToVerifyMarker(row.commentaire) || null;
+        const updated = await tx.reservation.updateMany({
+          where: { id: row.id, commentaire: row.commentaire },
+          data: { commentaire: cleaned },
+        });
+        if (!updated.count) throw conflict;
+        if (row.id === reservation.id) commentaire = cleaned;
+      }
+      return { commentaire };
+    });
+
+    if (!result) return res.status(404).json({ error: "Réservation introuvable" });
+    return res.json(result);
+  } catch (error) {
+    if (error === conflict) return res.status(409).json({ error: conflict.message });
+    next(error);
   }
 });
 

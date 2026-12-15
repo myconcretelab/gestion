@@ -11,6 +11,7 @@ import { RECENT_IMPORTED_RESERVATIONS_CREATED_EVENT } from "./utils/recentImport
 import type { ModuleKey, PublicInstallationConfig } from "./utils/installation";
 import { clearPushOnAccountChange, disableDeviceNotifications } from "./utils/pushNotifications";
 import { getReservationDialogRoute } from "./utils/reservationNavigation";
+import { notifyReservationsChanged } from "./utils/reservationUpdates";
 
 const GitesPage = lazy(() => import("./features/properties"));
 const ContratsListPage = lazy(() => import("./pages/ContratsListPage"));
@@ -22,6 +23,7 @@ const FacturesListPage = lazy(() => import("./pages/FacturesListPage"));
 const FactureFormPage = lazy(() => import("./pages/FactureFormPage"));
 const FactureDetailPage = lazy(() => import("./pages/FactureDetailPage"));
 const ReservationsPage = lazy(() => import("./features/reservations"));
+const RecentReservationsPage = lazy(() => import("./pages/RecentReservationsPage"));
 const BookingRequestsPage = lazy(() => import("./pages/BookingRequestsPage"));
 const BookingRequestDetailPage = lazy(() => import("./pages/BookingRequestDetailPage"));
 const MobileReservationEditorPage = lazy(() => import("./pages/MobileReservationEditorPage"));
@@ -939,6 +941,8 @@ const App = () => {
   }
 
   const reservationDialog = getReservationDialogRoute(location);
+  const pageLocation = reservationDialog?.background ?? location;
+  const recentReservations = new URLSearchParams(pageLocation.search).get("recentImports") === "1";
   const closeReservationDialog = () => {
     if (!reservationDialog) return;
     if (reservationDialog.canGoBack) navigate(-1);
@@ -985,7 +989,7 @@ const App = () => {
       />
       <main className="content">
         <Suspense fallback={<div className="card">Chargement...</div>}>
-          <Routes location={reservationDialog?.background ?? location}>
+          <Routes location={pageLocation}>
             <Route path="/" element={<Navigate to={visibleNavItems[0]?.to ?? "/aujourdhui"} replace />} />
             <Route path="/aujourdhui" element={<PageAccess allowed={canAccessPage("today")}><TodayPage
               currentUser={currentUser}
@@ -1011,7 +1015,9 @@ const App = () => {
             <Route path="/factures/:id/edition" element={<PageAccess allowed={canAccessPage("invoices")}><AmountsAccess allowed={canViewAmounts}><FactureFormPage /></AmountsAccess></PageAccess>} />
             <Route path="/factures/:id" element={<PageAccess allowed={canAccessPage("invoices")}><AmountsAccess allowed={canViewAmounts}><FactureDetailPage /></AmountsAccess></PageAccess>} />
             <Route path="/reservations/mobile" element={<PageAccess allowed={canAccessPage("reservations")}><MobileReservationEditorPage smsEnabled={moduleEnabled("sms")} /></PageAccess>} />
-            <Route path="/reservations" element={<PageAccess allowed={canAccessPage("reservations")}><ReservationsPage reportsEnabled={canAccessReports} /></PageAccess>} />
+            <Route path="/reservations" element={<PageAccess allowed={canAccessPage("reservations")}>
+              {recentReservations ? <RecentReservationsPage /> : <ReservationsPage reportsEnabled={canAccessReports} />}
+            </PageAccess>} />
             <Route path="/calendrier" element={<PageAccess allowed={canAccessPage("calendar")}><CalendrierPage smsEnabled={moduleEnabled("sms")} /></PageAccess>} />
             <Route path="/multicalendrier" element={<PageAccess allowed={canAccessCalendars}><MultiCalendarPage smsEnabled={moduleEnabled("sms")} /></PageAccess>} />
             <Route path="/planning-relais" element={<Navigate to="/taches" replace />} />
@@ -1054,7 +1060,12 @@ const App = () => {
             initialView={reservationDialog.view}
             smsEnabled={moduleEnabled("sms")}
             onClose={closeReservationDialog}
-            onDeleted={closeReservationDialog}
+            onSaved={notifyReservationsChanged}
+            onDeleted={() => {
+              notifyReservationsChanged();
+              void loadRecentImportedReservationsCount();
+              closeReservationDialog();
+            }}
           />
         </Suspense>
       )}

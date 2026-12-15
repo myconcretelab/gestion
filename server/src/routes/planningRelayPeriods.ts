@@ -1,5 +1,5 @@
 import { partialInputSchema } from "../utils/validation.js";
-import { planningOrganizationSchema } from "@contrats/shared";
+import { planningOrganizationSchema, stripIcalToVerifyMarker } from "@contrats/shared";
 import { readPlanningOrganization, validatePlanningOrganization, syncPlanningTemplates, applyPlanningCleaningAssignments } from "../services/planningOrganizations.js";
 import { loadPlanningInterventions, planningPublicPath, planningAudienceIsValid, planningDocumentHtml } from "../services/planningInterventions.js";
 import { generatePlanningPdf, generatePlanningPagePdf } from "../services/pdfService.js";
@@ -1210,7 +1210,7 @@ publicRouter.get("/:token", async (req, res, next) => {
       reservations: reservations.map((reservation) => ({
         ...reservation,
         telephone: period.show_phones ? reservation.telephone : null,
-        commentaire: period.show_comments ? reservation.commentaire : null,
+        commentaire: period.show_comments ? stripIcalToVerifyMarker(reservation.commentaire) || null : null,
         options: period.show_options ? sanitizePublicOptions(reservation.options) : {},
       })),
       generated_at: new Date().toISOString(),

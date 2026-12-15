@@ -88,7 +88,7 @@ const ReservationDetailsDrawer = ({
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener("keydown", trapFocus);
-      if (previous?.isConnected) previous.focus();
+      if (previous?.isConnected) previous.focus({ preventScroll: true });
     };
   }, [open]);
 

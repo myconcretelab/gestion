@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { ICAL_TO_VERIFY_MARKER } from "@contrats/shared";
 import type { NumericLike } from "./money.js";
 
 export const RESERVATION_ORIGIN_SYSTEMS = ["app", "what-today", "ical", "pump", "har", "csv", "legacy", "booked"] as const;
@@ -15,7 +16,6 @@ type ReservationOriginLike = {
 };
 
 const EXPORTABLE_ORIGINS = new Set<ReservationOriginSystem>(["app", "what-today", "booked"]);
-const ICAL_TO_VERIFY_MARKER = "[ICAL_TO_VERIFY]";
 const LEGACY_IMPORTED_SOURCES = new Set(["", "airbnb", "a definir", "adefinir", "abritel", "gitesdefrance", "homeexchange"]);
 
 const normalizeTextKey = (value: string) =>

@@ -1,7 +1,9 @@
-export const RECENT_IMPORTED_RESERVATIONS_CREATED_EVENT = "recent-imported-reservations-created";
-export const RECENT_IMPORTED_RESERVATION_WINDOW_MS = 24 * 60 * 60 * 1000;
+import { RECENT_IMPORTED_RESERVATION_ORIGINS, RECENT_IMPORTED_RESERVATION_WINDOW_MS } from "@contrats/shared";
 
-const RECENT_IMPORTED_RESERVATION_ORIGINS = new Set(["ical", "pump", "booked"]);
+export const RECENT_IMPORTED_RESERVATIONS_CREATED_EVENT = "recent-imported-reservations-created";
+export { RECENT_IMPORTED_RESERVATION_WINDOW_MS };
+export const RECENT_RESERVATIONS_HREF = "/reservations?recentImports=1";
+const recentImportOrigins = new Set<string>(RECENT_IMPORTED_RESERVATION_ORIGINS);
 
 type RecentImportedReservationsCreatedDetail = {
   createdCount: number;
@@ -17,7 +19,7 @@ export const isRecentImportedReservation = (
   nowMs = Date.now()
 ) => {
   if (!reservation) return false;
-  if (!RECENT_IMPORTED_RESERVATION_ORIGINS.has(String(reservation.origin_system ?? "").trim().toLowerCase())) {
+  if (!recentImportOrigins.has(String(reservation.origin_system ?? "").trim().toLowerCase())) {
     return false;
   }
 

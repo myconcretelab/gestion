@@ -1,5 +1,11 @@
 import ical from "node-ical";
-import { bookingChannelMatchKey, getBookingSource } from "@contrats/shared";
+import {
+  bookingChannelMatchKey,
+  getBookingSource,
+  hasIcalToVerifyMarker,
+  ICAL_TO_VERIFY_MARKER,
+  stripIcalToVerifyMarker,
+} from "@contrats/shared";
 import prisma from "../db/prisma.js";
 import { listBookingChannels } from "./bookingChannels.js";
 import { newReservationTouristTax } from "./touristTaxCollection.js";
@@ -64,7 +70,6 @@ const SOURCE_BY_NORMALIZED_KEY = new Map<string, string>([
 
 const DEFAULT_SOURCE = "A définir";
 const PLATFORM_SOURCES = new Set(["Airbnb", "Abritel", "Gites de France", "HomeExchange"]);
-const ICAL_TO_VERIFY_MARKER = "[ICAL_TO_VERIFY]";
 const AUTO_SYNC_GUARD_WINDOW_MS = 10 * 60 * 1000;
 const AUTO_SYNC_LOG_SOURCES = new Set(["ical-manual", "ical-cron", "ical-startup"]);
 
@@ -260,28 +265,6 @@ const normalizeSource = (rawType: string) => {
 
 const isPlatformSource = (value: string | null | undefined) =>
   typeof value === "string" && PLATFORM_SOURCES.has(normalizeSource(value));
-
-const hasIcalToVerifyMarker = (comment: string | null | undefined) => {
-  if (typeof comment !== "string") return false;
-  return comment
-    .split(/\r?\n/)
-    .some((line) => line.trim() === ICAL_TO_VERIFY_MARKER);
-};
-
-const stripIcalToVerifyMarker = (comment: string | null | undefined) => {
-  if (typeof comment !== "string") return "";
-  return comment
-    .split(/\r?\n/)
-    .filter((line) => line.trim() !== ICAL_TO_VERIFY_MARKER)
-    .join("\n")
-    .trim();
-};
-
-const mergeIcalToVerifyMarker = (comment: string | null | undefined, enabled: boolean) => {
-  const cleaned = stripIcalToVerifyMarker(comment);
-  if (!enabled) return cleaned || null;
-  return cleaned.length > 0 ? `${ICAL_TO_VERIFY_MARKER}\n${cleaned}` : ICAL_TO_VERIFY_MARKER;
-};
 
 const hasNonEmptyText = (value: string | null | undefined) => typeof value === "string" && value.trim().length > 0;
 
@@ -879,7 +862,7 @@ const toCreatePayload = (reservation: IcalPreviewItem) => {
     source_paiement: resolveReservationSource(reservation),
     booking_source: reservation.booking_source,
     airbnb_url: reservation.airbnb_url,
-    commentaire: null,
+    commentaire: ICAL_TO_VERIFY_MARKER,
     frais_optionnels_montant: 0,
     frais_optionnels_libelle: null,
     frais_optionnels_declares: false,

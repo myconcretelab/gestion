@@ -4,6 +4,8 @@ import { useNavigate } from "react-router-dom";
 import {
   createAutomaticTouristTaxStay as createTouristTaxStay,
   getBookingSource,
+  hasIcalToVerifyMarker,
+  stripIcalToVerifyMarker,
   isReservationPaymentTracking,
   type ReservationPaymentTracking,
 } from "@contrats/shared";
@@ -19,10 +21,12 @@ import { shiftCalendarDay } from "../../utils/multiCalendar";
 import { computeReservationOptionsPreview } from "../../utils/reservationOptions";
 import { getReservationPaymentSummary } from "../../utils/reservationPaymentSummary";
 import type { ReservationDialogView } from "../../utils/reservationNavigation";
+import { verifyIcalReservation } from "../../utils/reservationUpdates";
 import { buildSchoolHolidayDateSet, formatUtcDateKey, parseIsoDateUtc, type SchoolHoliday } from "../../utils/schoolHolidays";
 import { computeSeasonalReservationPrice, getGiteNightlyPriceSuggestions, hasSeasonalNightlyPrices } from "../../utils/seasonalReservationPricing";
 import type { Gite, Reservation, ReservationContractDocument } from "../../utils/types";
 import ReservationContractsSection from "./ReservationContractsSection";
+import HelpPopover from "./HelpPopover";
 import ReservationInvoiceSplitDrawer from "./ReservationInvoiceSplitDrawer";
 import ReservationDetailsDrawer from "./ReservationDetailsDrawer";
 import ReservationConfirmationSms from "./ReservationConfirmationSms";
@@ -91,6 +95,7 @@ export default function DesktopReservationDialog({
   const tabId = (tab: Tab) => `${formId}-tab-${tab}`;
   const panelId = (tab: Tab) => `${formId}-panel-${tab}`;
   const errorRef = useRef<HTMLDivElement>(null);
+  const noticeRef = useRef<HTMLParagraphElement>(null);
   const savingRef = useRef(false);
   const [selectedId, setSelectedId] = useState(initialReservationId);
   const [loaded, setLoaded] = useState<Reservation | null>(null);
@@ -106,6 +111,7 @@ export default function DesktopReservationDialog({
   const [retry, setRetry] = useState(0);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [verifying, setVerifying] = useState(false);
   const [paymentBusy, setPaymentBusy] = useState(false);
   const [commissionBusy, setCommissionBusy] = useState(false);
   const [invoiceSplitBusy, setInvoiceSplitBusy] = useState(false);
@@ -141,12 +147,14 @@ export default function DesktopReservationDialog({
       : recalculateReservationEditPrice({ ...draftInput, prix_par_nuit: getGiteNightlyPriceSuggestions(gite)[0] ?? 0 })
     : draftInput;
   const loading = !draft || (!creating && !reservation);
-  const busy = saving || deleting || paymentBusy || commissionBusy || invoiceSplitBusy;
+  const busy = saving || deleting || verifying || paymentBusy || commissionBusy || invoiceSplitBusy;
   const dirty = JSON.stringify(draftInput) !== JSON.stringify(initialDraft);
   const showAmounts = canCurrentUserViewAmounts();
   const canOpenReservation = canCurrentUserAccessPage("reservations");
   const canLoadGites = canCurrentUserAccessPage("gites");
-  const canEdit = canCurrentUserWritePage("reservations") && canLoadGites && showAmounts;
+  const canWriteReservation = canCurrentUserWritePage("reservations");
+  const canEdit = canWriteReservation && canLoadGites && showAmounts;
+  const needsIcalVerification = hasIcalToVerifyMarker(reservation?.commentaire);
   const canSeeContracts = showAmounts && canCurrentUserAccessPage("contracts");
   const canWriteContracts = canSeeContracts && canCurrentUserWritePage("contracts");
   const canSeeInvoices = showAmounts && canCurrentUserAccessPage("invoices");
@@ -466,6 +474,29 @@ export default function DesktopReservationDialog({
     }
   };
 
+  const markAsVerified = async () => {
+    if (!reservation || !needsIcalVerification || !canWriteReservation || busy || savingRef.current) return;
+    savingRef.current = true;
+    setVerifying(true);
+    setSaveError(null);
+    setNotice("");
+    try {
+      const { commentaire } = await verifyIcalReservation(reservation.id);
+      setLoaded((current) => current?.id === reservation.id ? { ...current, commentaire } : current);
+      const note = stripIcalToVerifyMarker(commentaire);
+      setDraft((current) => current && current.commentaire === initialDraft?.commentaire ? { ...current, commentaire: note } : current);
+      setInitialDraft((current) => current ? { ...current, commentaire: note } : current);
+      setNotice("Réservation marquée comme vérifiée.");
+      window.requestAnimationFrame(() => noticeRef.current?.focus({ preventScroll: true }));
+      onSaved?.({ ...reservation, commentaire });
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Impossible de marquer la réservation comme vérifiée.");
+    } finally {
+      savingRef.current = false;
+      setVerifying(false);
+    }
+  };
+
   const deleteReservation = async () => {
     if (!reservation || !onDeleted || !canEdit || busy || savingRef.current) return;
     if (!window.confirm(`Supprimer la réservation de ${reservation.hote_nom.trim() || "cet hôte"} ?`)) return;
@@ -663,7 +694,7 @@ export default function DesktopReservationDialog({
                   {saving ? "Enregistrement…" : creating ? "Créer la réservation" : "Enregistrer"}
                 </button>
               ) : null}
-              <p role="status">{notice || (dirty ? "Modifications non enregistrées." : "")}</p>
+              <p ref={noticeRef} tabIndex={-1} role="status">{notice || (dirty ? "Modifications non enregistrées." : "")}</p>
             </div>
           )
         }
@@ -726,6 +757,23 @@ export default function DesktopReservationDialog({
                 aria-labelledby={tabId("stay")}
                 hidden={activeTab !== "stay"}
               >
+                {needsIcalVerification && (
+                  <section className="reservation-dialog__section">
+                    <h3>
+                      À vérifier
+                      <HelpPopover label="Vérification iCal">
+                        Après avoir contrôlé les informations du séjour importé par iCal, marquez-le comme vérifié.
+                      </HelpPopover>
+                    </h3>
+                    {canWriteReservation && (
+                      <div>
+                        <button type="button" className="secondary" disabled={busy} onClick={() => void markAsVerified()}>
+                          {verifying ? "Vérification…" : "Marquer comme vérifiée"}
+                        </button>
+                      </div>
+                    )}
+                  </section>
+                )}
                 <ReservationStayFields
                   reservation={reservation}
                   draft={draft}

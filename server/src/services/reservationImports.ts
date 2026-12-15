@@ -1,3 +1,4 @@
+import { buildCommentWithIcalToVerifyMarker, hasIcalToVerifyMarker, stripIcalToVerifyMarker } from "@contrats/shared";
 import prisma from "../db/prisma.js";
 import { newReservationTouristTax } from "./touristTaxCollection.js";
 import { encodeJsonField } from "../utils/jsonFields.js";
@@ -183,9 +184,9 @@ const buildUpdateData = (existing: any, item: ReservationImportPreviewItem) => {
     data.source_paiement = item.source_type;
   }
 
-  const hasComment = hasMeaningfulImportedComment(existing.commentaire);
+  const hasComment = hasMeaningfulImportedComment(stripIcalToVerifyMarker(existing.commentaire));
   if (!hasComment && normalizedComment) {
-    data.commentaire = normalizedComment;
+    data.commentaire = buildCommentWithIcalToVerifyMarker(normalizedComment, hasIcalToVerifyMarker(existing.commentaire));
   }
 
   if (item.confirmation_code && !extractAirbnbConfirmationCode(existing.airbnb_url)) {

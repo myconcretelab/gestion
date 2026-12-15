@@ -6,10 +6,16 @@ import { useTimelineSchoolHolidays } from "../utils/useTimelineSchoolHolidays";
 import { useTimelineYearsData } from "../utils/useTimelineYearsData";
 import { useBookingSourceOptions } from "../utils/bookingSourceOptions";
 import { cleaningBillingSuffix } from "@contrats/shared";
-import { getBookingSource, type ReservationPaymentTracking } from "@contrats/shared";
+import {
+  buildCommentWithIcalToVerifyMarker,
+  getBookingSource,
+  hasIcalToVerifyMarker,
+  stripIcalToVerifyMarker,
+  type ReservationPaymentTracking,
+} from "@contrats/shared";
 import ReservationPaymentPopover from "./shared/ReservationPaymentPopover";
 import ReservationInvoiceSplitDrawer from "./shared/ReservationInvoiceSplitDrawer";
-import { canCurrentUserAccessPage, canCurrentUserViewAmounts } from "../utils/auth";
+import { canCurrentUserAccessPage, canCurrentUserViewAmounts, canCurrentUserWritePage } from "../utils/auth";
 import ReservationPaymentLinkDialog from "./shared/ReservationPaymentLinkDialog";
 import ReservationOnlinePayment from "./shared/ReservationOnlinePayment";
 import ReservationNightBadges, { useReservationNightSummaries } from "../features/finance/reports/ReservationNightBadges";
@@ -33,6 +39,8 @@ import { Link, useLocation } from "react-router-dom";
 import { OccupationGaugeDial } from "./statistics/components/OccupationGauge";
 import GiteTabs, { type GiteTabItem } from "./shared/GiteTabs";
 import ReservationDetailsDrawer from "./shared/ReservationDetailsDrawer";
+import ReservationLink from "./shared/ReservationLink";
+import { RESERVATIONS_CHANGED_EVENT, verifyIcalReservation } from "../utils/reservationUpdates";
 import ReservationContactFields from "./shared/ReservationContactFields";
 import ReservationEmailDialog from "./shared/ReservationEmailDialog";
 import ReservationOptionsEditor from "./shared/ReservationOptionsEditor";
@@ -279,7 +287,6 @@ const MONTHS = [
 ];
 
 const DEFAULT_RESERVATION_SOURCE = "A définir";
-const ICAL_TO_VERIFY_MARKER = "[ICAL_TO_VERIFY]";
 const UNKNOWN_HOST_NAME = "Hôte inconnu";
 const ALL_GITES_TAB = "all-gites";
 const UNASSIGNED_TAB = "unassigned";
@@ -390,28 +397,6 @@ const ReservationEmailIcon = () => (
     />
   </svg>
 );
-
-const hasIcalToVerifyMarker = (comment: string | null | undefined) => {
-  if (typeof comment !== "string") return false;
-  return comment
-    .split(/\r?\n/)
-    .some((line) => line.trim() === ICAL_TO_VERIFY_MARKER);
-};
-
-const stripIcalToVerifyMarker = (comment: string | null | undefined) => {
-  if (typeof comment !== "string") return "";
-  return comment
-    .split(/\r?\n/)
-    .filter((line) => line.trim() !== ICAL_TO_VERIFY_MARKER)
-    .join("\n")
-    .trim();
-};
-
-const buildCommentWithIcalToVerifyMarker = (comment: string, keepMarker: boolean) => {
-  const cleaned = stripIcalToVerifyMarker(comment).trim();
-  if (!keepMarker) return cleaned || null;
-  return cleaned.length > 0 ? `${ICAL_TO_VERIFY_MARKER}\n${cleaned}` : ICAL_TO_VERIFY_MARKER;
-};
 
 const resizeCommentTextarea = (element: HTMLTextAreaElement | null) => {
   if (!element) return;
@@ -1389,7 +1374,11 @@ const ReservationsPage = ({ reportsEnabled = true }: { reportsEnabled?: boolean 
   useEffect(() => {
     const changed = () => { void load(); loadStatistics(); };
     window.addEventListener("reservation:pricing-changed", changed);
-    return () => window.removeEventListener("reservation:pricing-changed", changed);
+    window.addEventListener(RESERVATIONS_CHANGED_EVENT, changed);
+    return () => {
+      window.removeEventListener("reservation:pricing-changed", changed);
+      window.removeEventListener(RESERVATIONS_CHANGED_EVENT, changed);
+    };
   }, [load, loadStatistics]);
 
   useEffect(() => {
@@ -2732,35 +2721,9 @@ const ReservationsPage = ({ reportsEnabled = true }: { reportsEnabled?: boolean 
   };
 
   const markReservationAsVerified = async (reservation: Reservation) => {
-    if (!hasIcalToVerifyMarker(reservation.commentaire)) return;
-
-    const rowId = reservation.id;
-    clearRowFeedback(rowId);
-
-    if (saveTimers.current[rowId]) {
-      window.clearTimeout(saveTimers.current[rowId]);
-      delete saveTimers.current[rowId];
-    }
-
-    const nextDraft: ReservationDraft = {
-      ...(draftsRef.current[rowId] ?? toDraft(reservation)),
-      commentaire: stripIcalToVerifyMarker(draftsRef.current[rowId]?.commentaire ?? reservation.commentaire),
-    };
-
-    setDrafts((previous) => ({
-      ...previous,
-      [rowId]: nextDraft,
-    }));
-
-    const saved = await persistExistingRow(rowId, nextDraft, {
-      optionsOverride: reservationOptionsRef.current[rowId],
-      keepIcalToVerifyMarker: false,
-    });
-
-    if (!saved) return;
-
-    clearDraft(rowId);
-    startSavedRowFade(rowId);
+    const { commentaire } = await verifyIcalReservation(reservation.id);
+    setReservations((previous) => previous.map((item) => item.id === reservation.id ? { ...item, commentaire } : item));
+    startSavedRowFade(reservation.id);
   };
 
   const splitReservationByMonth = async (reservation: Reservation) => {
@@ -5023,11 +4986,10 @@ const ReservationsPage = ({ reportsEnabled = true }: { reportsEnabled?: boolean 
                                   }}
                                 />
                               ) : (
-                                <button
-                                  type="button"
+                                <ReservationLink
+                                  reservationId={reservation.id}
                                   className="reservations-source-inline-trigger"
-                                  onClick={() => openInlineField(reservation, "hote_nom", inlineOccurrenceId)}
-                                  title="Modifier l'hôte"
+                                  title="Ouvrir la fiche de réservation"
                                 >
                                   <span className="reservations-host-inline">
                                     <span className="reservations-host-inline__name">{getEditableHostName(reservation.hote_nom)}</span>
@@ -5051,7 +5013,7 @@ const ReservationsPage = ({ reportsEnabled = true }: { reportsEnabled?: boolean 
                                       </span>
                                     ) : null}
                                   </span>
-                                </button>
+                                </ReservationLink>
                               )}
                             </td>
                             <td className="reservations-col-date">
@@ -5623,7 +5585,7 @@ const ReservationsPage = ({ reportsEnabled = true }: { reportsEnabled?: boolean 
                                   ariaLabel={`Actions pour la réservation de ${getEditableHostName(reservation.hote_nom)}`}
                                   context={getEditableHostName(reservation.hote_nom)}
                                   items={[
-                                    ...(isIcalToVerify ? [{
+                                    ...(isIcalToVerify && canCurrentUserWritePage("reservations") ? [{
                                       id: "verify", label: "Marquer comme vérifiée", icon: "check",
                                       description: 'Retirer le statut « À vérifier »',
                                       onSelect: () => { markReservationAsVerified(reservation).catch((err) => setError((err as Error).message)); },

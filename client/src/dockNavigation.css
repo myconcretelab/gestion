@@ -105,12 +105,19 @@ html[data-template] .app .topbar.topbar--dock {
   border-bottom: 1px solid var(--border);
   font-size: 1rem;
 }
-.nav-dock__heading strong {
+.nav-dock__heading-title {
   display: flex;
   flex: 1;
   align-items: center;
   gap: 8px;
 }
+.nav-dock__recent-link {
+  min-width: 24px;
+  min-height: 24px;
+  color: #fff;
+  text-decoration: none;
+}
+.nav-dock__recent-link:hover { text-decoration: underline; }
 .nav-dock__close {
   display: grid;
   place-items: center;

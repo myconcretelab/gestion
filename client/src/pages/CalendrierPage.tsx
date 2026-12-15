@@ -4,7 +4,7 @@ import MonthTimelineEdge from "./shared/MonthTimelineEdge";
 import { mergeTimelineRows, monthKey, monthKeyForDate, monthParts, monthsInRange, timelineMonthIsValid, timelineToday, type MonthRange } from "../utils/monthTimeline";
 import { useMonthTimeline } from "../utils/useMonthTimeline";
 import { useTimelineSchoolHolidays } from "../utils/useTimelineSchoolHolidays";
-import { getBookingSource, type ReservationPaymentTracking } from "@contrats/shared";
+import { getBookingSource, stripIcalToVerifyMarker, type ReservationPaymentTracking } from "@contrats/shared";
 import { reservationPaymentChanged } from "./shared/ReservationPaymentsEditor";
 import MobileReservationInfoDrawer from "./shared/MobileReservationInfoDrawer";
 import DesktopReservationDialog from "./shared/DesktopReservationDialog";
@@ -934,6 +934,7 @@ const CalendrierPage = ({ smsEnabled }: { smsEnabled: boolean }) => {
     if (!reservation) return null;
     return {
       reservation,
+      note: stripIcalToVerifyMarker(reservation.commentaire),
       month: calendarMonthsByKey.get(hoveredReservation.monthIndex) ?? null,
     };
   }, [calendarMonthsByKey, hoveredReservation, reservationsForGite]);
@@ -1730,8 +1731,8 @@ const CalendrierPage = ({ smsEnabled }: { smsEnabled: boolean }) => {
                   </strong>
                 </div>
                 <small>{bookingSources.label(getBookingSource(hoveredReservationDetails.reservation))}</small>
-                {hoveredReservationDetails.reservation.commentaire ? (
-                  <p className="calendar-stay__note">{hoveredReservationDetails.reservation.commentaire}</p>
+                {hoveredReservationDetails.note ? (
+                  <p className="calendar-stay__note">{hoveredReservationDetails.note}</p>
                 ) : null}
               </article>
             ) : (
@@ -1813,8 +1814,8 @@ const CalendrierPage = ({ smsEnabled }: { smsEnabled: boolean }) => {
                 <span>Origine</span>
                 <strong>{bookingSources.label(getBookingSource(hoveredReservationDetails.reservation))}</strong>
               </div>
-              {hoveredReservationDetails.reservation.commentaire ? (
-                <p className="calendar-floating-popover__note">{hoveredReservationDetails.reservation.commentaire}</p>
+              {hoveredReservationDetails.note ? (
+                <p className="calendar-floating-popover__note">{hoveredReservationDetails.note}</p>
               ) : null}
             </div>,
             document.body

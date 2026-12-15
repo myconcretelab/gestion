@@ -1,10 +1,14 @@
-import { createAutomaticTouristTaxStay, getBookingSource } from "@contrats/shared";
+import {
+  buildCommentWithIcalToVerifyMarker,
+  createAutomaticTouristTaxStay,
+  getBookingSource,
+  hasIcalToVerifyMarker,
+  stripIcalToVerifyMarker,
+} from "@contrats/shared";
 import { areReservationOptionsAllDeclared, computeReservationOptionsPreview, mergeReservationOptions } from "../../utils/reservationOptions";
 import type { ContratOptions, Gite, Reservation } from "../../utils/types";
 
 const money = (value: number) => Math.round(value * 100) / 100;
-const ICAL_MARKER = "[ICAL_TO_VERIFY]";
-const cleanComment = (value: string) => value.split(/\r?\n/).filter((line) => line.trim() !== ICAL_MARKER).join("\n").trim();
 
 export type ReservationEditDraft = Pick<Reservation,
   "hote_nom" | "date_entree" | "date_sortie" | "nb_adultes" | "nb_enfants_2_17" | "prix_par_nuit" | "prix_total"
@@ -77,7 +81,7 @@ export const createReservationEditDraft = (reservation: Reservation, gite: Gite 
     nb_enfants_2_17: reservation.nb_enfants_2_17 ?? 0,
     prix_par_nuit: reservation.prix_par_nuit,
     prix_total: reservation.prix_total,
-    commentaire: cleanComment(reservation.commentaire ?? ""),
+    commentaire: stripIcalToVerifyMarker(reservation.commentaire),
     options,
     price_driver: money(reservation.prix_par_nuit * reservation.nb_nuits) === reservation.prix_total ? "nightly" : "total",
     additionalFeesAmount,
@@ -119,8 +123,6 @@ export const buildReservationEditPayload = (draft: ReservationEditDraft, origina
     if (!Number.isInteger(value) || value < 0) throw new Error("Le nombre de voyageurs doit être un entier positif ou nul.");
   }
   const fees = reservationEditFees(draft, original, gite);
-  const keepMarker = (original?.commentaire ?? "").split(/\r?\n/).some((line) => line.trim() === ICAL_MARKER);
-  const comment = cleanComment(draft.commentaire);
   return {
     gite_id: draft.gite_id || null,
     placeholder_id: draft.gite_id ? null : original?.placeholder_id ?? null,
@@ -137,7 +139,7 @@ export const buildReservationEditPayload = (draft: ReservationEditDraft, origina
     prix_par_nuit: draft.prix_par_nuit,
     prix_total: draft.prix_total,
     price_driver: draft.price_driver,
-    commentaire: [keepMarker ? ICAL_MARKER : "", comment].filter(Boolean).join("\n") || null,
+    commentaire: buildCommentWithIcalToVerifyMarker(draft.commentaire, hasIcalToVerifyMarker(original?.commentaire)),
     frais_optionnels_montant: fees.amount,
     frais_optionnels_libelle: fees.label,
     frais_optionnels_declares: fees.declared,

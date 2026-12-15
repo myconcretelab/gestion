@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { ICAL_TO_VERIFY_MARKER } from "@contrats/shared";
 import prisma from "../src/db/prisma.ts";
 import {
   runAppLoadIcalSync,
@@ -554,7 +555,10 @@ test("syncIcalReservations relance Pump apres creation Airbnb si l'option est ac
     prisma.icalSource.findMany = async () => createActiveSource();
     prisma.reservation.findFirst = async () => null;
     prisma.reservation.findMany = async () => [];
-    prisma.reservation.create = async ({ data }: any) => ({ id: "reservation-1", ...data });
+    prisma.reservation.create = async ({ data }: any) => {
+      assert.equal(data.commentaire, ICAL_TO_VERIFY_MARKER);
+      return { id: "reservation-1", ...data };
+    };
     global.fetch = (async () =>
       ({
         ok: true,

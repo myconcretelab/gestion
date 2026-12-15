@@ -160,16 +160,20 @@ test("GET /reservations/:id expose le moyen des arrhes et conserve le total d'un
   }
 });
 
-test("GET /reservations/recent-imports/count inclut les réservations Booked", async () => {
+test("les imports récents utilisent la même fenêtre pour la liste et le compteur", async () => {
   const prismaModule = await import("../src/db/prisma.ts");
   const prisma = prismaModule.default as any;
-  const originalCount = prisma.reservation.count;
-  let countWhere: any = null;
+  const originalFindMany = prisma.reservation.findMany;
+  const queries: any[] = [];
 
   try {
-    prisma.reservation.count = async ({ where }: any) => {
-      countWhere = where;
-      return 4;
+    prisma.reservation.findMany = async (query: any) => {
+      queries.push(query);
+      return query.select ? [
+        { id: "first", stay_group_id: "shared-stay" },
+        { id: "second", stay_group_id: "shared-stay" },
+        { id: "standalone", stay_group_id: null },
+      ] : [];
     };
 
     const reservationsRouterModule = await import("../src/routes/reservations.ts");
@@ -189,11 +193,84 @@ test("GET /reservations/recent-imports/count inclut les réservations Booked", a
 
     assert.equal(nextError, null);
     assert.equal(response.statusCode, 200);
-    assert.equal((response.body as any).count, 4);
-    assert.deepEqual(countWhere.origin_system, { in: ["ical", "pump", "booked"] });
-    assert.ok(countWhere.createdAt.gte instanceof Date);
+    assert.equal((response.body as any).count, 2);
+
+    const listResponse = createMockResponse();
+    const list = getRouteHandler(reservationsRouterModule.default, "get", "/");
+    await list({ query: { recentImports: "1" } }, listResponse, (err) => { throw err; });
+    assert.deepEqual(listResponse.body, []);
+    assert.deepEqual(queries[1].orderBy, [{ createdAt: "desc" }, { id: "asc" }]);
+    for (const { where } of queries) {
+      assert.deepEqual(where.origin_system, { in: ["ical", "pump", "booked"] });
+      assert.equal(+where.createdAt.lte - +where.createdAt.gte, 24 * 60 * 60 * 1000);
+      assert.equal("date_entree" in where, false);
+      assert.equal("date_sortie" in where, false);
+    }
   } finally {
-    prisma.reservation.count = originalCount;
+    prisma.reservation.findMany = originalFindMany;
+  }
+});
+
+test("PATCH /reservations/:id/ical-verification retire uniquement les marqueurs du séjour", async () => {
+  const prisma = (await import("../src/db/prisma.ts")).default as any;
+  const originalTransaction = prisma.$transaction;
+  const notes = new Map([
+    ["r1", "[ICAL_TO_VERIFY]\nNote du premier segment"],
+    ["r2", "[ICAL_TO_VERIFY]\nNote du second segment"],
+    ["r3", "Texte avec [ICAL_TO_VERIFY] au milieu"],
+  ]);
+  const data = (id: string) => notes.has(id) ? { id, stay_group_id: "stay-1", commentaire: notes.get(id) } : null;
+  const updates: Array<{ id: string; commentaire: string | null }> = [];
+  let concurrentEdit = false;
+
+  try {
+    prisma.$transaction = async (run: any) => {
+      const before = new Map(notes);
+      try {
+        return await run({ reservation: {
+          findUnique: async ({ where }: any) => data(where.id),
+          findMany: async ({ where }: any) => {
+            assert.deepEqual(where, { stay_group_id: "stay-1" });
+            return [...notes.keys()].map(data);
+          },
+          updateMany: async ({ where, data }: any) => {
+            assert.equal(where.commentaire, notes.get(where.id));
+            assert.deepEqual(Object.keys(data), ["commentaire"]);
+            if (concurrentEdit && where.id === "r2") return { count: 0 };
+            notes.set(where.id, data.commentaire);
+            updates.push({ id: where.id, commentaire: data.commentaire });
+            return { count: 1 };
+          },
+        } });
+      } catch (error) {
+        for (const [id, note] of before) notes.set(id, note);
+        throw error;
+      }
+    };
+    const router = (await import("../src/routes/reservations.ts")).default;
+    const verify = getRouteHandler(router, "patch", "/:id/ical-verification");
+    const call = async (id: string) => {
+      const response = createMockResponse();
+      await verify({ params: { id } }, response, (error) => { throw error; });
+      return response;
+    };
+
+    concurrentEdit = true;
+    assert.equal((await call("r1")).statusCode, 409);
+    assert.equal(notes.get("r1"), "[ICAL_TO_VERIFY]\nNote du premier segment");
+    concurrentEdit = false;
+    updates.length = 0;
+    assert.deepEqual((await call("r1")).body, { commentaire: "Note du premier segment" });
+    assert.deepEqual(updates, [
+      { id: "r1", commentaire: "Note du premier segment" },
+      { id: "r2", commentaire: "Note du second segment" },
+    ]);
+    assert.equal(notes.get("r3"), "Texte avec [ICAL_TO_VERIFY] au milieu");
+    assert.deepEqual((await call("r1")).body, { commentaire: "Note du premier segment" });
+    assert.equal(updates.length, 2);
+    assert.equal((await call("absente")).statusCode, 404);
+  } finally {
+    prisma.$transaction = originalTransaction;
   }
 });
 
