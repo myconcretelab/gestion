@@ -1,0 +1,30 @@
+.reservation-follow-up .reservation-follow-up__heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0 0;
+}
+
+.reservation-follow-up__list {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reservation-follow-up__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content minmax(6rem, max-content);
+  align-items: center;
+  gap: 6px 20px;
+  border-top: 1px solid var(--border);
+  padding: 12px 0;
+  overflow-wrap: anywhere;
+}
+
+.reservation-follow-up__row a { font-weight: 700; }
+.reservation-follow-up__row p { color: var(--muted); margin: 4px 0 0; }
+.reservation-follow-up__row .reservations-current-pill { justify-self: start; }
+
+@media (max-width: 600px) {
+  .reservation-follow-up__row { grid-template-columns: minmax(0, 1fr); }
+}

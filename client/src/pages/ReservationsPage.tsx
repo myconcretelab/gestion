@@ -39,6 +39,7 @@ import { Link, useLocation } from "react-router-dom";
 import { OccupationGaugeDial } from "./statistics/components/OccupationGauge";
 import GiteTabs, { type GiteTabItem } from "./shared/GiteTabs";
 import ReservationDetailsDrawer from "./shared/ReservationDetailsDrawer";
+import ReservationFilterLinks from "./shared/ReservationFilterLinks";
 import ReservationLink from "./shared/ReservationLink";
 import { RESERVATIONS_CHANGED_EVENT, verifyIcalReservation } from "../utils/reservationUpdates";
 import ReservationContactFields from "./shared/ReservationContactFields";
@@ -4237,7 +4238,10 @@ const ReservationsPage = ({ reportsEnabled = true }: { reportsEnabled?: boolean 
       <div className="card">
         <div className="section-title">Réservations</div>
 
-        <GiteTabs activeId={activeTab} items={reservationTabItems} onChange={handleTabChange} sticky />
+        <div className="reservations-tabs--sticky reservations-list-tools">
+          <ReservationFilterLinks activeFilter={null} />
+          <GiteTabs activeId={activeTab} items={reservationTabItems} onChange={handleTabChange} />
+        </div>
 
         {activeTab === UNASSIGNED_TAB && placeholders.length > 0 && (
           <div className="field-hint reservations-unassigned-hint">

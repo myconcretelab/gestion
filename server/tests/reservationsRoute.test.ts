@@ -198,6 +198,7 @@ test("les imports récents utilisent la même fenêtre pour la liste et le compt
     const listResponse = createMockResponse();
     const list = getRouteHandler(reservationsRouterModule.default, "get", "/");
     await list({ query: { recentImports: "1" } }, listResponse, (err) => { throw err; });
+    await list({ query: { filter: "recent" } }, listResponse, (err) => { throw err; });
     assert.deepEqual(listResponse.body, []);
     assert.deepEqual(queries[1].orderBy, [{ createdAt: "desc" }, { id: "asc" }]);
     for (const { where } of queries) {
@@ -208,6 +209,67 @@ test("les imports récents utilisent la même fenêtre pour la liste et le compt
     }
   } finally {
     prisma.reservation.findMany = originalFindMany;
+  }
+});
+
+test("les files de suivi couvrent toutes les périodes et interprètent les anciens segments", async () => {
+  const prisma = (await import("../src/db/prisma.ts")).default as any;
+  const originalFindMany = prisma.reservation.findMany;
+  const previousUrl = process.env.DATABASE_URL;
+  process.env.DATABASE_URL = "";
+  const segment = {
+    id: "first-segment",
+    gite_id: "g1",
+    stay_group_id: "group",
+    date_entree: new Date("2025-01-30"),
+    date_sortie: new Date("2025-02-01"),
+    hote_nom: "Séjour à contrôler",
+    commentaire: "Note du début de séjour",
+  };
+  const marked = {
+    ...segment,
+    id: "marked-segment",
+    date_entree: new Date("2025-02-01"),
+    date_sortie: new Date("2025-02-03"),
+    commentaire: " [ICAL_TO_VERIFY] \r\nNote de fin de séjour",
+  };
+  const literal = { ...segment, id: "literal", stay_group_id: null, commentaire: "Exemple de texte [ICAL_TO_VERIFY] dans une note." };
+  const unassigned = { ...segment, id: "unassigned", stay_group_id: null, gite_id: null, placeholder_id: "unknown-property" };
+  const mixedGroup = { ...marked, gite_id: null };
+  let filter = "needs-review";
+
+  try {
+    prisma.reservation.findMany = async ({ where }: any) => {
+      if (where.stay_group_id) {
+        assert.deepEqual(where.stay_group_id, { in: ["group"] });
+        return [segment, filter === "unassigned" ? mixedGroup : marked];
+      }
+      if (filter === "needs-review") {
+        assert.deepEqual(where, { commentaire: { contains: "[ICAL_TO_VERIFY]" } });
+        return [marked, literal];
+      }
+      assert.deepEqual(where, { gite_id: null });
+      return [unassigned, mixedGroup];
+    };
+    const router = (await import("../src/routes/reservations.ts")).default;
+    const list = getRouteHandler(router, "get", "/");
+    const response = createMockResponse();
+    await list({ query: { filter } }, response, (error) => { throw error; });
+    const needsReview = response.body as Array<{ id: string; commentaire: string }>;
+    assert.deepEqual(needsReview.map(({ id, commentaire }) => ({ id, commentaire })), [
+      { id: segment.id, commentaire: "[ICAL_TO_VERIFY]\nNote du début de séjour" },
+    ]);
+
+    filter = "unassigned";
+    await list({ query: { filter } }, response, (error) => { throw error; });
+    const withoutLodging = response.body as Array<{ id: string; placeholder_id: string }>;
+    assert.deepEqual(withoutLodging.map(({ id, placeholder_id }) => ({ id, placeholder_id })), [
+      { id: unassigned.id, placeholder_id: unassigned.placeholder_id },
+    ]);
+  } finally {
+    prisma.reservation.findMany = originalFindMany;
+    if (previousUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previousUrl;
   }
 });
 

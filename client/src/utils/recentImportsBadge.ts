@@ -2,7 +2,6 @@ import { RECENT_IMPORTED_RESERVATION_ORIGINS, RECENT_IMPORTED_RESERVATION_WINDOW
 
 export const RECENT_IMPORTED_RESERVATIONS_CREATED_EVENT = "recent-imported-reservations-created";
 export { RECENT_IMPORTED_RESERVATION_WINDOW_MS };
-export const RECENT_RESERVATIONS_HREF = "/reservations?recentImports=1";
 const recentImportOrigins = new Set<string>(RECENT_IMPORTED_RESERVATION_ORIGINS);
 
 type RecentImportedReservationsCreatedDetail = {

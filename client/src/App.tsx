@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useState, type ReactNode } from "react";
 import { Route, Routes, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { DockNavigation } from "./DockNavigation";
+import ReservationsView from "./features/reservations";
 import SettingsShell from "./pages/settings/SettingsShell";
 import { getSettingsMenu, lodgingSettingsPath, notificationChannelsPath } from "./pages/settings/settingsNavigation";
 import { apiFetch, ApiError, isAbortError } from "./utils/api";
@@ -22,8 +23,6 @@ const QuoteEditorPage = lazy(() => import("./pages/QuotesPage").then((module) =>
 const FacturesListPage = lazy(() => import("./pages/FacturesListPage"));
 const FactureFormPage = lazy(() => import("./pages/FactureFormPage"));
 const FactureDetailPage = lazy(() => import("./pages/FactureDetailPage"));
-const ReservationsPage = lazy(() => import("./features/reservations"));
-const RecentReservationsPage = lazy(() => import("./pages/RecentReservationsPage"));
 const BookingRequestsPage = lazy(() => import("./pages/BookingRequestsPage"));
 const BookingRequestDetailPage = lazy(() => import("./pages/BookingRequestDetailPage"));
 const MobileReservationEditorPage = lazy(() => import("./pages/MobileReservationEditorPage"));
@@ -942,7 +941,6 @@ const App = () => {
 
   const reservationDialog = getReservationDialogRoute(location);
   const pageLocation = reservationDialog?.background ?? location;
-  const recentReservations = new URLSearchParams(pageLocation.search).get("recentImports") === "1";
   const closeReservationDialog = () => {
     if (!reservationDialog) return;
     if (reservationDialog.canGoBack) navigate(-1);
@@ -1015,9 +1013,7 @@ const App = () => {
             <Route path="/factures/:id/edition" element={<PageAccess allowed={canAccessPage("invoices")}><AmountsAccess allowed={canViewAmounts}><FactureFormPage /></AmountsAccess></PageAccess>} />
             <Route path="/factures/:id" element={<PageAccess allowed={canAccessPage("invoices")}><AmountsAccess allowed={canViewAmounts}><FactureDetailPage /></AmountsAccess></PageAccess>} />
             <Route path="/reservations/mobile" element={<PageAccess allowed={canAccessPage("reservations")}><MobileReservationEditorPage smsEnabled={moduleEnabled("sms")} /></PageAccess>} />
-            <Route path="/reservations" element={<PageAccess allowed={canAccessPage("reservations")}>
-              {recentReservations ? <RecentReservationsPage /> : <ReservationsPage reportsEnabled={canAccessReports} />}
-            </PageAccess>} />
+            <Route path="/reservations" element={<PageAccess allowed={canAccessPage("reservations")}><ReservationsView reportsEnabled={canAccessReports} /></PageAccess>} />
             <Route path="/calendrier" element={<PageAccess allowed={canAccessPage("calendar")}><CalendrierPage smsEnabled={moduleEnabled("sms")} /></PageAccess>} />
             <Route path="/multicalendrier" element={<PageAccess allowed={canAccessCalendars}><MultiCalendarPage smsEnabled={moduleEnabled("sms")} /></PageAccess>} />
             <Route path="/planning-relais" element={<Navigate to="/taches" replace />} />

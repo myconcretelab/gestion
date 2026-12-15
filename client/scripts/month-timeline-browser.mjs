@@ -353,6 +353,22 @@ createRoot(document.getElementById("root")).render(React.createElement(BrowserRo
       date_sortie: "2028-01-03",
       commentaire: null,
     };
+    const olderImported = {
+      ...imported,
+      id: "older-ical",
+      hote_nom: "Voyageur iCal à contrôler",
+      createdAt: "2026-12-10T10:00:00Z",
+      date_entree: "2026-11-06",
+      date_sortie: "2026-11-10",
+    };
+    let unassigned = {
+      ...ordinary,
+      id: "unassigned",
+      hote_nom: "Voyageur à attribuer",
+      gite: null,
+      gite_id: null,
+      placeholder: { label: "Ancien code hébergement" },
+    };
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     let verificationRequests = 0;
@@ -373,9 +389,18 @@ createRoot(document.getElementById("root")).render(React.createElement(BrowserRo
           body = { count: 2 };
           break;
         case "/api/reservations":
-          if (searchParams.get("recentImports") === "1") {
+          if (searchParams.get("filter") || searchParams.get("recentImports") === "1") {
             assert.equal(searchParams.has("from") || searchParams.has("to"), false);
-            body = [imported, nextYear];
+            switch (searchParams.get("filter")) {
+              case "needs-review":
+                body = [olderImported, imported].filter((row) => row.commentaire.startsWith("[ICAL_TO_VERIFY]"));
+                break;
+              case "unassigned":
+                body = unassigned.gite_id ? [] : [unassigned];
+                break;
+              default:
+                body = [imported, nextYear];
+            }
           } else {
             const from = searchParams.get("from");
             const to = searchParams.get("to");
@@ -386,6 +411,13 @@ createRoot(document.getElementById("root")).render(React.createElement(BrowserRo
           break;
         case "/api/reservations/recent-ical":
           body = imported;
+          break;
+        case "/api/reservations/unassigned":
+          if (route.request().method() === "PUT") {
+            assert.equal(route.request().postDataJSON().gite_id, gite.id);
+            unassigned = { ...unassigned, gite_id: gite.id, gite, placeholder: null };
+          }
+          body = unassigned;
           break;
         case "/api/reservations/recent-ical/ical-verification":
           assert.equal(route.request().method(), "PATCH");
@@ -418,7 +450,17 @@ createRoot(document.getElementById("root")).render(React.createElement(BrowserRo
     await recentLink.click();
     await page.getByRole("heading", { name: /Imports des dernières 24 heures/ }).waitFor();
     await page.getByRole("link", { name: nextYear.hote_nom }).waitFor();
+    assert.equal(new URL(page.url()).search, "?filter=recent");
     assert.equal(await page.getByText(ordinary.hote_nom, { exact: true }).count(), 0);
+
+    await page.goto(new URL("/reservations?recentImports=1", appOrigin).href);
+    await page.getByRole("link", { name: nextYear.hote_nom }).waitFor();
+    const filters = page.getByRole("navigation", { name: "Filtres rapides des réservations" });
+    const needsReview = filters.getByRole("link", { name: "À vérifier", exact: true });
+    await needsReview.click();
+    await page.getByRole("link", { name: olderImported.hote_nom, exact: true }).waitFor();
+    assert.equal(await needsReview.getAttribute("aria-current"), "page");
+    assert.equal(await page.getByRole("link", { name: nextYear.hote_nom }).count(), 0);
 
     const traveller = page.getByRole("link", { name: imported.hote_nom, exact: true }).first();
     await traveller.click();
@@ -432,10 +474,20 @@ createRoot(document.getElementById("root")).render(React.createElement(BrowserRo
     assert.equal(verificationRequests, 2);
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
-    assert.equal(new URL(page.url()).search, "?recentImports=1");
-    await page.getByText("À vérifier", { exact: true }).waitFor({ state: "hidden" });
+    assert.equal(new URL(page.url()).search, "?filter=needs-review");
+    await traveller.waitFor({ state: "hidden" });
+    await page.getByRole("link", { name: olderImported.hote_nom, exact: true }).waitFor();
 
-    await page.getByRole("link", { name: "Toutes les réservations" }).click();
+    await filters.getByRole("link", { name: "Sans hébergement", exact: true }).click();
+    await page.getByRole("link", { name: unassigned.hote_nom, exact: true }).click();
+    await dialog.getByRole("combobox", { name: "Gîte", exact: true }).selectOption(gite.id);
+    await dialog.getByRole("button", { name: "Enregistrer", exact: true }).click();
+    await dialog.getByRole("status").getByText("Réservation enregistrée.").waitFor();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    await page.getByText("Aucun séjour sans hébergement.").waitFor();
+
+    await filters.getByRole("link", { name: "Toutes les réservations" }).click();
     const search = page.getByRole("textbox", { name: /Recherche \(hôte/ });
     await search.fill("Voyageur iCal");
     await traveller.scrollIntoViewIfNeeded();
@@ -449,7 +501,7 @@ createRoot(document.getElementById("root")).render(React.createElement(BrowserRo
     assert.equal(await traveller.evaluate((element) => document.activeElement === element), true);
     assert.ok(Math.abs((await page.evaluate(() => window.scrollY)) - before) <= 1);
     assert.deepEqual(errors, []);
-    console.log(`Imports récents, vérification iCal et retour au tableau vérifiés à ${width} px`);
+    console.log(`Filtres de suivi, vérification iCal, attribution et retour au tableau vérifiés à ${width} px`);
     await page.close();
   }
 } finally {

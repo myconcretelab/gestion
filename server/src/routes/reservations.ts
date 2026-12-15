@@ -3,8 +3,11 @@ import { assertNoContractOption, lockBookingGite } from "../modules/bookingPayme
 import reportAllocationRouter from "../modules/finance/reports/allocationRoutes.js";
 import reservationPaymentsRouter from "./reservationPayments.js";
 import {
+  buildCommentWithIcalToVerifyMarker,
   getBookingSource,
+  getReservationListFilter,
   hasIcalToVerifyMarker,
+  ICAL_TO_VERIFY_MARKER,
   OTA_OPTION_KEYS,
   RECENT_IMPORTED_RESERVATION_ORIGINS,
   RECENT_IMPORTED_RESERVATION_WINDOW_MS,
@@ -516,18 +519,25 @@ const recentReservationImportsWhere = (now = new Date()): Prisma.ReservationWher
   createdAt: { gte: new Date(+now - RECENT_IMPORTED_RESERVATION_WINDOW_MS), lte: now },
 });
 
-const buildReservationListWhere = (query: Record<string, unknown>) => {
+const buildReservationListWhere = (
+  query: Record<string, unknown>,
+  filter = getReservationListFilter(query.filter, query.recentImports),
+) => {
   const giteId = typeof query.giteId === "string" ? query.giteId : undefined;
   const yearRaw = typeof query.year === "string" ? Number(query.year) : undefined;
   const monthRaw = typeof query.month === "string" ? Number(query.month) : undefined;
   const fromRaw = typeof query.from === "string" ? query.from : undefined;
   const toRaw = typeof query.to === "string" ? query.to : undefined;
 
-  const where: Prisma.ReservationWhereInput = query.recentImports === "1" ? recentReservationImportsWhere() : {};
+  const where: Prisma.ReservationWhereInput = filter === "recent" ? recentReservationImportsWhere() : {};
 
-  if (giteId) {
+  if (filter === "unassigned") {
+    where.gite_id = null;
+    if (giteId) where.AND = { gite_id: giteId };
+  } else if (giteId) {
     where.gite_id = giteId;
   }
+  if (filter === "needs-review") where.commentaire = { contains: ICAL_TO_VERIFY_MARKER };
 
   if (fromRaw || toRaw) {
     const from = fromRaw ? parseDateInput(fromRaw, "début de période") : undefined;
@@ -929,6 +939,9 @@ const buildGroupedStayReservation = (rows: any[]) => {
     prix_total: prixTotal,
     prix_par_nuit: nbNuits > 0 ? round2(prixTotal / nbNuits) : 0,
     frais_optionnels_montant: fraisOptionnelsMontant,
+    ...(sorted.some((row) => hasIcalToVerifyMarker(row.commentaire)) ? {
+      commentaire: buildCommentWithIcalToVerifyMarker(primary.commentaire, true),
+    } : {}),
   };
 };
 
@@ -1077,7 +1090,7 @@ const reservationDocumentAccess = (req: Request, user?: AppUserSummary) => {
   };
 };
 
-const attachLinkedContractsToReservations = async <T extends { id: string; stay_group_id?: string | null }>(
+const attachLinkedContractsToReservations = async <T extends { id: string; stay_group_id?: string | null; commentaire?: string | null }>(
   reservations: T[],
   documentAccess?: ReturnType<typeof reservationDocumentAccess>,
 ) => {
@@ -1109,13 +1122,15 @@ const attachLinkedContractsToReservations = async <T extends { id: string; stay_
     stayGroupIds.length > 0
       ? await prisma.reservation.findMany({
           where: { stay_group_id: { in: stayGroupIds } },
-          select: { id: true, stay_group_id: true },
+          select: { id: true, stay_group_id: true, commentaire: true },
         })
       : [];
   const reservationGroupById = new Map<string, string>();
+  const groupsNeedingReview = new Set<string>();
   for (const row of groupedReservationRows) {
     if (!row.stay_group_id) continue;
     reservationGroupById.set(row.id, row.stay_group_id);
+    if (hasIcalToVerifyMarker(row.commentaire)) groupsNeedingReview.add(row.stay_group_id);
   }
   for (const reservation of reservations) {
     if (reservation.stay_group_id) {
@@ -1185,6 +1200,9 @@ const attachLinkedContractsToReservations = async <T extends { id: string; stay_
 
   return reservations.map((reservation) => ({
     ...reservation,
+    ...(reservation.stay_group_id && groupsNeedingReview.has(reservation.stay_group_id) ? {
+      commentaire: buildCommentWithIcalToVerifyMarker(reservation.commentaire, true),
+    } : {}),
     payment_tracking: trackingByReservationId.get(reservation.id) ?? null,
     online_payment: paymentsByReservationId.get(reservation.id) ?? null,
     linked_contract:
@@ -1937,7 +1955,8 @@ router.get("/", async (req, res, next) => {
   try {
     const q = typeof req.query.q === "string" ? req.query.q.trim().toLowerCase() : "";
     const includeLiveEnergy = req.query.includeLiveEnergy === "1" || req.query.includeLiveEnergy === "true";
-    const where = buildReservationListWhere(req.query as Record<string, unknown>);
+    const filter = getReservationListFilter(req.query.filter, req.query.recentImports);
+    const where = buildReservationListWhere(req.query as Record<string, unknown>, filter);
 
     const reservations = await prisma.reservation.findMany({
       where,
@@ -1945,13 +1964,16 @@ router.get("/", async (req, res, next) => {
         gite: { select: reservationGiteSelect },
         placeholder: { select: reservationPlaceholderSelect },
       },
-      orderBy: req.query.recentImports === "1"
+      orderBy: filter === "recent"
         ? [{ createdAt: "desc" }, { id: "asc" }]
         : [{ date_entree: "asc" }, { createdAt: "asc" }],
     });
 
+    const candidates = filter === "needs-review"
+      ? reservations.filter((reservation) => hasIcalToVerifyMarker(reservation.commentaire))
+      : reservations;
     const filtered = q
-      ? reservations.filter((reservation) => {
+      ? candidates.filter((reservation) => {
           const entree = formatDateFr(reservation.date_entree).toLowerCase();
           const sortie = formatDateFr(reservation.date_sortie).toLowerCase();
           const source = (reservation.source_paiement ?? "").toLowerCase();
@@ -1968,7 +1990,7 @@ router.get("/", async (req, res, next) => {
             commentaire.includes(q)
           );
         })
-      : reservations;
+      : candidates;
 
     const coalescedReservations = await coalesceGroupedReservationRows(filtered, {
       include: {
@@ -1976,9 +1998,10 @@ router.get("/", async (req, res, next) => {
         placeholder: { select: reservationPlaceholderSelect },
       },
     });
-    const hydratedReservations = await attachLinkedContractsToReservations(
-      coalescedReservations.map(hydrateReservation),
-    );
+    const matchingReservations = filter === "unassigned"
+      ? coalescedReservations.filter((reservation) => !reservation.gite_id)
+      : coalescedReservations;
+    const hydratedReservations = await attachLinkedContractsToReservations(matchingReservations.map(hydrateReservation));
     const smartlifeConfig = includeLiveEnergy
       ? readSmartlifeAutomationConfig(
           buildDefaultSmartlifeAutomationConfig(),

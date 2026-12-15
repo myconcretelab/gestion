@@ -1,4 +1,8 @@
+import type { ReservationListFilter } from "@contrats/shared";
 import type { Location } from "react-router-dom";
+
+export const reservationsFilterHref = (filter: ReservationListFilter | null) =>
+  filter ? `/reservations?filter=${filter}` : "/reservations";
 
 export type ReservationDialogView = "stay" | "payments" | "invoice-split";
 type ReservationDialogTarget = { reservationId: string; view?: ReservationDialogView };

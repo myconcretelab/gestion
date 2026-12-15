@@ -1,0 +1,36 @@
+.reservation-filter-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.reservation-filter-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink);
+  font-size: .83rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.reservation-filter-links a[aria-current="page"],
+.reservation-filter-links a:hover {
+  border-color: var(--primary-strong);
+  background: var(--primary-soft);
+  color: var(--primary-ink);
+}
+
+.reservations-list-tools {
+  margin-bottom: 14px;
+  padding: 6px;
+}
+
+.reservations-list-tools > .reservations-tabs {
+  margin-bottom: 0;
+  padding-inline: 0;
+}
