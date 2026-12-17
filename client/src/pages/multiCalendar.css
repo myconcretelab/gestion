@@ -172,20 +172,40 @@
   font-size: .9rem;
 }
 
-.multi-calendar-board__heading {
-  display: flex;
-  align-items: center;
-  min-height: 46px;
-  padding: 9px 15px;
+.multi-calendar-months {
   border-bottom: 1px solid var(--calendar-line);
 }
 
-.multi-calendar-board__heading h2 {
+.multi-calendar-months__spacer {
+  position: sticky;
+  z-index: 1;
+  inset-inline-start: 0;
+  background: var(--card);
+}
+
+.multi-calendar-month {
+  display: flex;
+  align-items: center;
+  min-height: 45px;
+}
+
+.multi-calendar-month h2 {
+  position: sticky;
+  inset-inline-start: var(--calendar-label-width);
+  inline-size: max-content;
+  flex: none;
   margin: 0;
+  padding-inline-end: 8px;
   font-size: .96rem;
   font-weight: 750;
   letter-spacing: -.02em;
   text-transform: capitalize;
+  white-space: nowrap;
+}
+
+/* The last rendered month has no following title to push it away. */
+.multi-calendar-month:last-child h2 {
+  margin-inline-end: -100%;
 }
 
 .multi-calendar-timeline__scroll {

@@ -276,15 +276,13 @@ function HolidayBands({ days, today, state }: {
 }
 
 function CalendarBoard({
-  days, today, calendar, holidays, offset, firstVisible, headingId, canCreate, preview, previewId, onCreate, onSelect, onPreview, onLeave, onBlur,
+  days, today, calendar, holidays, firstVisible, canCreate, preview, previewId, onCreate, onSelect, onPreview, onLeave, onBlur,
 }: {
   days: CalendarDays;
   today: string;
   calendar: LoadedCalendar;
   holidays?: HolidayState;
-  offset: number;
   firstVisible: number;
-  headingId: string;
   canCreate: boolean;
   preview: Selection | null;
   previewId: string;
@@ -304,13 +302,9 @@ function CalendarBoard({
     reservations.push(reservation);
     reservationsByGite.set(reservation.gite_id, reservations);
   }
-  const style = {
-    "--calendar-days": days.length,
-    "--calendar-offset": offset,
-  } as CSSProperties;
   const isLoaded = (iso: string) => iso >= from && iso <= to;
   return (
-    <section className="multi-calendar-board" aria-labelledby={headingId} onKeyDown={moveCalendarFocus} style={style}>
+    <div onKeyDown={moveCalendarFocus}>
       <div className="multi-calendar-grid multi-calendar-dates">
         <span className="multi-calendar-property-heading">Gîte</span>
         {days.map((day) => (
@@ -429,7 +423,7 @@ function CalendarBoard({
         );
       })}
       <HolidayBands days={days} today={today} state={holidays} />
-    </section>
+    </div>
   );
 }
 
@@ -617,6 +611,7 @@ export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean 
     () => buildCalendarDays(shiftCalendarDay(firstWeek, offset), length),
     [offset, length],
   );
+  const monthStarts = days.flatMap((day, index) => index === 0 || day.monthStart ? [index] : []);
 
   function goTo(next: Date) {
     dismissPreview();
@@ -665,6 +660,7 @@ export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean 
           <h1 tabIndex={-1}>Multicalendrier</h1>
           <HelpPopover label="Multicalendrier">
             Faites défiler les dates horizontalement au doigt, au pavé tactile ou avec Maj et la molette.
+            Le titre de chaque mois suit le trait rouge du premier jour, puis se cale à gauche des dates.
             Survolez une réservation pour un aperçu{canViewPayment ? " du séjour et de son paiement" : ""}. Cliquez ou touchez pour ouvrir la fiche{canCreate ? ", ou choisissez une nuit libre pour réserver." : "."} Les bandes hachurées avec une icône de lien ouvrent le séjour qui bloque l’hébergement. Les flèches du clavier parcourent la grille.
           </HelpPopover>
         </div>
@@ -701,16 +697,30 @@ export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean 
         "--calendar-day-width": `${dayWidth}px`,
         "--calendar-last-day": lastDayOffset,
       } as CSSProperties}>
-        <div className="multi-calendar-board__heading">
-          <h2 id={headingId}>{formatMonth.format(visibleDate)}</h2>
-        </div>
         <div className="multi-calendar-timeline__scroll" ref={timelineScroll} onScroll={rememberVisibleDate}
           tabIndex={0} role="region" aria-labelledby={headingId}>
           <div className="multi-calendar-timeline__track">
-            {calendar && calendar.data.gites.length > 0 && (
-              <CalendarBoard {...boardProps} days={days} calendar={calendar} headingId={headingId}
-                offset={offset} firstVisible={visibleDay - offset} />
-            )}
+            <div className="multi-calendar-board" style={{
+              "--calendar-days": days.length,
+              "--calendar-offset": offset,
+            } as CSSProperties}>
+              <div className="multi-calendar-grid multi-calendar-months">
+                <span className="multi-calendar-months__spacer" aria-hidden="true" />
+                {monthStarts.map((start, index) => {
+                  const end = monthStarts[index + 1] ?? days.length;
+                  const { date, iso } = days[start];
+                  const isVisibleMonth = monthKeyForDate(date) === visibleMonth;
+                  return (
+                    <div className="multi-calendar-month" key={iso.slice(0, 7)} style={spanStyle(start, end)}>
+                      <h2 id={isVisibleMonth ? headingId : undefined}>{formatMonth.format(date)}</h2>
+                    </div>
+                  );
+                })}
+              </div>
+              {calendar && calendar.data.gites.length > 0 && (
+                <CalendarBoard {...boardProps} days={days} calendar={calendar} firstVisible={visibleDay - offset} />
+              )}
+            </div>
           </div>
         </div>
         {calendarStatus}
