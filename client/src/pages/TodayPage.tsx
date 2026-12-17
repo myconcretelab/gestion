@@ -10,7 +10,6 @@ import GiteTasksDrawer, { type GiteTaskSummary } from "./shared/GiteTasksDrawer"
 import { TodayCleaningActions, TodayCleaningPerformer } from "./TodayCleaningActions";
 import TodayActionBar, { type TodayAction } from "./TodayActionBar";
 import { useReportReminders } from "../features/finance/reports/reportReminders";
-import { getNextReservationMovement, getParisMovementClock } from "../utils/nextReservationMovement";
 import { createPortal } from "react-dom";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
@@ -1405,32 +1404,6 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, c
 
   const hasMobileOverlay = usesViewportScroll && Boolean(mobileActionState);
 
-  const movementClock = getParisMovementClock(trashNow);
-  const nextMovement = getNextReservationMovement(reservations, lastVisibleIso, movementClock);
-  const movementGite = nextMovement?.reservation.gite;
-  const movementDate = nextMovement?.date === movementClock.date ? null : nextMovement?.date;
-  const movementDateLabel = movementDate ? getEventDateLabel(movementDate) : null;
-  const movementShortDate = movementDate ? parseIsoDate(movementDate).toLocaleDateString("fr-FR", {
-    day: "2-digit", month: "2-digit", timeZone: "UTC",
-  }) : null;
-
-  const openNextMovement = () => {
-    if (!nextMovement || !movementGite) return;
-    const { reservation, type, date } = nextMovement;
-    openReservationForEvent({
-      id: `movement:${reservation.id}:${type}`,
-      type,
-      dateIso: date,
-      giteId: movementGite.id,
-      giteName: movementGite.nom,
-      gitePrefix: movementGite.prefixe_contrat,
-      source: getBookingSource(reservation),
-      arrivalReservation: type === "arrival" ? reservation : null,
-      departureReservation: type === "depart" ? reservation : null,
-      primaryReservation: reservation,
-    });
-  };
-
   const taskSummaries = primaryOverview?.task_summaries_by_gite ?? {};
   const taskCount = Object.values(taskSummaries).reduce((total, summary) => total + summary.short_open + summary.long_open, 0);
   const taskActions: TodayAction[] = tasksEnabled ? gites.map((gite) => {
@@ -1529,17 +1502,6 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, c
           taskCount={taskCount}
           cleaning={cleaningActions}
           reports={reportReminders}
-          movement={nextMovement && movementGite ? {
-            icon: getEventIcon(nextMovement.type),
-            typeLabel: getMarkerVariantLabel(nextMovement.type),
-            gite: movementGite.nom,
-            initials: movementGite.prefixe_contrat.trim().slice(0, 2).toUpperCase() || movementGite.nom.slice(0, 2).toUpperCase(),
-            time: nextMovement.time.replace(/^0/, "").replace(/:00$/, " h").replace(":", " h "),
-            dateLabel: movementDateLabel,
-            shortDate: movementShortDate,
-            opensDialog: !usesViewportScroll,
-            onSelect: openNextMovement,
-          } : undefined}
           undo={cleaningReadinessUndo ? (
             <div className="today-action-bar__undo">
               <span role="status">{cleaningReadinessUndo.gite_prefix} prêt pour la prochaine arrivée{cleaningReadinessUndo.checked_by_name ? ` · validé par ${cleaningReadinessUndo.checked_by_name}` : ""}.</span>

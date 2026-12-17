@@ -48,22 +48,11 @@ const groupHelp = {
   reports: { text: "Choisissez une déclaration pour ouvrir le rapport de la période concernée.", href: helpDocumentation("docs/reports.md", "rappels-dans-réservations") },
 };
 
-export default function TodayActionBar({ tasks, taskCount, cleaning, reports, movement, undo }: {
+export default function TodayActionBar({ tasks, taskCount, cleaning, reports, undo }: {
   tasks: TodayAction[];
   taskCount: number;
   cleaning: TodayAction[];
   reports: ReportRemindersResponse | null;
-  movement?: {
-    icon: ReactNode;
-    typeLabel: string;
-    gite: string;
-    initials: string;
-    time: string;
-    dateLabel: string | null;
-    shortDate: string | null;
-    opensDialog: boolean;
-    onSelect: () => void;
-  };
   undo?: ReactNode;
 }) {
   const [open, setOpen] = useState<OpenPanel | null>(null);
@@ -154,12 +143,11 @@ export default function TodayActionBar({ tasks, taskCount, cleaning, reports, mo
     setOpen({ group: "cleaning" });
   };
 
-  if (!movement && !groups.some((group) => group.show)) return null;
+  if (!groups.some((group) => group.show)) return null;
 
   return (
     <div
       className="today-action-bar"
-      data-movement={movement ? true : undefined}
       data-reports={reportCount > 0 ? true : undefined}
       ref={root}
       role="group"
@@ -175,31 +163,6 @@ export default function TodayActionBar({ tasks, taskCount, cleaning, reports, mo
         else close();
       }}
     >
-      {movement ? (
-        <button
-          type="button"
-          className="today-action-bar__movement"
-          aria-label={`Prochain mouvement · ${movement.typeLabel} · ${movement.gite} · ${movement.dateLabel ? `${movement.dateLabel} à ` : ""}${movement.time}. Ouvrir la réservation`}
-          aria-haspopup={movement.opensDialog ? "dialog" : undefined}
-          title={`${movement.typeLabel} · ${movement.gite} · ${movement.dateLabel ? `${movement.dateLabel} à ` : ""}${movement.time}`}
-          onClick={(event) => {
-            setOpen(null);
-            event.currentTarget.focus({ preventScroll: true });
-            movement.onSelect();
-          }}
-        >
-          <span className="today-action-bar__movement-icon">{movement.icon}</span>
-          <span className="today-action-bar__movement-type">{movement.typeLabel}</span>
-          <strong className="today-action-bar__movement-name">{movement.gite}</strong>
-          <strong className="today-action-bar__movement-initials">{movement.initials}</strong>
-          <span className="today-action-bar__movement-time">
-            {movement.shortDate ? (
-              <span className="today-action-bar__movement-day">{movement.shortDate}<span aria-hidden="true"> · </span></span>
-            ) : null}
-            {movement.time}
-          </span>
-        </button>
-      ) : null}
       {groups.filter((group) => group.show).map((group) => (
         <div className="today-action-bar__group" key={group.id}>
           <button
