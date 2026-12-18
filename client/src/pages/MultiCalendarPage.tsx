@@ -266,7 +266,9 @@ function HolidayBands({ days, today, state }: {
                 title={label}
                 aria-label={label}
                 role="img"
-              >{end - first > 1 ? holiday.description : ""}</span>
+              >
+                {end - first > 1 && <span className="multi-calendar-holidays__name">{holiday.description}</span>}
+              </span>
             );
           })}
         </div>
