@@ -1,15 +1,18 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { ICAL_TO_VERIFY_MARKER } from "@contrats/shared";
-import prisma from "../src/db/prisma.ts";
+import prisma, { systemPrisma } from "../src/db/prisma.ts";
 import {
+  previewIcalReservations,
   runAppLoadIcalSync,
   setPumpFollowUpRunnerForTests,
   syncIcalReservations,
   updateIcalSyncCronConfig,
 } from "../src/services/icalSync.ts";
+import { runWithOrganization } from "../src/services/organizationContext.ts";
 import { readIcalConflictRecords, writeIcalConflictRecords } from "../src/services/icalConflicts.ts";
 import { env } from "../src/config/env.ts";
 import { writeImportLog, type ImportLogEntry } from "../src/services/importLog.ts";
@@ -78,6 +81,64 @@ DTEND;VALUE=DATE:20260324
 SUMMARY:Airbnb - Client Test
 END:VEVENT
 END:VCALENDAR`;
+
+test("une suppression directe empêche le retour du blocage Airbnb sur les mêmes dates", async (t) => {
+  const { default: router } = await import("../src/routes/reservations.ts");
+  const organizationId = randomUUID();
+  await systemPrisma.organization.create({
+    data: { id: organizationId, slug: organizationId, name: "Test iCal" },
+  });
+  t.after(async () => {
+    await systemPrisma.gite.deleteMany({ where: { organization_id: organizationId } });
+    await systemPrisma.organization.delete({ where: { id: organizationId } });
+  });
+
+  await runWithOrganization({ organizationId, source: "test" }, async () => {
+    const gite = await prisma.gite.create({ data: {
+      nom: "Gîte test", prefixe_contrat: "TEST", adresse_ligne1: "",
+      capacite_max: 4, proprietaires_noms: "", proprietaires_adresse: "",
+      telephones: "[]", taxe_sejour_par_personne_par_nuit: 0, iban: "", titulaire: "",
+    } });
+    const stay = await prisma.reservation.create({ data: {
+      gite_id: gite.id, hote_nom: "Séjour direct", origin_system: "booked",
+      booking_source: "Direct", export_to_ical: true,
+      date_entree: new Date("2026-03-21"), date_sortie: new Date("2026-03-24"),
+      nb_nuits: 3, nb_adultes: 2, prix_par_nuit: 50, prix_total: 150,
+    } });
+    await prisma.icalSource.create({
+      data: { gite_id: gite.id, type: "Airbnb", url: "https://example.test/airbnb.ics" },
+    });
+    const remove = router.stack.find((layer) =>
+      layer.route?.path === "/:id" && layer.route.methods.delete,
+    )?.route?.stack[0].handle;
+    assert.ok(remove);
+    const response = {
+      status(code: number) { assert.equal(code, 204); return this; },
+      end() {},
+    };
+    await remove({ params: { id: stay.id } }, response, (error: unknown) => { throw error; });
+    assert.equal(await prisma.reservation.findUnique({ where: { id: stay.id } }), null);
+
+    let summary = "Airbnb (Not available)";
+    let checkOut = "20260324";
+    t.mock.method(global, "fetch", async () => new Response(
+      ICS_SAMPLE.replace("Airbnb - Client Test", summary).replace("20260324", checkOut),
+    ));
+
+    assert.equal((await previewIcalReservations()).counts.new, 0);
+    assert.equal((await syncIcalReservations()).created_count, 0);
+
+    checkOut = "20260325";
+    assert.equal((await previewIcalReservations()).counts.new, 1);
+    checkOut = "20260324";
+    summary = "Airbnb (Reserved)";
+    assert.equal((await previewIcalReservations()).counts.new, 1);
+
+    summary = "Airbnb (Not available)";
+    await prisma.auditLog.updateMany({ data: { createdAt: new Date(Date.now() - 49 * 60 * 60 * 1000) } });
+    assert.equal((await previewIcalReservations()).counts.new, 1);
+  });
+});
 
 test("runAppLoadIcalSync saute l'import si l'option est desactivee", async () => {
   const settingsBackup = backupFile(path.join(env.DATA_DIR, "ical-cron-settings.json"));

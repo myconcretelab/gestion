@@ -17,6 +17,7 @@ import { loadReservationPaymentTracking, setReservationBookingSource, hasRecorde
 import { reservationPaymentsForIds } from "../modules/bookingPayments/contracts.js";
 import { createTouristTaxStayForSource, applyTouristTaxCollection, parseTouristTaxSettings } from "@contrats/shared";
 import { newReservationTouristTax, readTouristTaxCollectionSettings } from "../services/touristTaxCollection.js";
+import { recordDeletedExportedDirectStays } from "../services/icalDeletedStays.js";
 import { Router, type Request } from "express";
 import crypto from "node:crypto";
 import { addDays, format } from "date-fns";
@@ -2843,15 +2844,27 @@ router.put("/:id", async (req, res, next) => {
 
 router.delete("/:id", async (req, res, next) => {
   try {
-    const existing = await prisma.reservation.findUnique({ where: { id: req.params.id }, select: { id: true, stay_group_id: true } });
-    if (!existing) return res.status(404).json({ error: "Réservation introuvable" });
+    const deleted = await prisma.$transaction(async (tx) => {
+      const existing = await tx.reservation.findUnique({
+        where: { id: req.params.id },
+        select: { id: true, stay_group_id: true },
+      });
+      if (!existing) return false;
 
-    await assertReservationPaymentsDeletable(existing.id);
-    if (existing.stay_group_id) {
-      await prisma.reservation.deleteMany({ where: { stay_group_id: existing.stay_group_id } });
-    } else {
-      await prisma.reservation.delete({ where: { id: existing.id } });
-    }
+      await assertReservationPaymentsDeletable(existing.id, tx);
+      if (existing.stay_group_id) {
+        const where = { stay_group_id: existing.stay_group_id };
+        const stays = await tx.reservation.findMany({ where });
+        const result = await tx.reservation.deleteMany({ where });
+        if (!result.count) return false;
+        await recordDeletedExportedDirectStays(tx, stays);
+      } else {
+        const stay = await tx.reservation.delete({ where: { id: existing.id } });
+        await recordDeletedExportedDirectStays(tx, [stay]);
+      }
+      return true;
+    });
+    if (!deleted) return res.status(404).json({ error: "Réservation introuvable" });
     return res.status(204).end();
   } catch (err) {
     next(err);

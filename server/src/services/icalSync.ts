@@ -39,10 +39,12 @@ import {
   type IcalConflictSnapshot,
 } from "./icalConflicts.js";
 import {
+  hasAirbnbNotAvailableMarker,
   resolveIcalReservationSource,
   shouldPreferIcalReservation,
   shouldUpdateIcalReservationSource,
 } from "../utils/icalReservationSource.js";
+import { getIcalStayPeriodKey, loadRecentlyDeletedIcalPeriods } from "./icalDeletedStays.js";
 import { extractAirbnbReservationUrl } from "../utils/airbnbReservationUrl.js";
 import { buildReservationOriginData, getReservationOriginSystem } from "../utils/reservationOrigin.js";
 
@@ -287,7 +289,12 @@ const hasMeaningfulMissingIcalReservationDetails = (reservation: {
   toFiniteNumber(reservation.prix_par_nuit) > 0;
 
 const getReservationPeriodKey = (params: { gite_id: string; date_entree: string; date_sortie: string }) =>
-  `${params.gite_id}|${params.date_entree}|${params.date_sortie}`;
+  getIcalStayPeriodKey(params.gite_id, params.date_entree, params.date_sortie);
+
+const isAirbnbAvailabilityBlock = (item: ParsedIcalReservation) =>
+  normalizeSource(item.source_type) === "Airbnb" &&
+  !item.airbnb_url &&
+  hasAirbnbNotAvailableMarker(item.summary);
 
 const extractHostName = (summary: string) => {
   const cleaned = summary
@@ -353,7 +360,7 @@ const dedupeParsedReservations = (items: ParsedIcalReservation[]) => {
   const byPeriod = new Map<string, ParsedIcalReservation>();
 
   for (const item of items) {
-    const key = `${item.gite_id}|${item.date_entree}|${item.date_sortie}`;
+    const key = getReservationPeriodKey(item);
     const previous = byPeriod.get(key);
     if (!previous) {
       byPeriod.set(key, item);
@@ -683,6 +690,14 @@ const loadExistingIcalReservations = async (parsedReservations: ParsedIcalReserv
 const buildIcalPreviewItems = async (parsedReservations: ParsedIcalReservation[]) => {
   const preview: IcalPreviewItem[] = [];
   const existingReservations = await loadExistingIcalReservations(parsedReservations);
+  // Read deletions after the reservation query so a concurrent delete cannot
+  // be absent from both snapshots.
+  const deletedPeriods = await loadRecentlyDeletedIcalPeriods([...new Set(
+    parsedReservations.filter(isAirbnbAvailabilityBlock).map((item) => item.gite_id),
+  )]);
+  const candidates = dedupeParsedReservations(parsedReservations.filter((item) =>
+    !isAirbnbAvailabilityBlock(item) || !deletedPeriods.has(getReservationPeriodKey(item)),
+  ));
   const byExactPeriod = new Map<string, ExistingIcalReservation>();
   const byIcalOrigin = new Map<string, ExistingIcalReservation>();
   const byGite = new Map<string, ExistingIcalReservation[]>();
@@ -697,7 +712,7 @@ const buildIcalPreviewItems = async (parsedReservations: ParsedIcalReservation[]
     byGite.set(existing.gite_id, giteReservations);
   }
 
-  for (const reservation of parsedReservations) {
+  for (const reservation of candidates) {
     const finalSource = reservation.booking_source ?? resolveReservationSource(reservation);
     const dateEntree = parseIsoDateToUtc(reservation.date_entree);
     const dateSortie = parseIsoDateToUtc(reservation.date_sortie);
@@ -816,7 +831,7 @@ const loadParsedIcalReservations = async (onlyActive = true) => {
   return {
     sources,
     errors,
-    parsed: dedupeParsedReservations(parsed),
+    parsed,
   };
 };
 
@@ -824,7 +839,7 @@ const buildIcalPreviewResult = async (loaded: Awaited<ReturnType<typeof loadPars
   const reservations = await buildIcalPreviewItems(loaded.parsed);
   return {
     fetched_sources: loaded.sources.length,
-    parsed_events: loaded.parsed.length,
+    parsed_events: reservations.length,
     errors: loaded.errors,
     reservations,
     counts: buildCounts(reservations),
@@ -1212,7 +1227,7 @@ const runSync = async (markNewReservationsForReview: boolean): Promise<IcalSyncR
     markPerGite(item.gite_nom, "skipped");
   }
 
-  const toVerifySync = await syncMissingReservationsToVerify(loaded);
+  const toVerifySync = await syncMissingReservationsToVerify({ ...loaded, parsed: dedupeParsedReservations(loaded.parsed) });
   deleted_count = toVerifySync.deleted_count;
   deleted_items.push(...toVerifySync.deleted_items);
 

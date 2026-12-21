@@ -1286,10 +1286,10 @@ export const moveRecordedPayments = (ids: string[], targetId: string, db: Db) =>
     where: { reservation_id: { in: ids } },
     data: { reservation_id: targetId },
   });
-export const assertReservationPaymentsDeletable = async (id: string) => {
-  const rows = await loadStays([id], prisma);
+export const assertReservationPaymentsDeletable = async (id: string, db: Db = prisma) => {
+  const rows = await loadStays([id], db);
   if (
-    await prisma.reservationRecordedPayment.count({
+    await db.reservationRecordedPayment.count({
       where: { reservation_id: { in: rows.map((row) => row.id) } },
     })
   ) {
