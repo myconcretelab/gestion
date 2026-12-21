@@ -195,6 +195,16 @@
 .po-drawer {
   width: min(840px, 100vw) !important;
 }
+.po-organization-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+  width: 100%;
+}
+.po-organization-actions > :first-child {
+  margin-inline-end: auto;
+}
 .po-document-drawer {
   width: min(1050px, 100vw) !important;
 }

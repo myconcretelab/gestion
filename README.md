@@ -68,6 +68,8 @@ Un intervenant ne voit que les ménages qui lui sont attribués. Il peut les dé
 
 Une organisation de période peut reprendre les ménages prévus ou créer une prestation par séjour (arrivée/départ, décalage, durée minimale en nuits), avec intervenant et forfait propres à chaque gîte. Les corrections manuelles et les interventions commencées ou terminées sont conservées. Les plannings individuels utilisent un lien signé par destinataire ; le PDF A4 et les rappels utilisent les mêmes interventions. Les envois sont suivis par destinataire, avec au plus trois tentatives espacées de cinq minutes en cas d’échec. La fin de période et l’expiration du lien sont distinctes. La migration additive `20261020120000_unified_planning` est requise pour SQLite et PostgreSQL ; ne pas déployer en mode léger.
 
+Dans l’éditeur d’une organisation, **Vérifier les interventions** affiche un aperçu des interventions et attributions concernées. **Enregistrer** applique la configuration avec ou sans aperçu préalable.
+
 Dans **Tâches & plannings**, ouvrez **Historique des rappels** sur la carte de la période. Le journal indique le destinataire, le canal utilisé (SMS ou Telegram), la date du programme, l’heure, le numéro de tentative et le résultat. « Transmis au prestataire » indique que la demande d’envoi a été acceptée. Pour les rappels antérieurs à l’ajout de l’historique, seul le dernier résultat encore enregistré par destinataire est disponible.
 
 Les règles de ménage peuvent attribuer les nouvelles tâches manuellement, à un intervenant habituel ou à tour de rôle parmi une liste ordonnée. La rotation avance uniquement lors de la création d'un nouveau ménage et ne réattribue pas ceux qui existent déjà.

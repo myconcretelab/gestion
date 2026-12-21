@@ -1,6 +1,6 @@
 import HelpPopover from "../shared/HelpPopover";
 import helpDocumentation from "../shared/helpDocumentation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   planningOrganizationSchema,
   type PlanningMission,
@@ -156,6 +156,7 @@ export default function PlanningOrganizationsPanel({
     conflicts: number;
     examples: string[];
   } | null>(null);
+  const reviewRef = useRef<HTMLElement>(null);
   const [document, setDocument] = useState<{
     period: PlanningRelayPeriod;
     interventions: PlanningIntervention[];
@@ -199,6 +200,9 @@ export default function PlanningOrganizationsPanel({
   useEffect(() => {
     void load();
   }, [load]);
+  useEffect(() => {
+    if (review) reviewRef.current?.scrollIntoView({ block: "nearest" });
+  }, [review]);
   const update = (value: Partial<Draft>) => {
     setDraft((current) => (current ? { ...current, ...value } : current));
     setReview(null);
@@ -253,6 +257,17 @@ export default function PlanningOrganizationsPanel({
       setDocument({ ...result, sharedDocument });
       setDocumentWorker(worker);
     });
+  const verifyInterventions = async () => {
+    if (!draft) return;
+    setReview(null);
+    await run(async () => {
+      const result = await apiFetch<NonNullable<typeof review>>(
+        "/planning-relay-periods/organization-preview",
+        { method: "POST", json: { ...draft, id: editing?.id } },
+      );
+      setReview(result);
+    });
+  };
   const save = async () => {
     if (!draft) return;
     await run(async () => {
@@ -272,14 +287,6 @@ export default function PlanningOrganizationsPanel({
           (config) => config.worker_ids.length,
         ),
       };
-      if (!review) {
-        const result = await apiFetch<NonNullable<typeof review>>(
-          "/planning-relay-periods/organization-preview",
-          { method: "POST", json: { ...draft, id: editing?.id } },
-        );
-        setReview(result);
-        return;
-      }
       let period = await apiFetch<PlanningRelayPeriod>(
         editing
           ? `/planning-relay-periods/${editing.id}`
@@ -597,6 +604,15 @@ export default function PlanningOrganizationsPanel({
           title={editing ? "Modifier l’organisation" : "Organiser une période"}
           eyebrow="Tâches & plannings"
           busy={busy}
+          headerAside={
+            <HelpPopover
+              label="Vérifier et enregistrer l’organisation"
+              documentationHref={helpDocumentation("README.md", "ménages")}
+            >
+              Vérifier les interventions affiche un aperçu des changements.
+              Vous pouvez enregistrer directement ou après cet aperçu.
+            </HelpPopover>
+          }
           onClose={() => {
             if (!busy) {
               setDraft(null);
@@ -604,7 +620,7 @@ export default function PlanningOrganizationsPanel({
             }
           }}
           footer={
-            <>
+            <div className="po-organization-actions">
               <button
                 type="button"
                 className="tw-secondary"
@@ -614,23 +630,31 @@ export default function PlanningOrganizationsPanel({
                 Annuler
               </button>
               <button
+                type="button"
+                form="planning-organization-form"
+                className="tw-secondary"
+                disabled={busy}
+                onClick={(event) => {
+                  if (event.currentTarget.form?.reportValidity()) void verifyInterventions();
+                }}
+              >
+                Vérifier les interventions
+              </button>
+              <button
                 type="submit"
                 form="planning-organization-form"
                 className="tw-primary"
                 disabled={busy}
               >
-                {busy
-                  ? "Vérification…"
-                  : review
-                    ? "Appliquer l’organisation"
-                    : "Vérifier les interventions"}
+                Enregistrer
               </button>
-            </>
+            </div>
           }
         >
           <form
             id="planning-organization-form"
             className="po-form"
+            aria-busy={busy}
             onSubmit={(event) => {
               event.preventDefault();
               void save();
@@ -1509,8 +1533,8 @@ export default function PlanningOrganizationsPanel({
                 </div>
               </section>
               {review && (
-                <section className="po-review" role="status">
-                  <h3>Prêt à appliquer</h3>
+                <section className="po-review" role="status" ref={reviewRef}>
+                  <h3>Aperçu des interventions</h3>
                   <p>
                     <strong>{review.count} tâche(s) automatisée(s)</strong> concernée(s)
                     · {review.assignments} attribution(s) à reprendre.
@@ -1526,10 +1550,6 @@ export default function PlanningOrganizationsPanel({
                       <li key={index}>{example}</li>
                     ))}
                   </ul>
-                  <p>
-                    Aucun message n’est envoyé à l’enregistrement. Les rappels
-                    partiront à l’heure choisie.
-                  </p>
                 </section>
               )}
             </fieldset>
