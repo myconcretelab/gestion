@@ -9,6 +9,7 @@ import { encodeJsonField, fromJsonString } from "../utils/jsonFields.js";
 import { sendMessage } from "./messageChannels/index.js";
 import { readTelegramNotificationConfig } from "./telegramNotifications.js";
 import { assertCreationQuota, recordUsageEvent } from "../modules/billing/service.js";
+import { runTenantTaskAcrossOrganizations } from "../modules/system/tenantTasks.js";
 import { getOrganizationId } from "./organizationContext.js";
 
 const PARIS_TIME_ZONE = "Europe/Paris";
@@ -958,24 +959,34 @@ export const runPlanningRelaySmsSchedule = async (now = new Date()) => {
   return { checkedCount: periods.length, sentCount };
 };
 
-let planningRelaySmsTimer: NodeJS.Timeout | null = null;
-let planningRelaySmsRunIsActive = false;
+export const runPlanningRelaySmsTick = (now = new Date()) =>
+  runTenantTaskAcrossOrganizations({
+    taskKey: "automation.planning_sms",
+    moduleKeys: ["worker_planning"],
+    handler: () => runPlanningRelaySmsSchedule(now),
+    leaseMs: 10 * 60_000,
+    minimumIntervalMs: 45_000,
+    now,
+  });
+
+let timer: NodeJS.Timeout | null = null;
 
 export const startPlanningRelaySmsCron = () => {
-  if (planningRelaySmsTimer) return;
-
+  if (env.MULTITENANT_AUTOMATION_ENABLED || !env.ORGANIZATION_JOB_WORKER_ENABLED || timer) return;
+  let running = false;
   const tick = async () => {
-    if (planningRelaySmsRunIsActive) return;
-    planningRelaySmsRunIsActive = true;
+    if (running) return;
+    running = true;
     try {
-      await runPlanningRelaySmsSchedule();
+      await runPlanningRelaySmsTick();
+    } catch {
+      console.error("Échec du contrôle des rappels de planning.");
     } finally {
-      planningRelaySmsRunIsActive = false;
+      running = false;
     }
   };
 
-  planningRelaySmsTimer = setInterval(() => {
-    void tick();
-  }, 60_000);
   void tick();
+  timer = setInterval(() => void tick(), 60_000);
+  timer.unref();
 };

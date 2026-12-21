@@ -3,7 +3,7 @@ import { runTenantTaskAcrossOrganizations } from "../modules/system/tenantTasks.
 import { runGitePhotosWordPressWebhookQueueOnce } from "./bookedWordPressWebhook.js";
 import { runDailyReservationEmail } from "./dailyReservationEmail.js";
 import { runScheduledIcalSync } from "./icalSync.js";
-import { runPlanningRelaySmsSchedule } from "./planningRelaySms.js";
+import { runPlanningRelaySmsTick } from "./planningRelaySms.js";
 import { runConfiguredPumpCronImport } from "./pumpCron.js";
 import { runSmartlifeAutomation } from "./smartlifeAutomation.js";
 import { runOwnerDeadlineNotificationTick } from "./telegramDeadlineNotifications.js";
@@ -16,7 +16,7 @@ export const runMultiTenantAutomationTick = async () => {
   taskResults.push(await runTenantTaskAcrossOrganizations({ taskKey: "automation.smartlife", moduleKeys: ["smart_life"], handler: () => runSmartlifeAutomation({ triggered_by: "scheduler" }), leaseMs: 10 * 60_000, minimumIntervalMs: 45_000 }));
   taskResults.push(await runTenantTaskAcrossOrganizations({ taskKey: "automation.daily_email", moduleKeys: ["daily_email"], handler: () => runDailyReservationEmail({ triggered_by: "scheduler" }), leaseMs: 10 * 60_000, minimumIntervalMs: 45_000 }));
   taskResults.push(await runOwnerDeadlineNotificationTick());
-  taskResults.push(await runTenantTaskAcrossOrganizations({ taskKey: "automation.planning_sms", moduleKeys: ["worker_planning"], handler: () => runPlanningRelaySmsSchedule(), leaseMs: 10 * 60_000, minimumIntervalMs: 45_000 }));
+  taskResults.push(await runPlanningRelaySmsTick());
   taskResults.push(await runTenantTaskAcrossOrganizations({ taskKey: "automation.wordpress", moduleKeys: ["web_publication"], handler: () => runGitePhotosWordPressWebhookQueueOnce(), leaseMs: 10 * 60_000, minimumIntervalMs: 45_000 }));
   taskResults.push(await runTenantTaskAcrossOrganizations({ taskKey: "automation.ical", moduleKeys: ["ical"], handler: () => runScheduledIcalSync(), leaseMs: 60 * 60_000, minimumIntervalMs: env.ICAL_SYNC_INTERVAL_HOURS * 60 * 60_000 }));
   taskResults.push(await runTenantTaskAcrossOrganizations({ taskKey: "automation.pump", moduleKeys: ["pump_airbnb"], handler: () => runConfiguredPumpCronImport(), leaseMs: 60 * 60_000, minimumIntervalMs: env.PUMP_IMPORT_CRON_INTERVAL_DAYS * 24 * 60 * 60_000 }));

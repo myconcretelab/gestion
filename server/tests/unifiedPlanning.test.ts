@@ -405,9 +405,9 @@ test("le lien public ne permet pas de retirer ou changer le destinataire ; le PD
     }
   }));
 
-test("les rappels reprennent seulement le destinataire en échec et restent distincts de l’activation du lien", () =>
+test("les rappels reprennent seulement le destinataire en échec et restent distincts de l’activation du lien", (t) =>
   scoped(async () => {
-    const { runPlanningRelaySmsSchedule } =
+    const { runPlanningRelaySmsTick } =
       await import("../src/services/planningRelaySms.js");
     const { smsMessageChannel } =
       await import("../src/services/messageChannels/sms.js");
@@ -468,14 +468,22 @@ test("les rappels reprennent seulement le destinataire en échec et restent dist
           deliveries: [{ recipient, provider: "test" }],
         };
       };
-      await runPlanningRelaySmsSchedule(new Date("2027-05-09T16:00:00Z"));
+      t.mock.timers.enable({ apis: ["Date"], now: new Date("2027-05-09T15:59:00Z") });
+      await runPlanningRelaySmsTick();
+      assert.equal(sent.length, 0);
+      t.mock.timers.setTime(Date.parse("2027-05-09T16:00:00Z"));
+      const outcomes = await runPlanningRelaySmsTick();
+      assert.equal(outcomes.find((outcome) => outcome.organizationId === org)?.status, "succeeded");
       assert.equal(sent.length, 1);
       failing = false;
-      await runPlanningRelaySmsSchedule(new Date("2027-05-09T16:02:00Z"));
+      t.mock.timers.setTime(Date.parse("2027-05-09T16:02:00Z"));
+      await runPlanningRelaySmsTick();
       assert.equal(sent.length, 1);
-      await runPlanningRelaySmsSchedule(new Date("2027-05-09T16:06:00Z"));
+      t.mock.timers.setTime(Date.parse("2027-05-09T16:06:00Z"));
+      await runPlanningRelaySmsTick();
       assert.equal(sent.length, 2);
-      await runPlanningRelaySmsSchedule(new Date("2027-05-09T16:10:00Z"));
+      t.mock.timers.setTime(Date.parse("2027-05-09T16:10:00Z"));
+      await runPlanningRelaySmsTick();
       assert.equal(sent.length, 2);
       const stored = await db.default.planningRelayPeriod.findUniqueOrThrow({
         where: { id: period.id },

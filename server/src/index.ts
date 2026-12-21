@@ -8,6 +8,7 @@ import { startSuperPdpJobWorker } from "./modules/superpdp/worker.js";
 import { startMultiTenantAutomationScheduler } from "./services/multiTenantAutomation.js";
 import { startTaskUrgencyAutomationScheduler } from "./services/taskUrgencyAutomation.js";
 import { startReportAutomationScheduler } from "./services/reportAutomation.js";
+import { startPlanningRelaySmsCron } from "./services/planningRelaySms.js";
 
 import { startOwnerNotificationWorker } from "./services/ownerNotifications.js";
 import { startOwnerDeadlineNotificationScheduler } from "./services/telegramDeadlineNotifications.js";
@@ -24,6 +25,7 @@ if (env.NODE_ENV !== "test") {
   startBillingJobWorker();
   startSuperPdpJobWorker();
   startMultiTenantAutomationScheduler();
+  startPlanningRelaySmsCron();
   startTaskUrgencyAutomationScheduler();
   startReportAutomationScheduler();
 }
