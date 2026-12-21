@@ -411,10 +411,11 @@ test("les rappels reprennent seulement le destinataire en échec et restent dist
       await import("../src/services/planningRelaySms.js");
     const { smsMessageChannel } =
       await import("../src/services/messageChannels/sms.js");
+    const { telegramMessageChannel } =
+      await import("../src/services/messageChannels/telegram.js");
     await (
       await import("../src/services/installationConfig.js")
-    ).saveModuleSettings({ sms: true, worker_planning: true });
-    const originalSend = smsMessageChannel.send;
+    ).saveModuleSettings({ sms: true, telegram: true, worker_planning: true });
     const sent: string[] = [];
     let failing = true;
     try {
@@ -431,9 +432,9 @@ test("les rappels reprennent seulement le destinataire en échec et restent dist
           prix_total: 700,
         },
       });
-      await db.default.planningRelayWorker.update({
-        where: { id: "w-b" },
-        data: { telephone: "+33600000001" },
+      await db.default.appUser.update({
+        where: { id: "u-b" },
+        data: { telegram_chat_id: "b-chat" },
       });
       config.enabled = true;
       period = await db.default.planningRelayPeriod.update({
@@ -448,6 +449,7 @@ test("les rappels reprennent seulement le destinataire en échec et restent dist
               worker_ids: ["w-a", "w-b"],
               worker_id: "w-a",
               channel: "sms",
+              recipient_channels: { "w-b": "telegram" },
               enabled: true,
               send_time: "18:00",
               send_day: "previous_day",
@@ -457,9 +459,8 @@ test("les rappels reprennent seulement le destinataire en échec et restent dist
         },
       });
       await plans.syncPlanningTemplates(period);
-      smsMessageChannel.send = async (request) => {
+      t.mock.method(smsMessageChannel, "send", async (request: Parameters<typeof smsMessageChannel.send>[0]) => {
         const recipient = request.recipients![0];
-        if (recipient.endsWith("1") && failing) throw new Error("Échec simulé");
         sent.push(recipient);
         return {
           channel: "sms",
@@ -467,7 +468,18 @@ test("les rappels reprennent seulement le destinataire en échec et restent dist
           skipped_reason: null,
           deliveries: [{ recipient, provider: "test" }],
         };
-      };
+      });
+      t.mock.method(telegramMessageChannel, "send", async (request: Parameters<typeof telegramMessageChannel.send>[0]) => {
+        const recipient = request.recipients![0];
+        if (failing) throw new Error("Échec simulé");
+        sent.push(recipient);
+        return {
+          channel: "telegram",
+          sent_count: 1,
+          skipped_reason: null,
+          deliveries: [{ recipient, provider: "test" }],
+        };
+      });
       t.mock.timers.enable({ apis: ["Date"], now: new Date("2027-05-09T15:59:00Z") });
       await runPlanningRelaySmsTick();
       assert.equal(sent.length, 0);
@@ -493,7 +505,22 @@ test("les rappels reprennent seulement le destinataire en échec et restent dist
       assert.equal(state["w-b"].attempts, 2);
       assert.equal(state["w-a"].status, "sent");
       assert.equal(state["w-b"].status, "sent");
+      assert.deepEqual(sent, ["+33600000000", "b-chat"]);
+      await db.default.planningRelayPeriod.update({
+        where: { id: period.id },
+        data: { sms_configs: "[]" },
+      });
+      const attempts = await db.default.planningRelayReminderAttempt.findMany({
+        where: { period_id: period.id },
+        orderBy: [{ worker_id: "asc" }, { attempt_number: "asc" }],
+        select: { recipient_name: true, channel: true, target_date: true, attempt_number: true, status: true, error: true },
+      });
+      assert.deepEqual(attempts, [
+        { recipient_name: "a", channel: "sms", target_date: "2027-05-10", attempt_number: 1, status: "sent", error: null },
+        { recipient_name: "b", channel: "telegram", target_date: "2027-05-10", attempt_number: 1, status: "failed", error: "Échec simulé" },
+        { recipient_name: "b", channel: "telegram", target_date: "2027-05-10", attempt_number: 2, status: "sent", error: null },
+      ]);
     } finally {
-      smsMessageChannel.send = originalSend;
+      t.mock.restoreAll();
     }
   }));

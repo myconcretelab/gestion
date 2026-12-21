@@ -472,6 +472,44 @@ privateRouter.get("/", async (_req, res, next) => {
   }
 });
 
+privateRouter.get("/:id/reminder-history", async (req, res, next) => {
+  try {
+    const cursor = z.string().min(1).max(100).optional().parse(req.query.cursor);
+    const period = await prisma.planningRelayPeriod.findUnique({
+      where: { id: req.params.id },
+      select: { id: true },
+    });
+    if (!period) return res.status(404).json({ error: "Planning introuvable." });
+    const where = { period_id: period.id, status: { not: "empty" } };
+    if (cursor && !await prisma.planningRelayReminderAttempt.findFirst({ where: { ...where, id: cursor }, select: { id: true } })) {
+      return res.status(400).json({ error: "La page d’historique est introuvable." });
+    }
+    const limit = 25;
+    const rows = await prisma.planningRelayReminderAttempt.findMany({
+      where,
+      orderBy: [{ attempted_at: "desc" }, { id: "desc" }],
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      take: limit + 1,
+      select: {
+        id: true,
+        recipient_name: true,
+        channel: true,
+        target_date: true,
+        attempt_number: true,
+        attempted_at: true,
+        status: true,
+        error: true,
+      },
+    });
+    return res.json({
+      attempts: rows.slice(0, limit),
+      next_cursor: rows.length > limit ? rows[limit - 1].id : null,
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 privateRouter.post("/", async (req, res, next) => {
   try {
     const payload = payloadSchema.parse(req.body);

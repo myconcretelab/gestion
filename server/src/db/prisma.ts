@@ -41,7 +41,7 @@ const TENANT_MODELS = new Set([
   "Gestionnaire", "FiscalEntity", "FiscalEstablishment", "SuperPdpConnection", "SuperPdpOAuthState", "ElectronicInvoiceTransmission", "ElectronicInvoiceEvent", "SuperPdpInboxSync", "IncomingInvoice", "SuperPdpInboxEvent", "AppUser", "Membership", "OrganizationSettings", "ApiToken", "DocumentShare",
   "ExpenseCategory", "ExpenseRecurringRule", "ExpenseEntry", "UrssafDeclaration", "GuestNightDeclaration",
   "IcalSource", "Contrat", "ContratCounter", "Devis", "CatalogItem", "Facture", "FactureCounter", "InvoiceSequence", "ReservationPlaceholder",
-  "PlanningRelayPeriod", "PlanningRelayWorker", "IntervenantHourEntry", "UserIntervention",
+  "PlanningRelayPeriod", "PlanningRelayReminderAttempt", "PlanningRelayWorker", "IntervenantHourEntry", "UserIntervention",
   "IntervenantExpense", "PlanningRelayAssignment", "CleaningRule", "CleaningTask", "ActionTemplate", "ActionTask", "Reservation", "GiteSeasonRate", "BookingRequest",
   "ReservationRecordedPayment", "GiteMonthlyEnergyReading", "BookingPayment", "ReservationPaymentLink",
   "OrganizationRuntimeSetting", "OrganizationJob", "OrganizationJobAttempt", "OrganizationTaskLease", "AuditLog", "DocumentAsset",

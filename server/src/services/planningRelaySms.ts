@@ -73,6 +73,14 @@ export type PlanningRelaySmsProgrammeTemplate = {
   template: string;
 };
 
+type PlanningRelayDeliveryState = {
+  date: string;
+  status: "sent" | "failed" | "empty" | "uncertain";
+  attempts: number;
+  attempted_at: string;
+  error?: string;
+};
+
 export type PlanningRelaySmsConfig = {
   id: string;
   channel: PlanningRelayMessageChannel;
@@ -85,7 +93,7 @@ export type PlanningRelaySmsConfig = {
   template: string;
   programme_template?: string;
   programme_templates?: PlanningRelaySmsProgrammeTemplate[];
-  delivery_state?: Record<string, { date: string; status: "sent" | "failed" | "empty" | "uncertain"; attempts: number; attempted_at: string; error?: string }>;
+  delivery_state?: Record<string, PlanningRelayDeliveryState>;
   last_sent_for_date: string | null;
   last_attempt_for_date: string | null;
 };
@@ -910,6 +918,7 @@ export const runPlanningRelaySmsSchedule = async (now = new Date()) => {
     const organization = readPlanningOrganization(period.organization_config);
     if (organization && !organization.enabled) continue;
     const configs = normalizePlanningRelaySmsConfigs(period.sms_configs, period);
+    let storedConfigs = period.sms_configs;
     for (const config of configs.filter((item) => item.enabled)) {
       const targetIsoDate = getPlanningRelayProgramTargetIsoDate(isoDate, config.send_day);
       const targetDate = parsePlanningRelayIsoDate(targetIsoDate);
@@ -923,35 +932,93 @@ export const runPlanningRelaySmsSchedule = async (now = new Date()) => {
         where: { id: { in: config.worker_ids } },
         include: { app_user: { select: { telephone: true, telegram_chat_id: true } } },
       });
+      const history = await prisma.planningRelayReminderAttempt.findMany({
+        where: { period_id: period.id, config_id: config.id, target_date: targetIsoDate },
+        orderBy: { attempt_number: "desc" },
+      });
       for (const workerId of config.worker_ids) {
-        const previous = states[workerId];
+        const recorded = history.find((entry) => entry.worker_id === workerId);
+        const snapshot = states[workerId];
+        const previous = recorded && (snapshot?.date !== targetIsoDate || recorded.attempt_number >= snapshot.attempts)
+          ? {
+              date: recorded.target_date,
+              status: recorded.status,
+              attempts: recorded.attempt_number,
+              attempted_at: recorded.attempted_at.toISOString(),
+            }
+          : snapshot;
         if (previous?.date === targetIsoDate && (previous.status !== "failed" || previous.attempts >= 3
           || now.getTime() - Date.parse(previous.attempted_at) < 5 * 60_000)) continue;
-        const attempt = { date: targetIsoDate, attempts: previous?.date === targetIsoDate ? previous.attempts + 1 : 1,
-          attempted_at: now.toISOString(), status: "failed" as "sent" | "failed" | "empty" | "uncertain" };
-        // Persist the claim before contacting a provider. An uncertain delivery is not sent again immediately.
-        states[workerId] = { ...attempt, status: "uncertain", error: "Envoi interrompu ; résultat à vérifier avant tout nouvel envoi." };
+        const worker = workers.find((item) => item.id === workerId);
+        const delivery = worker && resolvePlanningRelayRecipientDelivery(config, worker);
+        const attempt: PlanningRelayDeliveryState = {
+          date: targetIsoDate,
+          attempts: previous?.date === targetIsoDate ? previous.attempts + 1 : 1,
+          attempted_at: now.toISOString(),
+          status: "uncertain",
+          error: "Confirmation d’envoi en attente.",
+        };
+        // Claim the attempt before calling the provider to avoid resending after an interruption.
+        states[workerId] = attempt;
         configs[configIndex] = { ...config, delivery_state: states, last_attempt_for_date: targetIsoDate };
-        await prisma.planningRelayPeriod.update({ where: { id: period.id }, data: { sms_configs: encodeJsonField(configs) } });
+        const claimedConfigs = encodeJsonField(structuredClone(configs));
+        const logEntry = await prisma.$transaction(async (tx) => {
+          const claimed = await tx.planningRelayPeriod.updateMany({
+            where: { id: period.id, sms_configs: { equals: storedConfigs ?? undefined } },
+            data: { sms_configs: claimedConfigs },
+          });
+          if (!claimed.count) return null;
+          return tx.planningRelayReminderAttempt.create({
+            data: {
+              organization_id: period.organization_id,
+              period_id: period.id,
+              config_id: config.id,
+              worker_id: workerId,
+              recipient_name: worker?.nom,
+              channel: delivery?.channel ?? getPlanningRelayRecipientChannel(config, workerId),
+              target_date: targetIsoDate,
+              attempt_number: attempt.attempts,
+              attempted_at: now,
+              status: attempt.status,
+              error: attempt.error,
+            },
+          });
+        });
+        if (!logEntry) break;
+
         try {
-          const worker = workers.find((item) => item.id === workerId);
           if (!worker) throw new Error("Intervenant introuvable.");
-          const { channel, recipient } = resolvePlanningRelayRecipientDelivery(config, worker);
-          if (!recipient) throw new Error("Adresse de messagerie manquante.");
+          if (!delivery?.recipient) throw new Error("Adresse de messagerie manquante.");
           const message = await buildConfigMessage(period, config, worker, targetIsoDate, false, undefined, true);
           if (message) {
-            const result = await sendPlanningRelayMessage(channel, recipient, message);
+            const result = await sendPlanningRelayMessage(delivery.channel, delivery.recipient, message);
             if (!result.sent_count || result.skipped_reason) throw new Error("Le canal n’a pas transmis le message : " + (result.skipped_reason ?? "aucun envoi"));
+            if (result.deliveries.some(({ metadata }) =>
+              Array.isArray(metadata?.invalidReceivers) && metadata.invalidReceivers.length > 0
+            )) throw new Error("Le prestataire SMS a refusé le numéro du destinataire.");
             sentCount += 1;
           }
-          states[workerId] = { ...attempt, status: message ? "sent" : "empty" };
+          states[workerId] = { ...attempt, status: message ? "sent" : "empty", error: undefined };
         } catch (error) {
-          states[workerId] = { ...attempt, error: (error instanceof Error ? error.message : "Échec de l’envoi").slice(0, 300) };
+          states[workerId] = { ...attempt, status: "failed", error: (error instanceof Error ? error.message : "Échec de l’envoi").slice(0, 300) };
         }
         configs[configIndex] = { ...configs[configIndex], delivery_state: states,
           ...(config.worker_ids.every((id) => states[id]?.date === targetIsoDate && (states[id]?.status === "sent" || states[id]?.status === "empty"))
             ? { last_sent_for_date: targetIsoDate } : {}) };
-        await prisma.planningRelayPeriod.update({ where: { id: period.id }, data: { sms_configs: encodeJsonField(configs) } });
+        const result = states[workerId];
+        const updatedConfigs = encodeJsonField(structuredClone(configs));
+        const [, updated] = await prisma.$transaction([
+          prisma.planningRelayReminderAttempt.update({
+            where: { id: logEntry.id },
+            data: { status: result.status, error: result.error ?? null },
+          }),
+          prisma.planningRelayPeriod.updateMany({
+            where: { id: period.id, sms_configs: { equals: claimedConfigs } },
+            data: { sms_configs: updatedConfigs },
+          }),
+        ]);
+        if (!updated.count) break;
+        storedConfigs = updatedConfigs;
       }
     }
   }

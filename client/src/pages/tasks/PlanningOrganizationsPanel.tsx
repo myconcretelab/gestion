@@ -19,6 +19,7 @@ import type {
 import type { ActionResponse } from "./types";
 import ReservationDetailsDrawer from "../shared/ReservationDetailsDrawer";
 import PlanningDocument from "./PlanningDocument";
+import PlanningReminderHistory from "./PlanningReminderHistory";
 import PublicPlanningRelayPage from "../PublicPlanningRelayPage";
 import "./planning.css";
 
@@ -143,6 +144,7 @@ export default function PlanningOrganizationsPanel({
   const [blocks, setBlocks] = useState<PlanningRelaySmsProgrammeTemplate[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [editing, setEditing] = useState<PlanningRelayPeriod | null>(null);
+  const [historyPeriod, setHistoryPeriod] = useState<PlanningRelayPeriod | null>(null);
   const [choosing, setChoosing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -491,6 +493,13 @@ export default function PlanningOrganizationsPanel({
               </button>
               <button
                 type="button"
+                className="tw-secondary"
+                onClick={() => setHistoryPeriod(period)}
+              >
+                Historique des rappels
+              </button>
+              <button
+                type="button"
                 className="tw-text-button"
                 onClick={() =>
                   void run(async () => {
@@ -532,6 +541,9 @@ export default function PlanningOrganizationsPanel({
             Ouvrir les plannings relais existants
           </a>
         </details>
+      )}
+      {historyPeriod && (
+        <PlanningReminderHistory period={historyPeriod} onClose={() => setHistoryPeriod(null)} />
       )}
       {choosing && (
         <ReservationDetailsDrawer

@@ -1420,13 +1420,36 @@ model PlanningRelayPeriod {
   updatedAt                 DateTime  @updatedAt
   organization_id           String    @default("org_historical_broceliande")
 
-  assignments PlanningRelayAssignment[]
-  sms_worker  PlanningRelayWorker?      @relation("PlanningRelayPeriodSmsWorker", fields: [sms_worker_id], references: [id], onDelete: SetNull)
+  assignments       PlanningRelayAssignment[]
+  sms_worker        PlanningRelayWorker?          @relation("PlanningRelayPeriodSmsWorker", fields: [sms_worker_id], references: [id], onDelete: SetNull)
+  reminder_attempts PlanningRelayReminderAttempt[]
 
+  @@unique([id, organization_id], map: "planning_relay_periods_id_org_key")
   @@index([is_active, date_fin], map: "planning_relay_periods_active_date_fin_idx")
   @@index([sms_enabled, sms_send_time], map: "planning_relay_periods_sms_schedule_idx")
   @@index([sms_worker_id], map: "planning_relay_periods_sms_worker_idx")
   @@map("planning_relay_periods")
+}
+
+model PlanningRelayReminderAttempt {
+  id              String   @id @default(cuid())
+  organization_id String
+  period_id       String
+  config_id       String
+  worker_id       String
+  recipient_name  String?
+  channel         String?
+  target_date     String
+  attempt_number  Int
+  attempted_at    DateTime
+  status          String
+  error           String?
+
+  period PlanningRelayPeriod @relation(fields: [period_id, organization_id], references: [id, organization_id], onDelete: Cascade)
+
+  @@unique([organization_id, period_id, config_id, target_date, worker_id, attempt_number], map: "planning_relay_reminder_attempt_key")
+  @@index([organization_id, period_id, attempted_at, id], map: "planning_relay_reminder_history_idx")
+  @@map("planning_relay_reminder_attempts")
 }
 
 model PlanningRelayWorker {

@@ -22,6 +22,7 @@ import {
   type StayOperation,
 } from "../utils/printableOperations";
 import { formatEuro } from "../utils/format";
+import PlanningReminderHistory from "./tasks/PlanningReminderHistory";
 import type {
   Gite,
   Intervenant,
@@ -347,6 +348,7 @@ const OperationsPrintPage = () => {
   const [selectedGiteIds, setSelectedGiteIds] = useState<Set<string>>(new Set());
   const [savedPeriods, setSavedPeriods] = useState<PlanningRelayPeriod[]>([]);
   const [selectedSavedPeriodId, setSelectedSavedPeriodId] = useState<string | null>(null);
+  const [historyPeriod, setHistoryPeriod] = useState<Pick<PlanningRelayPeriod, "id" | "label"> | null>(null);
   const [savedPeriodsLoaded, setSavedPeriodsLoaded] = useState(false);
   const [savedPeriodsError, setSavedPeriodsError] = useState<string | null>(null);
   const [savedPeriodsNotice, setSavedPeriodsNotice] = useState<string | null>(null);
@@ -1192,6 +1194,11 @@ const OperationsPrintPage = () => {
               </div>
             </>
           ) : null}
+          {activeSavedPeriod && (
+            <button type="button" className="secondary" onClick={() => setHistoryPeriod(activeSavedPeriod)}>
+              Historique des rappels
+            </button>
+          )}
           <div className="operations-management-cards">
             <div className="operations-worker-mini">
               <div>
@@ -1691,6 +1698,9 @@ const OperationsPrintPage = () => {
         </div>
       ) : null}
 
+      {historyPeriod && (
+        <PlanningReminderHistory period={historyPeriod} onClose={() => setHistoryPeriod(null)} />
+      )}
       {programmeTemplateEditor ? (
         <div className="operations-variable-modal no-print" role="dialog" aria-modal="true" aria-labelledby="operations-variable-modal-title">
           <button type="button" className="operations-variable-modal__backdrop" onClick={closeProgrammeTemplateEditor} aria-label="Fermer la gestion des blocs répétés" />
