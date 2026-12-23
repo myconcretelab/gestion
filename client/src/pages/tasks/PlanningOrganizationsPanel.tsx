@@ -101,6 +101,7 @@ const newDraft = (
     version: 1,
     enabled: true,
     audience: "individual",
+    reminder_content: "interventions",
     document_events: {
       arrivals: true,
       departures: true,
@@ -1157,7 +1158,7 @@ export default function PlanningOrganizationsPanel({
                   Destinataires et rappels
                   <HelpPopover label="Destinataires et rappels">
                     Choisissez les destinataires. Recevoir un rappel n’attribue aucune tâche.
-                    En mode individuel, seules les interventions de la personne sont envoyées.
+                    Pour les rappels basés sur les interventions, le mode individuel limite le message aux interventions de la personne.
                   </HelpPopover>
                 </h3>
                 <label>
@@ -1194,6 +1195,33 @@ export default function PlanningOrganizationsPanel({
                       />
                       Envoyer des rappels automatiques
                     </label>
+                    <div className="help-field">
+                      <label>
+                        Contenu des rappels
+                        <select
+                          value={draft.organization_config.reminder_content}
+                          onChange={(event) =>
+                            update({
+                              organization_config: {
+                                ...draft.organization_config,
+                                reminder_content: event.target.value as PlanningOrganization["reminder_content"],
+                              },
+                            })
+                          }
+                        >
+                          <option value="interventions">Interventions prévues</option>
+                          <option value="document_events">Entrées et sorties du PDF commun</option>
+                        </select>
+                      </label>
+                      <HelpPopover
+                        label="Contenu des rappels"
+                        documentationHref={helpDocumentation("README.md", "ménages")}
+                      >
+                        Le programme des entrées et sorties suit les options du PDF commun et
+                        est envoyé à chaque destinataire coché, selon son canal.
+                        Les entrées grisées sont incluses.
+                      </HelpPopover>
+                    </div>
                     <button
                       type="button"
                       className="tw-text-button"
@@ -1345,7 +1373,7 @@ export default function PlanningOrganizationsPanel({
                           {
                             "{{intervenant}}, {{date}}, {{date_texte}}, {{programme}}, {{periode}}, {{lien}}"
                           }{" "}
-                          . Le programme contient uniquement les interventions du jour visé.
+                          . Le programme reprend les interventions ou les entrées et sorties du jour visé, selon le contenu choisi.
                         </HelpPopover>
                       </div>
                       {sms.programme_templates.map((block) => (

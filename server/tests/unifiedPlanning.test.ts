@@ -524,3 +524,89 @@ test("les rappels reprennent seulement le destinataire en échec et restent dist
       t.mock.restoreAll();
     }
   }));
+
+test("les rappels SMS et Telegram reprennent une sortie du PDF sans prestation", (t) =>
+  scoped(async () => {
+    const {
+      normalizePlanningRelaySmsConfigs, previewPlanningRelayConfigSms, runPlanningRelaySmsSchedule,
+    } = await import("../src/services/planningRelaySms.js");
+    const { smsMessageChannel } = await import("../src/services/messageChannels/sms.js");
+    const { telegramMessageChannel } = await import("../src/services/messageChannels/telegram.js");
+    await (
+      await import("../src/services/installationConfig.js")
+    ).saveModuleSettings({ sms: true, telegram: true, worker_planning: true });
+    await db.default.appUser.update({
+      where: { id: "u-b" },
+      data: { telegram_chat_id: "b-chat" },
+    });
+    await db.default.reservation.create({
+      data: {
+        id: "r-document",
+        gite_id: "b",
+        hote_nom: "Client confidentiel",
+        date_entree: at("2027-05-19"),
+        date_sortie: at("2027-05-20"),
+        nb_nuits: 1,
+        nb_adultes: 2,
+        prix_par_nuit: 100,
+        prix_total: 100,
+      },
+    });
+    const documentPeriod = await db.default.planningRelayPeriod.create({
+      data: {
+        id: "period-document",
+        label: "Rappels du PDF",
+        date_debut: at("2027-05-20"),
+        date_fin: at("2027-05-20"),
+        gite_ids: '["b"]',
+        share_nonce: "document-test-nonce",
+        public_origin: "https://example.test",
+        organization_config: JSON.stringify({
+          version: 1,
+          enabled: true,
+          audience: "individual",
+          reminder_content: "document_events",
+          document_events: { arrivals: true, departures: true, gray_handled_arrivals: true },
+          missions: [],
+        }),
+        sms_configs: JSON.stringify([{
+          id: "document-schedule",
+          worker_ids: ["w-a", "w-b"],
+          channel: "sms",
+          recipient_channels: { "w-b": "telegram" },
+          enabled: true,
+          send_day: "previous_day",
+          send_time: "18:00",
+          template: "{{programme}}\n{{lien}}",
+        }]),
+      },
+    });
+    const [reminder] = normalizePlanningRelaySmsConfigs(documentPeriod.sms_configs);
+    const worker = await db.default.planningRelayWorker.findUniqueOrThrow({ where: { id: "w-a" } });
+    const preview = await previewPlanningRelayConfigSms(documentPeriod, reminder, worker);
+    assert.equal(preview?.targetIsoDate, "2027-05-20");
+    assert.match(preview?.message ?? "", /Gite b:.*\(sortie\)/);
+    assert.match(preview?.message ?? "", /audience=w-a/);
+    assert.doesNotMatch(preview?.message ?? "", /Client confidentiel/);
+
+    const received = new Map<string, string>();
+    for (const channel of [smsMessageChannel, telegramMessageChannel]) {
+      t.mock.method(channel, "send", async (request: Parameters<typeof channel.send>[0]) => {
+        const recipient = request.recipients![0];
+        received.set(channel.id, request.message);
+        return {
+          channel: channel.id,
+          sent_count: 1,
+          skipped_reason: null,
+          deliveries: [{ recipient, provider: "test" }],
+        };
+      });
+    }
+    const result = await runPlanningRelaySmsSchedule(new Date("2027-05-19T16:00:00Z"));
+    assert.equal(result.sentCount, 2);
+    assert.equal(received.get("sms"), preview?.message);
+    assert.equal(received.get("telegram")?.split("\n").slice(0, -1).join("\n"),
+      preview?.message.split("\n").slice(0, -1).join("\n"));
+    assert.match(received.get("telegram") ?? "", /audience=w-b/);
+    assert.equal(await db.default.actionTemplate.count({ where: { planning_period_id: documentPeriod.id } }), 0);
+  }));

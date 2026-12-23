@@ -1,3 +1,4 @@
+import type { PlanningOrganization } from "@contrats/shared";
 import { isModuleEnabled } from "./installationConfig.js";
 import { loadPlanningInterventions, planningPublicPath } from "./planningInterventions.js";
 import { readPlanningOrganization } from "./planningOrganizations.js";
@@ -25,6 +26,10 @@ type ReservationOptions = {
   linge_toilette?: SmsOptionState;
   menage?: SmsOptionState;
   depart_tardif?: SmsOptionState;
+};
+
+type ReminderDocumentEvents = Pick<PlanningOrganization["document_events"], "arrivals" | "departures"> & {
+  showOptions: boolean;
 };
 
 type ProgramReservation = {
@@ -385,12 +390,14 @@ export const extractPlanningRelayProgramVariables = (
       gite: match[1].trim(),
       horaire: match[2].trim(),
       in_out: match[3].trim(),
+      prestation: match[3].trim(),
+      consignes: "",
       options: options ? `(${options})` : "",
     }];
   });
   return {
     programme_gite: rows.map((row) => programmeTemplate.replace(
-      /{{\s*(gite|horaire|in_out|in-out|options)\s*}}/gi,
+      /{{\s*(gite|horaire|in_out|in-out|prestation|consignes|options)\s*}}/gi,
       (_match, key: string) => row[key.toLowerCase().replace("-", "_") as keyof typeof row],
     ).trimEnd()).join("\n"),
     gite: rows.map((row) => row.gite).join(" / "),
@@ -531,6 +538,7 @@ export const buildPlanningRelayProgramSmsMessages = (params: {
   contextStartIsoDate?: string;
   heading?: string;
   arrivalsOnly?: boolean;
+  documentEvents?: ReminderDocumentEvents;
   reservations: ProgramReservation[];
   contracts?: ProgramContractTime[];
 }) => {
@@ -548,7 +556,9 @@ export const buildPlanningRelayProgramSmsMessages = (params: {
     towelGuests: number | null;
   }>();
   const heading = params.heading ?? "Programme demain";
-  const handledArrivalRows = buildAlreadyHandledArrivalKeys(
+  const arrivalsOnly = !params.documentEvents && params.arrivalsOnly;
+  // The PDF grays handled arrivals while keeping them in the programme.
+  const handledArrivalRows = params.documentEvents ? new Set<string>() : buildAlreadyHandledArrivalKeys(
     params.reservations,
     params.contextStartIsoDate ?? params.targetIsoDate,
     params.targetIsoDate,
@@ -562,7 +572,7 @@ export const buildPlanningRelayProgramSmsMessages = (params: {
 
   for (const reservation of sortedReservations) {
     if (!reservation.gite || !reservation.gite_id) continue;
-    const options = optionsFromValue(reservation.options);
+    const options = params.documentEvents?.showOptions === false ? {} : optionsFromValue(reservation.options);
     const times = timesByReservationId.get(reservation.id);
     let row = rowsByGite.get(reservation.gite_id);
     if (!row) {
@@ -581,15 +591,15 @@ export const buildPlanningRelayProgramSmsMessages = (params: {
       rowsByGite.set(reservation.gite_id, row);
     }
 
-    if (isSameIsoDate(reservation.date_sortie, params.targetIsoDate)) {
+    if (params.documentEvents?.departures !== false && isSameIsoDate(reservation.date_sortie, params.targetIsoDate)) {
       row.hasDeparture = true;
       row.departureTime ??= formatSmsTime(times?.heure_depart ?? reservation.gite.heure_depart_defaut);
       if (options.menage?.enabled) row.hasCleaning = true;
       if (options.depart_tardif?.enabled) row.hasLateCheckout = true;
     }
 
-    if (isSameIsoDate(reservation.date_entree, params.targetIsoDate)) {
-      if (!params.arrivalsOnly && handledArrivalRows.has(`${params.targetIsoDate}-${reservation.gite_id}`)) continue;
+    if (params.documentEvents?.arrivals !== false && isSameIsoDate(reservation.date_entree, params.targetIsoDate)) {
+      if (!arrivalsOnly && handledArrivalRows.has(`${params.targetIsoDate}-${reservation.gite_id}`)) continue;
       row.hasArrival = true;
       row.arrivalTime ??= formatSmsTime(times?.heure_arrivee ?? reservation.gite.heure_arrivee_defaut);
       if (options.draps?.enabled) row.linenBeds = Math.max(0, Math.round(options.draps.nb_lits ?? 0));
@@ -599,7 +609,7 @@ export const buildPlanningRelayProgramSmsMessages = (params: {
 
   const lines = [...rowsByGite.values()]
     .filter((row) => row.hasArrival || row.hasDeparture)
-    .filter((row) => !params.arrivalsOnly || row.hasArrival)
+    .filter((row) => !arrivalsOnly || row.hasArrival)
     .sort((left, right) =>
       left.giteOrder - right.giteOrder ||
       left.giteName.localeCompare(right.giteName, "fr")
@@ -629,7 +639,7 @@ export const buildPlanningRelayProgramSmsForPeriod = async (period: {
   date_debut?: Date;
   stay_nights?: number | null;
   arrivals_only?: boolean;
-}, targetIsoDate: string, heading = "Programme demain") => {
+}, targetIsoDate: string, heading = "Programme demain", documentEvents?: ReminderDocumentEvents) => {
   const giteIds = [
     ...new Set(
       fromJsonString<unknown[]>(period.gite_ids, [])
@@ -639,7 +649,7 @@ export const buildPlanningRelayProgramSmsForPeriod = async (period: {
   if (giteIds.length === 0) return null;
 
   const targetDate = parsePlanningRelayIsoDate(targetIsoDate);
-  const contextStartDate = period.date_debut && period.date_debut < targetDate
+  const contextStartDate = !documentEvents && period.date_debut && period.date_debut < targetDate
     ? period.date_debut
     : targetDate;
   const contextStartIsoDate = toPlanningRelayIsoDate(contextStartDate);
@@ -671,7 +681,8 @@ export const buildPlanningRelayProgramSmsForPeriod = async (period: {
     orderBy: [{ gite: { ordre: "asc" } }, { date_sortie: "asc" }, { date_entree: "asc" }],
   });
 
-  const contracts = reservations.length > 0
+  // The common PDF displays the gîte's default times.
+  const contracts = !documentEvents && reservations.length > 0
     ? await prisma.contrat.findMany({
         where: { reservation_id: { in: reservations.map((reservation) => reservation.id) } },
         select: { reservation_id: true, heure_arrivee: true, heure_depart: true },
@@ -684,6 +695,7 @@ export const buildPlanningRelayProgramSmsForPeriod = async (period: {
     contextStartIsoDate,
     heading,
     arrivalsOnly: period.arrivals_only,
+    documentEvents,
     reservations,
     contracts,
   });
@@ -731,7 +743,7 @@ export const sendPlanningRelayProgramSms = async (period: {
   return { sent: true as const, messages, results };
 };
 
-const buildConfigMessage = async (period: {
+type ConfigMessagePeriod = {
   id: string;
   label: string;
   gite_ids: unknown;
@@ -740,14 +752,19 @@ const buildConfigMessage = async (period: {
   arrivals_only?: boolean;
   share_nonce: string;
   public_origin?: string | null;
-  date_fin?: Date; organization_config?: unknown;
+  date_fin: Date; organization_config?: unknown;
   show_phones?: boolean; show_comments?: boolean; show_options?: boolean; show_intervention_prices?: boolean;
-}, config: PlanningRelaySmsConfig, worker: { nom: string; id?: string }, targetIsoDate: string, test = false, publicOrigin?: string, requirePublicOrigin = false) => {
+};
+
+const buildConfigMessage = async (period: ConfigMessagePeriod, config: PlanningRelaySmsConfig, worker: { nom: string; id?: string }, targetIsoDate: string, test = false, publicOrigin?: string, requirePublicOrigin = false) => {
   const heading = test
     ? getPlanningRelayTestProgramHeading(targetIsoDate)
     : getPlanningRelayProgramHeading(config.send_day);
   const organization = readPlanningOrganization(period.organization_config);
-  if (organization && period.date_fin) {
+  const documentEvents = organization?.reminder_content === "document_events"
+    ? { ...organization.document_events, showOptions: period.show_options ?? false }
+    : undefined;
+  if (organization && !documentEvents) {
     const rows = (await loadPlanningInterventions({ ...period, date_fin: period.date_fin,
       organization_config: period.organization_config, show_phones: period.show_phones ?? false,
       show_comments: period.show_comments ?? false, show_options: period.show_options ?? false,
@@ -770,7 +787,7 @@ const buildConfigMessage = async (period: {
       in_out: values.map((value) => value.in_out).join(" / "), ...dynamic,
       intervenant: worker.nom, periode: period.label, lien: link });
   }
-  const messages = await buildPlanningRelayProgramSmsForPeriod(period, targetIsoDate, heading);
+  const messages = await buildPlanningRelayProgramSmsForPeriod(period, targetIsoDate, heading, documentEvents);
   if (!messages?.length) return null;
   const programme = messages.join("\n");
   const programmeTemplates = normalizePlanningRelayProgrammeTemplates(config.programme_templates, config.programme_template);
@@ -779,6 +796,8 @@ const buildConfigMessage = async (period: {
     item.key,
     extractPlanningRelayProgramVariables(programme, item.template).programme_gite,
   ]));
+  const url = buildPlanningRelayPublicUrl(period, publicOrigin, requirePublicOrigin);
+  const link = documentEvents ? new URL(planningPublicPath(period, worker.id), url).toString() : url;
   return renderPlanningRelaySmsTemplate(config.template, {
     date: formatPlanningRelaySmsHeadingDate(targetIsoDate),
     date_texte: formatPlanningRelaySmsTextDate(targetIsoDate),
@@ -787,21 +806,11 @@ const buildConfigMessage = async (period: {
     ...dynamicVariables,
     intervenant: worker.nom,
     periode: period.label,
-    lien: buildPlanningRelayPublicUrl(period, publicOrigin, requirePublicOrigin),
+    lien: link,
   });
 };
 
-export const previewPlanningRelayConfigSms = async (period: {
-  id: string;
-  label: string;
-  gite_ids: unknown;
-  date_debut: Date;
-  date_fin: Date;
-  stay_nights?: number | null;
-  arrivals_only?: boolean;
-  share_nonce: string;
-  public_origin?: string | null;
-}, config: PlanningRelaySmsConfig, worker: { nom: string }, publicOrigin?: string) => {
+export const previewPlanningRelayConfigSms = async (period: ConfigMessagePeriod, config: PlanningRelaySmsConfig, worker: { nom: string; id?: string }, publicOrigin?: string) => {
   let targetIsoDate = toPlanningRelayIsoDate(period.date_debut);
   const endIsoDate = toPlanningRelayIsoDate(period.date_fin);
   while (targetIsoDate <= endIsoDate) {
@@ -812,17 +821,7 @@ export const previewPlanningRelayConfigSms = async (period: {
   return null;
 };
 
-export const sendPlanningRelayConfigTestSms = async (period: {
-  id: string;
-  label: string;
-  gite_ids: unknown;
-  date_debut: Date;
-  date_fin: Date;
-  stay_nights?: number | null;
-  arrivals_only?: boolean;
-  share_nonce: string;
-  public_origin?: string | null;
-}, config: PlanningRelaySmsConfig, workers: {
+export const sendPlanningRelayConfigTestSms = async (period: ConfigMessagePeriod, config: PlanningRelaySmsConfig, workers: {
   nom: string;
   telephone: string;
   message_channel_addresses?: unknown;

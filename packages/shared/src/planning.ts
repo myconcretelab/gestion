@@ -66,6 +66,7 @@ export const planningOrganizationSchema = z
     version: z.literal(1),
     enabled: z.boolean(),
     audience: z.enum(["individual", "shared"]),
+    reminder_content: z.enum(["interventions", "document_events"]).default("interventions"),
     document_events: z.object({
       arrivals: z.boolean(),
       departures: z.boolean(),

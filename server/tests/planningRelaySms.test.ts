@@ -82,6 +82,40 @@ test("buildPlanningRelayProgramSmsMessages regroupe les interventions du jour sa
   ]);
 });
 
+test("les rappels du PDF respectent les filtres et conservent les entrées grisées", () => {
+  const gite = {
+    id: "gite-1", nom: "Tante Phonsine", ordre: 1,
+    heure_arrivee_defaut: "17:00", heure_depart_defaut: "12:00",
+  };
+  const reservations = [
+    { id: "avant", date_entree: new Date("2026-07-08"), date_sortie: new Date("2026-07-10"), options: {} },
+    { id: "entree", date_entree: new Date("2026-07-11"), date_sortie: new Date("2026-07-12"), options: { draps: { enabled: true } } },
+    { id: "sortie", date_entree: new Date("2026-07-11"), date_sortie: new Date("2026-07-12"), options: { menage: { enabled: true } } },
+  ].map((reservation) => ({
+    ...reservation, gite_id: reservation.id === "sortie" ? "gite-2" : gite.id,
+    gite: reservation.id === "sortie" ? { ...gite, id: "gite-2", nom: "La Gree", ordre: 2 } : gite,
+  }));
+  const params = { reservations, contextStartIsoDate: "2026-07-08" };
+  const arrivals = buildPlanningRelayProgramSmsMessages({
+    ...params, targetIsoDate: "2026-07-11",
+    documentEvents: { arrivals: true, departures: false, showOptions: false },
+  });
+  assert.deepEqual(arrivals, [
+    "Programme demain:\nTante Phonsine: Avant 17h (entree)\nLa Gree: Avant 17h (entree)",
+  ]);
+  const departures = buildPlanningRelayProgramSmsMessages({
+    ...params, targetIsoDate: "2026-07-12", arrivalsOnly: true,
+    documentEvents: { arrivals: false, departures: true, showOptions: true },
+  });
+  assert.deepEqual(departures, [
+    "Programme demain:\nTante Phonsine: A partir de 12h (sortie)\nLa Gree: A partir de 12h (sortie) + menage",
+  ]);
+  assert.equal(
+    extractPlanningRelayProgramVariables(departures[0], "{{gite}} : {{prestation}} {{consignes}}").programme_gite,
+    "Tante Phonsine : sortie\nLa Gree : sortie",
+  );
+});
+
 test("le filtre d'entrées SMS conserve les rotations et masque les sorties seules", () => {
   const messages = buildPlanningRelayProgramSmsMessages({
     targetIsoDate: "2026-07-11",

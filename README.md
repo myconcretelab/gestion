@@ -70,6 +70,8 @@ Une organisation de période peut reprendre les ménages prévus ou créer une p
 
 Dans l’éditeur d’une organisation, **Vérifier les interventions** affiche un aperçu des interventions et attributions concernées. **Enregistrer** applique la configuration avec ou sans aperçu préalable.
 
+Sous **Destinataires et rappels**, **Contenu des rappels** permet de choisir les interventions prévues ou les entrées et sorties du PDF commun. Dans ce dernier mode, chaque destinataire sélectionné reçoit les événements du jour visé, selon les options du PDF et le canal choisi. Le rappel ne crée aucune prestation.
+
 Dans **Tâches & plannings**, ouvrez **Historique des rappels** sur la carte de la période. Le journal indique le destinataire, le canal utilisé (SMS ou Telegram), la date du programme, l’heure, le numéro de tentative et le résultat. « Transmis au prestataire » indique que la demande d’envoi a été acceptée. Pour les rappels antérieurs à l’ajout de l’historique, seul le dernier résultat encore enregistré par destinataire est disponible.
 
 Les règles de ménage peuvent attribuer les nouvelles tâches manuellement, à un intervenant habituel ou à tour de rôle parmi une liste ordonnée. La rotation avance uniquement lors de la création d'un nouveau ménage et ne réattribue pas ceux qui existent déjà.
