@@ -75,6 +75,7 @@ export default function PlanningReminderHistory({
   return (
     <ReservationDetailsDrawer
       open
+      className="po-reminder-history-drawer"
       title="Historique des rappels"
       eyebrow="Tâches & plannings"
       summary={[period.label]}

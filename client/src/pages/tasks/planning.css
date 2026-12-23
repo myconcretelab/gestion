@@ -72,6 +72,9 @@
   text-decoration: none;
   display: inline-flex;
 }
+.po-reminder-history-drawer .reservation-details-drawer__body {
+  align-content: start;
+}
 .po-reminder-history {
   display: grid;
   gap: 12px;

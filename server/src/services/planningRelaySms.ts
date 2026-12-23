@@ -927,7 +927,9 @@ export const runPlanningRelaySmsSchedule = async (now = new Date()) => {
       // Old configurations already attempted today stay protected during a rolling update.
       if (!config.delivery_state && config.last_attempt_for_date === targetIsoDate) continue;
       const configIndex = configs.findIndex((item) => item.id === config.id);
-      const states = config.delivery_state ?? {};
+      // PostgreSQL returns the configuration as an object. Keep its snapshot
+      // intact for the conditional update that claims the next attempt.
+      const states = { ...config.delivery_state };
       const workers = await prisma.planningRelayWorker.findMany({
         where: { id: { in: config.worker_ids } },
         include: { app_user: { select: { telephone: true, telegram_chat_id: true } } },
