@@ -2312,7 +2312,7 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, c
                       onClick={() => void resolveIcalConflict(conflict, "keep_reservation")}
                       disabled={resolvingConflictId === conflict.id}
                     >
-                      Conserver
+                      {datesChanged ? "Conserver les dates actuelles" : "Conserver la réservation"}
                     </button>
                     {conflict.type === "modified" ? (
                       <button
@@ -2321,7 +2321,7 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, c
                         onClick={() => void resolveIcalConflict(conflict, "apply_ical")}
                         disabled={!canApplyIcal || resolvingConflictId === conflict.id}
                       >
-                        Appliquer iCal
+                        {datesChanged ? "Appliquer les nouvelles dates" : "Appliquer iCal"}
                       </button>
                     ) : (
                       <button
@@ -2334,7 +2334,7 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, c
                       </button>
                     )}
                     <ReservationLink className="table-action" reservationId={conflict.reservation_id}>
-                      Ouvrir
+                      Ouvrir la réservation
                     </ReservationLink>
                   </div>
                   {icalConflictErrors[conflict.id] ? (
