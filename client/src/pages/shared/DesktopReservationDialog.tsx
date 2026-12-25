@@ -96,6 +96,7 @@ export default function DesktopReservationDialog({
   const panelId = (tab: Tab) => `${formId}-panel-${tab}`;
   const errorRef = useRef<HTMLDivElement>(null);
   const noticeRef = useRef<HTMLParagraphElement>(null);
+  const pendingActionRef = useRef<HTMLParagraphElement>(null);
   const savingRef = useRef(false);
   const [selectedId, setSelectedId] = useState(initialReservationId);
   const [loaded, setLoaded] = useState<Reservation | null>(null);
@@ -255,6 +256,10 @@ export default function DesktopReservationDialog({
   useEffect(() => {
     if (saveError) errorRef.current?.focus();
   }, [saveError]);
+
+  useEffect(() => {
+    if (pendingAction) pendingActionRef.current?.focus();
+  }, [pendingAction]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -620,59 +625,65 @@ export default function DesktopReservationDialog({
           </div>
         }
         navigation={
-          <div className="reservation-dialog__tabs" role="tablist" aria-label="Fiche de réservation">
-            {visibleTabs.map(([tab, label]) => (
-              <button
-                key={tab}
-                type="button"
-                id={tabId(tab)}
-                role="tab"
-                aria-selected={activeTab === tab}
-                aria-controls={panelId(tab)}
-                tabIndex={activeTab === tab ? 0 : -1}
-                disabled={busy && activeTab !== tab}
-                onClick={() => changeTab(tab)}
-                onKeyDown={(event) => {
-                  if (!busy) handleTabKey(event, tab);
-                }}
-              >
-                {label}
-                {tab === "documents" && contracts.length + invoices.length > 0 ? (
-                  <span className="reservation-dialog__count">{contracts.length + invoices.length}</span>
-                ) : null}
-              </button>
-            ))}
-          </div>
+          <>
+            <div className="reservation-dialog__tabs" role="tablist" aria-label="Fiche de réservation">
+              {visibleTabs.map(([tab, label]) => (
+                <button
+                  key={tab}
+                  type="button"
+                  id={tabId(tab)}
+                  role="tab"
+                  aria-selected={activeTab === tab}
+                  aria-controls={panelId(tab)}
+                  tabIndex={activeTab === tab ? 0 : -1}
+                  disabled={busy && activeTab !== tab}
+                  onClick={() => changeTab(tab)}
+                  onKeyDown={(event) => {
+                    if (!busy) handleTabKey(event, tab);
+                  }}
+                >
+                  {label}
+                  {tab === "documents" && contracts.length + invoices.length > 0 ? (
+                    <span className="reservation-dialog__count">{contracts.length + invoices.length}</span>
+                  ) : null}
+                </button>
+              ))}
+            </div>
+            {pendingAction && (
+              <div className="reservation-dialog__pending" role="alert">
+                <p ref={pendingActionRef} tabIndex={-1}>Des modifications ne sont pas enregistrées.</p>
+                <div>
+                  <button type="submit" form={formId} disabled={busy} onClick={revealInvalidFields}>
+                    Enregistrer et continuer
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={busy}
+                    onClick={() => performAction(pendingAction)}
+                  >
+                    Abandonner les modifications
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary"
+                    disabled={busy}
+                    onClick={() => {
+                      setPendingAction(null);
+                      document.getElementById(tabId(activeTab))?.focus();
+                    }}
+                  >
+                    Continuer l’édition
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
         }
         busy={busy}
         onClose={() => requestAction({ kind: "close" })}
         footer={
-          pendingAction ? (
-            <div className="reservation-dialog__pending" role="alert">
-              <p>Des modifications ne sont pas enregistrées.</p>
-              <div>
-                <button type="submit" form={formId} disabled={busy} onClick={revealInvalidFields}>
-                  Enregistrer et continuer
-                </button>
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={busy}
-                  onClick={() => performAction(pendingAction)}
-                >
-                  Abandonner les modifications
-                </button>
-                <button
-                  type="button"
-                  className="secondary"
-                  disabled={busy}
-                  onClick={() => setPendingAction(null)}
-                >
-                  Continuer l’édition
-                </button>
-              </div>
-            </div>
-          ) : (
+          !pendingAction && (
             <div className="reservation-dialog__footer">
               <div>
                 <button

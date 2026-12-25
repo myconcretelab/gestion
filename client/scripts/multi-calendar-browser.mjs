@@ -96,7 +96,6 @@ try {
 
   await page.goto(url.toString());
   const scroll = page.locator(".multi-calendar-timeline__scroll");
-  const heading = page.getByRole("heading", { level: 2 });
   const dateInput = page.getByLabel("Aller à une date");
   const property = page.locator(".multi-calendar-property__name").first();
   const reservation = page.locator('[data-reservation-id="new-year"]');
@@ -160,7 +159,7 @@ try {
   await page.waitForURL(/date=2026-12-13$/);
   await page.locator('.multi-calendar-date[aria-current="date"]').waitFor();
   assert.equal(await dateInput.inputValue(), "2026-12-13");
-  assert.equal((await heading.textContent()).trim(), "décembre 2026");
+  await page.getByRole("region", { name: "décembre 2026", exact: true }).waitFor();
 
   if (engine === chromium) {
     const client = await page.context().newCDPSession(page);
@@ -190,6 +189,31 @@ try {
   await desktopProperty.waitFor();
   const desktopLeft = (await desktopProperty.boundingBox()).x;
   assert.ok(await desktop.locator(".multi-calendar-date").count() <= 70);
+
+  const desktopDialog = desktop.getByRole("dialog", { name: "Réservation", exact: true });
+  const closeCross = desktopDialog.locator(".contract-return-drawer__close");
+  await desktopStay.click();
+  await desktopDialog.getByRole("heading", { name: "Prix du séjour" }).waitFor();
+  await closeCross.click();
+  await desktopDialog.waitFor({ state: "hidden" });
+  await desktop.waitForFunction(() => document.activeElement?.getAttribute("data-reservation-id") === "new-year");
+
+  await desktopStay.click();
+  const notes = desktopDialog.getByLabel(/^Notes/);
+  await notes.fill("Modification à conserver ou à abandonner");
+  await closeCross.click();
+  const confirmation = desktopDialog.getByText("Des modifications ne sont pas enregistrées.", { exact: true });
+  await confirmation.waitFor();
+  assert.equal(await confirmation.evaluate((message) => document.activeElement === message), true);
+  const confirmationBounds = await confirmation.boundingBox();
+  const bodyBounds = await desktopDialog.locator(".reservation-details-drawer__body").boundingBox();
+  assert.ok(confirmationBounds.y < bodyBounds.y);
+  await desktopDialog.getByRole("button", { name: "Continuer l’édition" }).click();
+  await confirmation.waitFor({ state: "hidden" });
+  assert.equal(await notes.inputValue(), "Modification à conserver ou à abandonner");
+  await closeCross.click();
+  await desktopDialog.getByRole("button", { name: "Abandonner les modifications" }).click();
+  await desktopDialog.waitFor({ state: "hidden" });
 
   await desktopStay.hover();
   const preview = desktop.getByRole("tooltip");

@@ -26,6 +26,12 @@
   outline-offset: -2px;
 }
 
+.desktop-reservation-dialog > .reservation-dialog__pending {
+  padding: 12px 22px;
+  border-bottom: 1px solid var(--border);
+  background: var(--primary-soft);
+}
+
 .reservation-confirmation-sms summary {
   cursor: pointer;
   font-size: .9rem;
@@ -125,6 +131,10 @@
 
   .desktop-reservation-dialog .reservation-details-drawer__body {
     padding-block: 12px;
+  }
+
+  .desktop-reservation-dialog > .reservation-dialog__pending {
+    padding-inline: 12px;
   }
 
   .desktop-reservation-dialog .reservation-stay__facts {
