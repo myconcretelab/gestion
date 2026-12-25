@@ -6,7 +6,7 @@ import type { BookingRequest, ContratOptions, Gite } from "../utils/types";
 import { computeReservationOptionsPreview } from "../utils/reservationOptions";
 import { buildPhoneHref, formatPhoneForDisplay } from "../utils/phone";
 import { dispatchBookingRequestsChanged } from "../utils/bookingRequestsBadge";
-import { dispatchRecentImportedReservationsCreated } from "../utils/recentImportsBadge";
+import { dispatchRecentImportsChanged } from "../utils/recentImportsBadge";
 import {
   buildBookingRequestApprovedEmailDraft,
   buildDocumentEmailTemplateSettings,
@@ -112,7 +112,7 @@ const BookingRequestDetailPage = () => {
       });
       setRequest(updated);
       dispatchBookingRequestsChanged();
-      dispatchRecentImportedReservationsCreated(1);
+      dispatchRecentImportsChanged();
       setEmailComposer(null);
       setNotice(email || request.email ? "Demande approuvée et email envoyé." : "Demande approuvée.");
     } catch (actionError) {

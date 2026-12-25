@@ -29,6 +29,7 @@ import {
 } from "../utils/paymentColors";
 import { buildSmsHref, buildTelephoneHref } from "../utils/sms";
 import { getReservationOptionBadges, type ReservationOptionBadge } from "../utils/reservationOptionBadges";
+import { dispatchRecentImportsChanged } from "../utils/recentImportsBadge";
 import ReservationLink from "./shared/ReservationLink";
 import type { ReservationCreation } from "./shared/reservationEditDraft";
 import type { Gite, Reservation } from "../utils/types";
@@ -337,9 +338,6 @@ const getEventDateLabel = (value: string) =>
     timeZone: "UTC",
   });
 
-const getIcalConflictTypeLabel = (type: TodayIcalConflict["type"]) =>
-  type === "modified" ? "Modification détectée" : "Suppression détectée";
-
 const getIcalConflictIntro = (conflict: TodayIcalConflict) =>
   conflict.type === "modified"
     ? "La réservation existe encore dans le flux iCal, mais ses informations ont changé. Rien n'a été appliqué automatiquement."
@@ -363,19 +361,48 @@ const getConflictCurrentSnapshot = (conflict: TodayIcalConflict): TodayIcalConfl
   description: conflict.reservation_snapshot.description,
 });
 
-const getIcalConflictDiffLabels = (conflict: TodayIcalConflict) => {
-  if (conflict.type === "deleted" || !conflict.incoming_snapshot) {
-    return ["Absent du flux"];
-  }
+const getIcalConflictGuestName = (value: string | null | undefined) => {
+  const name = value?.trim();
+  return name && !/^reserved$/i.test(name) ? name : null;
+};
 
-  const current = getConflictCurrentSnapshot(conflict);
-  const next = conflict.incoming_snapshot;
+const getIcalConflictSource = (snapshot: TodayIcalConflictSnapshot) =>
+  snapshot.final_source || snapshot.source_paiement || snapshot.source_type || null;
+
+const getIcalConflictDiffLabels = (current: TodayIcalConflictSnapshot, next: TodayIcalConflictSnapshot) => {
   const labels: string[] = [];
-  if (current.date_entree !== next.date_entree || current.date_sortie !== next.date_sortie) labels.push("Dates");
-  if ((current.hote_nom ?? "") !== (next.hote_nom ?? "")) labels.push("Nom");
-  if ((current.source_paiement ?? "") !== (next.final_source ?? next.source_paiement ?? "")) labels.push("Source");
-  if ((current.airbnb_url ?? "") !== (next.airbnb_url ?? "")) labels.push("Lien Airbnb");
-  return labels.length > 0 ? labels : ["Métadonnées"];
+  const incomingName = getIcalConflictGuestName(next.hote_nom);
+  if (incomingName && incomingName !== getIcalConflictGuestName(current.hote_nom)) labels.push("Nom");
+  if (getIcalConflictSource(current) !== getIcalConflictSource(next)) labels.push("Source");
+  if ((current.airbnb_url ?? null) !== (next.airbnb_url ?? null)) labels.push("Lien Airbnb");
+  return labels;
+};
+
+const IcalConflictPanel = ({ title, snapshot }: { title: string; snapshot: TodayIcalConflictSnapshot | null }) => {
+  const name = getIcalConflictGuestName(snapshot?.hote_nom);
+  const summary = getIcalConflictGuestName(snapshot?.summary);
+  const note = snapshot?.description ?? snapshot?.commentaire;
+  return (
+    <section className="today-conflict-card__panel">
+      <span className="today-conflict-card__panel-label">{title}</span>
+      {snapshot ? (
+        <>
+          <strong>{name ?? "Nom non communiqué"}</strong>
+          <div className="today-conflict-card__dates">
+            {formatLongDate(snapshot.date_entree)} → {formatLongDate(snapshot.date_sortie)}
+          </div>
+          <div className="today-conflict-card__meta">
+            <span>{getIcalConflictSource(snapshot) ?? "Source non renseignée"}</span>
+            {snapshot.origin_reference ? <span>UID {snapshot.origin_reference}</span> : null}
+            {summary && summary !== name ? <span>{summary}</span> : null}
+          </div>
+          {note ? <div className="today-conflict-card__note">{note}</div> : null}
+        </>
+      ) : (
+        <strong>Absente du flux iCal</strong>
+      )}
+    </section>
+  );
 };
 
 const mixHexColors = (baseHex: string, targetHex: string, weight: number) => {
@@ -1356,6 +1383,7 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, c
         method: "POST",
         json: { action },
       });
+      dispatchRecentImportsChanged();
       dispatchAppNotice({
         label: "Conflit iCal résolu",
         message:
@@ -2231,7 +2259,15 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, c
               const conflict = item.conflict;
               const current = getConflictCurrentSnapshot(conflict);
               const incoming = conflict.incoming_snapshot;
-              const diffLabels = getIcalConflictDiffLabels(conflict);
+              const datesChanged = conflict.type === "modified" && incoming &&
+                (current.date_entree !== incoming.date_entree || current.date_sortie !== incoming.date_sortie);
+              const diffLabels = conflict.type === "modified" && incoming
+                ? getIcalConflictDiffLabels(current, incoming)
+                : ["Absent du flux"];
+              let typeLabel = "Suppression détectée";
+              if (conflict.type === "modified") {
+                typeLabel = datesChanged ? "Changement de dates" : "Modification détectée";
+              }
               const canApplyIcal = conflict.type === "modified" && Boolean(incoming) && Boolean(conflict.reservation);
 
               return (
@@ -2239,60 +2275,26 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, c
                   <div className="today-conflict-card__top">
                     <div className="today-conflict-card__header">
                       <span className={`today-conflict-card__kind today-conflict-card__kind--${conflict.type}`}>
-                        {getIcalConflictTypeLabel(conflict.type)}
+                        {typeLabel}
                       </span>
                       <strong>{current.gite_nom || "Sans gîte"}</strong>
                       <span>Détecté le {formatDateTimeFr(conflict.detected_at)}</span>
                     </div>
 
-                    <div className="today-conflict-card__diffs">
-                      {diffLabels.map((label) => (
-                        <span key={`${conflict.id}:${label}`} className="today-conflict-card__diff-chip">
-                          {label}
-                        </span>
-                      ))}
-                    </div>
+                    {diffLabels.length > 0 ? (
+                      <div className="today-conflict-card__diffs">
+                        {diffLabels.map((label) => (
+                          <span key={label} className="today-conflict-card__diff-chip">{label}</span>
+                        ))}
+                      </div>
+                    ) : null}
                   </div>
 
                   <p className="today-conflict-card__intro">{getIcalConflictIntro(conflict)}</p>
 
                   <div className="today-conflict-card__grid">
-                    <section className="today-conflict-card__panel">
-                      <span className="today-conflict-card__panel-label">Réservation actuelle</span>
-                      <strong>{current.hote_nom || "Réservation"}</strong>
-                      <div className="today-conflict-card__dates">
-                        {formatLongDate(current.date_entree)} → {formatLongDate(current.date_sortie)}
-                      </div>
-                      <div className="today-conflict-card__meta">
-                        <span>{current.source_paiement || "A définir"}</span>
-                        {current.origin_reference ? <span>UID {current.origin_reference}</span> : null}
-                      </div>
-                      {current.commentaire ? <div className="today-conflict-card__note">{current.commentaire}</div> : null}
-                    </section>
-
-                    <section className="today-conflict-card__panel today-conflict-card__panel--incoming">
-                      <span className="today-conflict-card__panel-label">Version iCal</span>
-                      {incoming ? (
-                        <>
-                          <strong>{incoming.hote_nom || incoming.summary || "Événement iCal"}</strong>
-                          <div className="today-conflict-card__dates">
-                            {formatLongDate(incoming.date_entree)} → {formatLongDate(incoming.date_sortie)}
-                          </div>
-                          <div className="today-conflict-card__meta">
-                            <span>{incoming.final_source || incoming.source_paiement || incoming.source_type || "iCal"}</span>
-                            {incoming.summary ? <span>{incoming.summary}</span> : null}
-                          </div>
-                          {incoming.description ? <div className="today-conflict-card__note">{incoming.description}</div> : null}
-                        </>
-                      ) : (
-                        <>
-                          <strong>Absente du flux iCal</strong>
-                          <div className="today-conflict-card__empty">
-                            Aucun événement correspondant n&apos;a été retrouvé lors de la dernière synchronisation.
-                          </div>
-                        </>
-                      )}
-                    </section>
+                    <IcalConflictPanel title="Réservation actuelle" snapshot={current} />
+                    <IcalConflictPanel title="Version iCal" snapshot={incoming} />
                   </div>
 
                   <div className="today-conflict-card__actions">

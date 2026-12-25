@@ -18,6 +18,7 @@ import { reservationPaymentsForIds } from "../modules/bookingPayments/contracts.
 import { createTouristTaxStayForSource, applyTouristTaxCollection, parseTouristTaxSettings } from "@contrats/shared";
 import { newReservationTouristTax, readTouristTaxCollectionSettings } from "../services/touristTaxCollection.js";
 import { recordDeletedExportedDirectStays } from "../services/icalDeletedStays.js";
+import { findIcalChangeDuplicateIds } from "../services/icalConflicts.js";
 import { Router, type Request } from "express";
 import crypto from "node:crypto";
 import { addDays, format } from "date-fns";
@@ -1873,9 +1874,13 @@ router.get("/recent-imports/count", async (_req, res, next) => {
     const now = new Date();
     const rows = await prisma.reservation.findMany({
       where: recentReservationImportsWhere(now),
-      select: { id: true, stay_group_id: true },
+      select: {
+        id: true, stay_group_id: true, gite_id: true, origin_system: true, origin_reference: true,
+        airbnb_url: true, date_entree: true, date_sortie: true,
+      },
     });
-    const count = new Set(rows.map((row) => row.stay_group_id || row.id)).size;
+    const duplicateIds = await findIcalChangeDuplicateIds(rows);
+    const count = new Set(rows.filter((row) => !duplicateIds.has(row.id)).map((row) => row.stay_group_id || row.id)).size;
     res.json({ count, since: new Date(+now - RECENT_IMPORTED_RESERVATION_WINDOW_MS).toISOString() });
   } catch (err) {
     next(err);
@@ -1993,7 +1998,11 @@ router.get("/", async (req, res, next) => {
         })
       : candidates;
 
-    const coalescedReservations = await coalesceGroupedReservationRows(filtered, {
+    const recentCutoff = Date.now() - RECENT_IMPORTED_RESERVATION_WINDOW_MS;
+    const recentRows = filter === "recent" ? filtered : filtered.filter((row) => +row.createdAt >= recentCutoff);
+    const duplicateIds = await findIcalChangeDuplicateIds(recentRows);
+    const visible = filter === "recent" ? filtered.filter((row) => !duplicateIds.has(row.id)) : filtered;
+    const coalescedReservations = await coalesceGroupedReservationRows(visible, {
       include: {
         gite: { select: reservationGiteSelect },
         placeholder: { select: reservationPlaceholderSelect },
@@ -2019,6 +2028,7 @@ router.get("/", async (req, res, next) => {
     res.json(
       hydratedReservations.map((reservation) => ({
         ...reservation,
+        ...(duplicateIds.has(reservation.id) ? { is_ical_change_duplicate: true } : {}),
         ...(liveEnergyByReservationId.get(reservation.id) ?? {}),
       })),
     );

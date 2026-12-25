@@ -1076,15 +1076,12 @@ body.app-scroll-locked {
 
 .today-conflict-card__panel {
   display: grid;
+  align-content: start;
   gap: 8px;
   padding: 14px 16px;
   border-radius: 18px;
   border: 1px solid #eceff3;
   background: #ffffff;
-}
-
-.today-conflict-card__panel--incoming {
-  background: linear-gradient(180deg, #f9fafb 0%, #ffffff 100%);
 }
 
 .today-conflict-card__panel strong {
@@ -1113,6 +1110,7 @@ body.app-scroll-locked {
   color: #4b5563;
   font-size: 0.82rem;
   line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
 .today-conflict-card__note {
@@ -1124,12 +1122,6 @@ body.app-scroll-locked {
   line-height: 1.55;
   white-space: pre-wrap;
   word-break: break-word;
-}
-
-.today-conflict-card__empty {
-  color: #6b7280;
-  font-size: 0.84rem;
-  line-height: 1.55;
 }
 
 .today-conflict-card__actions {

@@ -8,7 +8,7 @@ import { apiFetch, ApiError, isAbortError } from "./utils/api";
 import { AUTH_REQUIRED_EVENT, setCurrentAuthUser, type AppPageId, type AppUser, type ServerAuthSession } from "./utils/auth";
 import { APP_NOTICE_EVENT, type AppNotice } from "./utils/appNotices";
 import { BOOKING_REQUESTS_CHANGED_EVENT } from "./utils/bookingRequestsBadge";
-import { RECENT_IMPORTED_RESERVATIONS_CREATED_EVENT } from "./utils/recentImportsBadge";
+import { RECENT_IMPORTS_CHANGED_EVENT } from "./utils/recentImportsBadge";
 import type { ModuleKey, PublicInstallationConfig } from "./utils/installation";
 import { clearPushOnAccountChange, disableDeviceNotifications } from "./utils/pushNotifications";
 import { getReservationDialogRoute } from "./utils/reservationNavigation";
@@ -725,7 +725,12 @@ const App = () => {
   useEffect(() => {
     if (authLoading || !isAuthenticated) return;
     const controller = new AbortController();
-    if (moduleEnabled("reservations") && canAccessPage("reservations")) void loadRecentImportedReservationsCount(controller.signal);
+    const refreshRecentImports = () => {
+      if (moduleEnabled("reservations") && canAccessPage("reservations")) {
+        void loadRecentImportedReservationsCount(controller.signal);
+      }
+    };
+    refreshRecentImports();
     if (moduleEnabled("reservations") && canAccessPage("booking_requests")) void loadPendingBookingRequestsCount(controller.signal);
     if (moduleEnabled("pump_airbnb") && canAccessSettings) void loadPumpHealth(controller.signal);
     const pollId = window.setInterval(() => {
@@ -733,17 +738,7 @@ const App = () => {
       if (moduleEnabled("reservations") && canAccessPage("booking_requests")) void loadPendingBookingRequestsCount();
     }, 60_000);
 
-    const handleRecentImportedReservationsCreated = (event: Event) => {
-      const customEvent = event as CustomEvent<{ createdCount?: number }>;
-      const createdCount = Math.max(0, Number(customEvent.detail?.createdCount) || 0);
-      if (createdCount <= 0) return;
-      setRecentImportedReservationsCount((current) => current + createdCount);
-    };
-
-    window.addEventListener(
-      RECENT_IMPORTED_RESERVATIONS_CREATED_EVENT,
-      handleRecentImportedReservationsCreated as EventListener
-    );
+    window.addEventListener(RECENT_IMPORTS_CHANGED_EVENT, refreshRecentImports);
     const handleBookingRequestsChanged = () => {
       void loadPendingBookingRequestsCount();
     };
@@ -752,10 +747,7 @@ const App = () => {
     return () => {
       controller.abort();
       window.clearInterval(pollId);
-      window.removeEventListener(
-        RECENT_IMPORTED_RESERVATIONS_CREATED_EVENT,
-        handleRecentImportedReservationsCreated as EventListener
-      );
+      window.removeEventListener(RECENT_IMPORTS_CHANGED_EVENT, refreshRecentImports);
       window.removeEventListener(BOOKING_REQUESTS_CHANGED_EVENT, handleBookingRequestsChanged);
     };
   }, [authLoading, canAccessSettings, currentUser, isAuthenticated, installationConfig, loadPendingBookingRequestsCount, loadPumpHealth, loadRecentImportedReservationsCount]);

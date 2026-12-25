@@ -11,6 +11,7 @@ import { isActionTaskInTodo } from "../services/actionTasks.js";
 import { readTraceabilityLog } from "../services/importLog.js";
 import {
   getIcalConflictRecord,
+  getIcalSnapshotAirbnbConfirmationCode,
   listOpenIcalConflictRecords,
   updateIcalConflictRecord,
   type IcalConflictResolutionAction,
@@ -868,11 +869,7 @@ router.post("/ical-conflicts/:id/resolve", async (req, res, next) => {
         orderBy: { date_entree: "asc" },
       });
 
-      const incomingConfirmationCode = extractAirbnbConfirmationCode(
-        incomingSnapshot.airbnb_url,
-        incomingSnapshot.description,
-        incomingSnapshot.origin_reference,
-      );
+      const incomingConfirmationCode = getIcalSnapshotAirbnbConfirmationCode(incomingSnapshot);
       const duplicateReservations = incomingConfirmationCode
         ? overlapConflicts.filter(
             (item) =>

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
 import test from "node:test";
 
 type MockResponse = {
@@ -209,6 +211,68 @@ test("les imports récents utilisent la même fenêtre pour la liste et le compt
     }
   } finally {
     prisma.reservation.findMany = originalFindMany;
+  }
+});
+
+test("un changement de dates Airbnb ne rajoute pas de nouvelle réservation", async () => {
+  const { env } = await import("../src/config/env.ts");
+  const { writeIcalConflictRecords } = await import("../src/services/icalConflicts.ts");
+  const { buildNewReservations } = await import("../src/services/dailyReservationEmail.ts");
+  const prisma = (await import("../src/db/prisma.ts")).default as any;
+  const router = (await import("../src/routes/reservations.ts")).default;
+  const countRecent = getRouteHandler(router, "get", "/recent-imports/count");
+  const originalFindMany = prisma.reservation.findMany;
+  const conflictsPath = path.join(env.DATA_DIR, "ical-conflicts.json");
+  const backup = existsSync(conflictsPath) ? readFileSync(conflictsPath) : null;
+  const now = new Date();
+  const current = {
+    reservation_id: "original", gite_id: "gite-1", gite_nom: "Gîte test", hote_nom: "Voyageur test",
+    date_entree: "2027-01-08", date_sortie: "2027-01-10", source_paiement: "Airbnb",
+    airbnb_url: null, commentaire: null, origin_system: "ical", origin_reference: "stay@airbnb.com",
+  };
+  const duplicate = {
+    id: "duplicate", gite_id: "gite-1", stay_group_id: null, origin_system: "pump",
+    origin_reference: "12345|HM12345678", airbnb_url: null, hote_nom: current.hote_nom,
+    date_entree: new Date("2027-01-15"), date_sortie: new Date("2027-01-17"),
+    createdAt: new Date(+now - 60_000), nb_nuits: 2, prix_total: 200, source_paiement: "Airbnb",
+  };
+  const newReservation = { ...duplicate, id: "new", origin_reference: "12345|HM87654321" };
+  const otherGite = { ...duplicate, id: "other-gite", gite_id: "gite-2" };
+
+  try {
+    writeIcalConflictRecords([{
+      id: "moved", type: "modified", status: "open", fingerprint: "moved-dates",
+      reservation_id: current.reservation_id, gite_id: current.gite_id, detected_at: now.toISOString(),
+      updated_at: now.toISOString(), resolved_at: null, resolution_action: null,
+      reservation_snapshot: current,
+      incoming_snapshot: {
+        ...current, reservation_id: "incoming", hote_nom: null, date_entree: "2027-01-15", date_sortie: "2027-01-17",
+        description: "Reservation URL: https://www.airbnb.com/hosting/reservations/details/HM12345678",
+      },
+    }]);
+    prisma.reservation.findMany = async ({ where }: any) => where.id?.in
+      ? [{ id: current.reservation_id, gite_id: current.gite_id }]
+      : [duplicate, newReservation, otherGite];
+
+    const response = createMockResponse();
+    await countRecent({ params: {}, query: {} }, response, (error) => { throw error; });
+    assert.equal(response.statusCode, 200);
+    assert.equal((response.body as { count: number }).count, 2);
+
+    const newReservations = await buildNewReservations(new Date(+now - 86_400_000), now);
+    assert.deepEqual(newReservations.map((reservation) => reservation.id), ["new", "other-gite"]);
+
+    prisma.reservation.findMany = async ({ where }: any) => where.id?.in
+      ? [{ id: current.reservation_id, gite_id: current.gite_id }]
+      : [duplicate];
+    const listResponse = createMockResponse();
+    const list = getRouteHandler(router, "get", "/");
+    await list({ query: { filter: "recent" } }, listResponse, (error) => { throw error; });
+    assert.deepEqual(listResponse.body, []);
+  } finally {
+    prisma.reservation.findMany = originalFindMany;
+    if (backup) writeFileSync(conflictsPath, backup);
+    else rmSync(conflictsPath, { force: true });
   }
 });
 

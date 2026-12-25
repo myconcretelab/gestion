@@ -3,6 +3,7 @@ import { readSourceColorSettings, buildDefaultSourceColorSettings } from "./sour
 import { formatEuro } from "../utils/money.js";
 import { getSmtpConfigIssues, sendSmtpMail } from "./mailer.js";
 import {
+  findIcalChangeDuplicateIds,
   listOpenIcalConflictRecords,
   type IcalConflictRecord,
   type IcalConflictType,
@@ -711,6 +712,9 @@ export const buildNewReservations = async (windowStart: Date, windowEnd: Date) =
       nb_nuits: true,
       prix_total: true,
       source_paiement: true,
+      origin_system: true,
+      origin_reference: true,
+      airbnb_url: true,
       createdAt: true,
       gite: {
         select: {
@@ -723,7 +727,8 @@ export const buildNewReservations = async (windowStart: Date, windowEnd: Date) =
     orderBy: [{ createdAt: "desc" }, { date_entree: "asc" }],
   });
 
-  return rows.map((row) => ({
+  const duplicateIds = await findIcalChangeDuplicateIds(rows);
+  return rows.filter((row) => !duplicateIds.has(row.id)).map((row) => ({
     id: row.id,
     gite_id: row.gite_id ?? null,
     gite_nom: row.gite?.nom ?? "Sans gîte assigné",

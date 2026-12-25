@@ -15,7 +15,7 @@ import {
   type ServerSecuritySettings,
 } from "../utils/auth";
 import { formatEuro } from "../utils/format";
-import { dispatchRecentImportedReservationsCreated } from "../utils/recentImportsBadge";
+import { dispatchRecentImportsChanged } from "../utils/recentImportsBadge";
 import {
   DEFAULT_PAYMENT_SOURCE_COLORS,
   buildPaymentColorMap,
@@ -4688,7 +4688,7 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
       setIcalNotice(
         `Synchronisation terminée: ${result.created_count} création(s), ${result.updated_count} mise(s) à jour${deletedLabel}, ${result.skipped_count} ignorée(s).${toVerifyLabel}${pumpLabel}`,
       );
-      dispatchRecentImportedReservationsCreated(result.created_count);
+      dispatchRecentImportsChanged();
     } catch (error: any) {
       setIcalError(error.message);
     } finally {
@@ -4871,7 +4871,7 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
       setPumpNotice(
         `Import Pump terminé: ${result.created_count} création(s), ${result.updated_count} mise(s) à jour, ${result.skipped_count} ignorée(s).`,
       );
-      dispatchRecentImportedReservationsCreated(result.created_count);
+      dispatchRecentImportsChanged();
     } catch (error: any) {
       setPumpError(
         error.message ?? "Impossible d'importer les réservations Pump.",

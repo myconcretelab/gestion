@@ -382,6 +382,7 @@ export type Reservation = {
   stay_group_id?: string | null;
   placeholder_id?: string | null;
   origin_system?: "app" | "what-today" | "ical" | "pump" | "har" | "csv" | "legacy" | "booked" | null;
+  is_ical_change_duplicate?: boolean;
   origin_reference?: string | null;
   export_to_ical?: boolean;
   airbnb_url?: string | null;

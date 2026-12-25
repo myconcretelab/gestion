@@ -2,6 +2,8 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { env } from "../config/env.js";
+import prisma from "../db/prisma.js";
+import { extractAirbnbConfirmationCode } from "../utils/airbnbReservationIdentity.js";
 
 export type IcalConflictType = "deleted" | "modified";
 export type IcalConflictStatus = "open" | "resolved";
@@ -173,6 +175,60 @@ export const writeIcalConflictRecords = (records: IcalConflictRecord[]) => {
 
 export const listOpenIcalConflictRecords = () =>
   readIcalConflictRecords().filter((record) => record.status === "open");
+
+export const getIcalSnapshotAirbnbConfirmationCode = (snapshot: IcalConflictSnapshot) =>
+  extractAirbnbConfirmationCode(snapshot.airbnb_url, snapshot.description, snapshot.origin_reference);
+
+type IcalDuplicateCandidate = {
+  id: string;
+  gite_id: string | null;
+  origin_system: string | null;
+  origin_reference: string | null;
+  airbnb_url: string | null;
+  date_entree: Date;
+  date_sortie: Date;
+};
+
+export const findIcalChangeDuplicateIds = async (rows: IcalDuplicateCandidate[]) => {
+  const candidates = rows.filter((row) => row.gite_id && (row.origin_system === "pump" || row.origin_system === "ical"));
+  const duplicateIds = new Set<string>();
+  if (candidates.length === 0) return duplicateIds;
+
+  // The new iCal event can carry the Airbnb code before the original reservation has it.
+  const movedStays = readIcalConflictRecords().flatMap((record) => {
+    const incoming = record.incoming_snapshot;
+    if (record.type !== "modified" || !record.gite_id || !incoming) return [];
+    const code = getIcalSnapshotAirbnbConfirmationCode(incoming);
+    if (!code) return [];
+    return [{
+      code,
+      reservationId: record.reservation_id,
+      giteId: record.gite_id,
+      checkIn: Date.parse(incoming.date_entree),
+      checkOut: Date.parse(incoming.date_sortie),
+    }];
+  });
+  if (movedStays.length === 0) return duplicateIds;
+
+  const matches = candidates.flatMap((row) => {
+    const code = extractAirbnbConfirmationCode(row.airbnb_url, row.origin_reference);
+    if (!code) return [];
+    return movedStays.filter((stay) => stay.code === code && stay.giteId === row.gite_id &&
+      stay.reservationId !== row.id && +row.date_entree < stay.checkOut && +row.date_sortie > stay.checkIn)
+      .map((stay) => ({ duplicateId: row.id, originalId: stay.reservationId, giteId: stay.giteId }));
+  });
+  if (matches.length === 0) return duplicateIds;
+
+  const originals = await prisma.reservation.findMany({
+    where: { id: { in: [...new Set(matches.map((match) => match.originalId))] } },
+    select: { id: true, gite_id: true },
+  });
+  const originalGites = new Map(originals.map((row) => [row.id, row.gite_id]));
+  for (const match of matches) {
+    if (originalGites.get(match.originalId) === match.giteId) duplicateIds.add(match.duplicateId);
+  }
+  return duplicateIds;
+};
 
 export const getIcalConflictRecord = (id: string) =>
   readIcalConflictRecords().find((record) => record.id === id) ?? null;

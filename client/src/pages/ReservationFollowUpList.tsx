@@ -3,7 +3,7 @@ import { getBookingSource, hasIcalToVerifyMarker, type ReservationListFilter } f
 import { apiFetch } from "../utils/api";
 import { useBookingSourceOptions } from "../utils/bookingSourceOptions";
 import { formatDate } from "../utils/format";
-import { RECENT_IMPORTED_RESERVATIONS_CREATED_EVENT } from "../utils/recentImportsBadge";
+import { RECENT_IMPORTS_CHANGED_EVENT } from "../utils/recentImportsBadge";
 import { reservationsFilterHref } from "../utils/reservationNavigation";
 import { RESERVATIONS_CHANGED_EVENT } from "../utils/reservationUpdates";
 import type { Reservation } from "../utils/types";
@@ -15,7 +15,7 @@ import "./reservationFollowUp.css";
 const filterDetails = {
   recent: {
     title: "Imports des dernières 24 heures",
-    help: "Le filtre utilise la date d’import par iCal, Pump ou Booked.",
+    help: "Le filtre utilise la date d’import par iCal, Pump ou Booked. Les changements de dates Airbnb apparaissent dans le centre de notifications.",
     empty: "Aucune réservation importée dans les dernières 24 heures.",
   },
   "needs-review": {
@@ -41,10 +41,10 @@ export default function ReservationFollowUpList({ filter }: { filter: Reservatio
     window.scrollTo(0, 0);
     const reload = () => setRevision((value) => value + 1);
     window.addEventListener(RESERVATIONS_CHANGED_EVENT, reload);
-    window.addEventListener(RECENT_IMPORTED_RESERVATIONS_CREATED_EVENT, reload);
+    window.addEventListener(RECENT_IMPORTS_CHANGED_EVENT, reload);
     return () => {
       window.removeEventListener(RESERVATIONS_CHANGED_EVENT, reload);
-      window.removeEventListener(RECENT_IMPORTED_RESERVATIONS_CREATED_EVENT, reload);
+      window.removeEventListener(RECENT_IMPORTS_CHANGED_EVENT, reload);
     };
   }, []);
 
