@@ -1,3 +1,4 @@
+import { formatImportSource, formatSmartlifeCodeLabel, formatSmartlifeRuleAction } from "../utils/journalLabels";
 import HelpPopover from "./shared/HelpPopover";
 import helpDocumentation from "./shared/helpDocumentation";
 import EmailTextPreview, { EmailTextPreviewProvider } from "./shared/EmailTextPreview";
@@ -1012,20 +1013,6 @@ const formatIsoDateTimeFr = (value: string | null) => {
   return parsed.toLocaleString("fr-FR");
 };
 
-const formatImportSource = (source: string | null | undefined) => {
-  const normalized = String(source ?? "")
-    .trim()
-    .toLowerCase();
-  if (normalized === "ical-manual") return "ICAL manuel";
-  if (normalized === "ical-cron") return "ICAL cron";
-  if (normalized === "ical-startup") return "ICAL démarrage";
-  if (normalized === "pump") return "Pump";
-  if (normalized === "pump-cron") return "Pump cron";
-  if (normalized === "pump-ical-follow-up") return "Pump après iCal";
-  if (normalized === "pump-refresh") return "Pump refresh";
-  return source || "Import";
-};
-
 const createDailyReservationRecipientDraft =
   (): DailyReservationEmailRecipientConfig => ({
     email: "",
@@ -1318,40 +1305,6 @@ const formatSmartlifeRegionLabel = (region: SmartlifeRegion) => {
   return "Chine";
 };
 
-const SMARTLIFE_CODE_LABELS: Record<string, string> = {
-  switch: "Interrupteur principal",
-  switch_1: "Interrupteur 1",
-  switch_2: "Interrupteur 2",
-  switch_3: "Interrupteur 3",
-  switch_4: "Interrupteur 4",
-  switch_5: "Interrupteur 5",
-  switch_6: "Interrupteur 6",
-  switch_usb1: "Port USB 1",
-  switch_usb2: "Port USB 2",
-  child_lock: "Verrou enfant",
-  countdown_1: "Compte à rebours 1",
-  countdown_2: "Compte à rebours 2",
-  countdown_3: "Compte à rebours 3",
-  countdown_4: "Compte à rebours 4",
-  cycle_time: "Programmation cyclique",
-  relay_status: "État après remise sous tension",
-  light_mode: "Mode du voyant",
-  indicator_mode: "Mode du voyant",
-  power_memory: "Mémoire de l'état",
-  temp_set: "Température de consigne",
-  temp_current: "Température actuelle",
-  cur_current: "Intensité actuelle",
-  cur_power: "Puissance actuelle",
-  cur_voltage: "Tension actuelle",
-  add_ele: "Énergie cumulée",
-};
-
-const formatSmartlifeCodeLabel = (code: string | null | undefined) => {
-  const normalized = String(code ?? "").trim();
-  if (!normalized) return "Commande";
-  return SMARTLIFE_CODE_LABELS[normalized] ?? normalized;
-};
-
 const looksMostlyChinese = (value: string | null | undefined) => {
   const text = String(value ?? "").trim();
   if (!text) return false;
@@ -1398,11 +1351,6 @@ const formatSmartlifeRuleTrigger = (
 const formatSmartlifeOffsetHours = (offsetMinutes: number) => {
   const hours = Math.max(0, Math.round(Number(offsetMinutes) / 60 || 0));
   return `${hours} h`;
-};
-
-const formatSmartlifeRuleAction = (action: SmartlifeAutomationRuleAction) => {
-  if (action === "device-off") return "Désactiver";
-  return "Activer";
 };
 
 const formatSmartlifeRunStatus = (
@@ -7253,7 +7201,8 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
                                     <span className="smartlife-log-item__eyebrow">
                                       {item.gite_nom || "Smart Life"}
                                     </span>
-                                    <strong>{item.rule_label}</strong>
+                                    {formatSmartlifeRuleAction(item.action)}{" "}
+                                    <strong>{item.device_name?.trim() || item.rule_label}</strong>
                                   </div>
                                   <span
                                     className={`smartlife-log-item__status smartlife-log-item__status--${item.status}`}
@@ -7265,8 +7214,7 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
                                   {item.reservation_label}
                                 </div>
                                 <div className="smartlife-log-item__meta">
-                                  <span>{item.device_name || "Sans appareil"}</span>
-                                  <span>{formatSmartlifeRuleAction(item.action)}</span>
+                                  {item.device_name && item.rule_label !== item.device_name ? <span>{item.rule_label}</span> : null}
                                   {item.command_code ? (
                                     <span>{formatSmartlifeCodeLabel(item.command_code)}</span>
                                   ) : null}

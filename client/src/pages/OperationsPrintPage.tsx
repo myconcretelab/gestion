@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { DayPicker, type DateRange } from "@daypicker/react";
 import { fr } from "@daypicker/react/locale";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { stripIcalToVerifyMarker } from "@contrats/shared";
 import "@daypicker/react/style.css";
 import { apiFetch, formatApiErrorMessage, isAbortError } from "../utils/api";
@@ -338,6 +338,8 @@ const renderProgrammeTemplateExample = (template: string) => {
 };
 
 const OperationsPrintPage = () => {
+  const [search] = useSearchParams();
+  const linkedPeriodId = search.get("planning");
   const initialFrom = todayIso();
   const [from, setFrom] = useState(initialFrom);
   const [to, setTo] = useState(toIsoDateUtc(addUtcDays(parseIsoDateUtc(initialFrom), 13)));
@@ -355,6 +357,7 @@ const OperationsPrintPage = () => {
   const [messageChannels, setMessageChannels] = useState<PlanningRelayMessageChannelStatus[]>([]);
   const [periodManagerIsOpen, setPeriodManagerIsOpen] = useState(false);
   const [focusedPeriodId, setFocusedPeriodId] = useState<string | null>(null);
+  const openedLinkedPeriod = useRef<string | null>(null);
   const [drawerPeriodPickerId, setDrawerPeriodPickerId] = useState<string | null>(null);
   const [drawerDraftPeriod, setDrawerDraftPeriod] = useState<DateRange>();
   const [programmeTemplateEditor, setProgrammeTemplateEditor] = useState(false);
@@ -420,6 +423,14 @@ const OperationsPrintPage = () => {
   useEffect(() => {
     void refreshSavedPeriods();
   }, [refreshSavedPeriods]);
+
+  useEffect(() => {
+    if (!linkedPeriodId || openedLinkedPeriod.current === linkedPeriodId) return;
+    if (!savedPeriods.some(({ id }) => id === linkedPeriodId)) return;
+    openedLinkedPeriod.current = linkedPeriodId;
+    setFocusedPeriodId(linkedPeriodId);
+    setPeriodManagerIsOpen(true);
+  }, [linkedPeriodId, savedPeriods]);
 
   useEffect(() => {
     void refreshWorkers();

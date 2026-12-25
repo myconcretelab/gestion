@@ -66,6 +66,16 @@ const worker = {
   isActive: true, permissions: { canWrite: true, canViewAmounts: false, isOwner: false },
 } as AppUserSummary;
 
+test("l’historique des heures exige les droits du suivi des interventions", () => {
+  const path = "/intervenants/hours/history";
+  assert.equal(getRequiredBusinessPermission("GET", path), "planning:read");
+  assert.deepEqual(getAdditionalBusinessPermissions("GET", path, {}), ["settings:read"]);
+  assert.equal(hasBusinessPermission(worker, "settings:read"), false);
+  const manager = { ...worker, status: "custom" as const, pageAccess: ["planning_relay", "settings"] as AppUserSummary["pageAccess"] };
+  assert.equal(hasBusinessPermission(manager, "settings:read"), true);
+  assert.equal(canActAsRequestedUser(manager, path, {}), true);
+});
+
 test("les tâches du drawer restent utilisables depuis Aujourd’hui ou Calendrier sans ouvrir les réglages du planning", () => {
   assert.equal(getRequiredBusinessPermission("PUT", "/action-tasks/shortcuts"), "planning:write");
   assert.equal(getRequiredPageForApiPath("/action-tasks/shortcuts"), "planning_relay");

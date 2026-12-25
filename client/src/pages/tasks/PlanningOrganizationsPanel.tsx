@@ -1,6 +1,7 @@
 import HelpPopover from "../shared/HelpPopover";
 import helpDocumentation from "../shared/helpDocumentation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useScrollToHash } from "../../utils/useScrollToHash";
 import {
   planningOrganizationSchema,
   type PlanningMission,
@@ -372,6 +373,7 @@ export default function PlanningOrganizationsPanel({
     });
   };
   const organizations = periods.filter((period) => period.organization_config);
+  useScrollToHash("planning-", !loading && organizations.length > 0);
   return (
     <section className="planning-organizations" aria-busy={busy || loading}>
       <div className="po-heading">
@@ -436,7 +438,7 @@ export default function PlanningOrganizationsPanel({
       )}
       <div className="po-cards">
         {organizations.map((period) => (
-          <article className="po-card" key={period.id}>
+          <article className="po-card" key={period.id} id={`planning-${period.id}`} tabIndex={-1}>
             <div className="po-card-top">
               <span className="po-chip">
                 {period.organization_config?.enabled

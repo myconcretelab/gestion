@@ -3,9 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { env } from "../config/env.js";
 import { extractPumpReservationsFromSession } from "./pumpAutomationExtraction.js";
+import { getOrganizationId, HISTORICAL_ORGANIZATION_ID } from "./organizationContext.js";
+import { organizationDataPath } from "./organizationFiles.js";
 
 export const IMPORT_LOG_LIMIT = 20;
-const IMPORT_LOG_FILE = path.join(env.DATA_DIR, "import-log.json");
+const importLogFile = () => organizationDataPath("import-log.json");
 const PUMP_SESSIONS_INDEX_FILE = path.join(env.DATA_DIR, "pump", "sessions", "index.json");
 
 type ImportLogEntryInput = {
@@ -24,6 +26,7 @@ type ImportLogEntryInput = {
   };
   perGite?: Record<string, { inserted?: number; updated?: number; skipped?: number }>;
   insertedItems?: Array<{
+    reservationId?: string;
     giteName?: string;
     giteId?: string;
     checkIn?: string;
@@ -31,6 +34,7 @@ type ImportLogEntryInput = {
     source?: string;
   }>;
   updatedItems?: Array<{
+    reservationId?: string;
     giteName?: string;
     giteId?: string;
     checkIn?: string;
@@ -65,6 +69,7 @@ export type ImportLogEntry = {
   };
   perGite: Record<string, { inserted: number; updated: number; skipped: number }>;
   insertedItems: Array<{
+    reservationId?: string;
     giteName: string;
     giteId: string;
     checkIn: string;
@@ -72,6 +77,7 @@ export type ImportLogEntry = {
     source: string;
   }>;
   updatedItems: Array<{
+    reservationId?: string;
     giteName: string;
     giteId: string;
     checkIn: string;
@@ -119,11 +125,11 @@ const normalizeStatus = (value: unknown): "success" | "error" => {
 };
 
 export const readImportLog = (): ImportLogEntry[] => {
-  ensureDataDir();
-  if (!fs.existsSync(IMPORT_LOG_FILE)) return [];
+  const file = importLogFile();
+  if (!fs.existsSync(file)) return [];
 
   try {
-    const raw = fs.readFileSync(IMPORT_LOG_FILE, "utf-8");
+    const raw = fs.readFileSync(file, "utf-8");
     if (!raw.trim()) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as ImportLogEntry[]) : [];
@@ -197,6 +203,7 @@ export const buildPumpSessionImportLogEntry = (
 };
 
 const readPumpSessionImportLog = (): ImportLogEntry[] => {
+  if (getOrganizationId() !== HISTORICAL_ORGANIZATION_ID) return [];
   ensureDataDir();
   if (!fs.existsSync(PUMP_SESSIONS_INDEX_FILE)) return [];
 
@@ -218,14 +225,14 @@ export const readTraceabilityLog = (): ImportLogEntry[] =>
   [...readImportLog(), ...readPumpSessionImportLog()].sort((left, right) => parseIsoTime(right.at) - parseIsoTime(left.at));
 
 export const writeImportLog = (entries: ImportLogEntry[]) => {
-  ensureDataDir();
-  fs.writeFileSync(IMPORT_LOG_FILE, JSON.stringify(entries, null, 2), "utf-8");
+  fs.writeFileSync(importLogFile(), JSON.stringify(entries, null, 2), "utf-8");
 };
 
 export const buildImportLogEntry = (input: ImportLogEntryInput): ImportLogEntry => {
   const sanitizeItems = (
     items:
       | Array<{
+          reservationId?: string;
           giteName?: string;
           giteId?: string;
           checkIn?: string;
@@ -237,6 +244,7 @@ export const buildImportLogEntry = (input: ImportLogEntryInput): ImportLogEntry 
   ) =>
     Array.isArray(items)
       ? items.map((item) => ({
+          ...(item.reservationId ? { reservationId: item.reservationId } : {}),
           giteName: String(item.giteName ?? "").trim(),
           giteId: String(item.giteId ?? "").trim(),
           checkIn: String(item.checkIn ?? "").trim(),

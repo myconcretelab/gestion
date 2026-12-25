@@ -54,9 +54,11 @@ export const hasBusinessPermission = (user: AppUserSummary, permission: Business
 
 const familyPermission = (family: string, method: string): BusinessPermission =>
   `${family}:${isWriteMethod(method) ? "write" : "read"}` as BusinessPermission;
+const isIntervenantHoursHistory = (path: string) => /^\/intervenants\/hours\/history\/?$/i.test(path);
 
 /** Operations that also write to another business area require both permissions. */
 export const getAdditionalBusinessPermissions = (method: string, path: string, body: unknown): BusinessPermission[] => {
+  if (!isWriteMethod(method) && isIntervenantHoursHistory(path)) return ["settings:read"];
   if (isWriteMethod(method) && /^\/reservations\/[^/]+\/payments\/pricing\/commission-rate\/?$/i.test(path)) return ["settings:write"];
   if (isWriteMethod(method) && /^\/settings\/tourist-tax-collection\/(?:apply|preview)$/.test(path)) return ["reservations:write"];
   if (isWriteMethod(method) && /^\/reports\/ota(?:\/|$)/i.test(path)) return ["reservations:write"];
@@ -116,7 +118,7 @@ export const canActAsRequestedUser = (user: AppUserSummary, requestPath: string,
   if (user.permissions.isOwner) return true;
   const payload = body && typeof body === "object" ? body as Record<string, unknown> : {};
   const requestedUserId = typeof payload.userId === "string" ? payload.userId : typeof payload.user_id === "string" ? payload.user_id : null;
-  const workerMatch = requestPath.match(/^\/intervenants\/hours\/([^/]+)/i);
+  const workerMatch = isIntervenantHoursHistory(requestPath) ? null : requestPath.match(/^\/intervenants\/hours\/([^/]+)/i);
   const requestedWorkerId = workerMatch?.[1] ?? (typeof payload.workerId === "string" ? payload.workerId : null);
   return (!requestedUserId || requestedUserId === user.id) && (!requestedWorkerId || requestedWorkerId === user.intervenantId);
 };

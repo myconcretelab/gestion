@@ -1,7 +1,7 @@
 import HelpPopover from "./shared/HelpPopover";
 import helpDocumentation from "./shared/helpDocumentation";
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { apiFetch } from "../utils/api";
 import ActionsPanel from "./ActionsPanel";
 import CleaningPage from "./CleaningPage";
@@ -21,6 +21,8 @@ const addDays = (day: string, count: number) =>
     .slice(0, 10);
 
 export default function TasksPage() {
+  const [search] = useSearchParams();
+  const view = search.get("view");
   const today = parisDay();
   const [canManage, setCanManage] = useState(false);
   useEffect(() => {
@@ -38,11 +40,11 @@ export default function TasksPage() {
   }, [today]);
   const [section, setSection] = useState<
     "interventions" | "automations" | "documents"
-  >("interventions");
+  >(view === "plannings" ? "documents" : "interventions");
   const [filter, setFilter] = useState<
     "all" | "cleaning" | "tasks" | "presets"
   >(
-    new URLSearchParams(window.location.search).get("view") === "cleaning"
+    view === "cleaning"
       ? "cleaning"
       : "all",
   );

@@ -528,8 +528,9 @@ export const importPreviewReservations = async (
   let updatedCount = 0;
   const createdIds = new Set<string>();
   const updatedIds = new Set<string>();
-  const insertedItems: Array<{ giteName: string; giteId: string; checkIn: string; checkOut: string; source: string }> = [];
+  const insertedItems: Array<{ reservationId: string; giteName: string; giteId: string; checkIn: string; checkOut: string; source: string }> = [];
   const updatedItems: Array<{
+    reservationId: string;
     giteName: string;
     giteId: string;
     checkIn: string;
@@ -549,7 +550,7 @@ export const importPreviewReservations = async (
       const prixParNuit = prixTotal > 0 ? round2(prixTotal / nights) : 0;
       const touristTax = await newReservationTouristTax(item.gite_id, item.source_type);
 
-      await prisma.reservation.create({
+      const reservation = await prisma.reservation.create({
         data: {
           gite_id: item.gite_id,
           placeholder_id: null,
@@ -577,6 +578,7 @@ export const importPreviewReservations = async (
       createdCount += 1;
       createdIds.add(item.id);
       insertedItems.push({
+        reservationId: reservation.id,
         giteName: item.gite_nom ?? item.listing_id,
         giteId: item.gite_id,
         checkIn: item.check_in,
@@ -611,6 +613,7 @@ export const importPreviewReservations = async (
       updatedCount += 1;
       updatedIds.add(item.id);
       updatedItems.push({
+        reservationId: existing.id,
         giteName: item.gite_nom ?? item.listing_id,
         giteId: item.gite_id ?? "",
         checkIn: item.check_in,

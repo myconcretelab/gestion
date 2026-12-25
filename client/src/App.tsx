@@ -41,6 +41,7 @@ const BookingChannelSettings = lazy(() => import("./pages/settings/BookingChanne
 const AppearanceSettings = lazy(() => import("./pages/AppearanceSettings"));
 const NotificationSettings = lazy(() => import("./pages/settings/NotificationSettings"));
 const IntervenantsPage = lazy(() => import("./pages/IntervenantsPage"));
+const JournalsPage = lazy(() => import("./pages/journals/JournalsPage"));
 const TodayPage = lazy(() => import("./pages/TodayPage"));
 const OperationsPrintPage = lazy(() => import("./pages/OperationsPrintPage"));
 const TasksPage = lazy(() => import("./pages/TasksPage"));
@@ -353,6 +354,15 @@ const App = () => {
   const moduleEnabled = (module: ModuleKey) => installationConfig?.modules[module] === true;
   const canAccessCalendars = canAccessPage("calendar") && moduleEnabled("reservations");
   const canAccessReports = canAccessPage("statistics") && moduleEnabled("finances") && canViewAmounts;
+  const canAccessPlannings = canAccessPage("planning_relay") && moduleEnabled("worker_planning");
+  const journalAccess = {
+    imports: canAccessSettings,
+    rappels: canAccessPlannings && (!currentUser || currentUser.permissions.isOwner || (currentUser.status !== "worker" && canWrite)),
+    interventions: canAccessSettings && canAccessPlannings && canViewAmounts,
+    airbnb: canAccessReports,
+    smartlife: canAccessSettings && moduleEnabled("smart_life") && (!currentUser || currentUser.permissions.isOwner),
+  };
+  const canAccessJournals = Object.values(journalAccess).some(Boolean);
   const isContratsSection =
     location.pathname === "/contrats" ||
     location.pathname.startsWith("/contrats/");
@@ -953,7 +963,11 @@ const App = () => {
             aria-label={`Statut Pump: ${pumpHealthNotice.label}`}
           ><span className={`pump-indicator__dot pump-indicator__dot--${pumpHealthNotice.tone}`} aria-hidden="true" /></span> : null}
         </div>}
-        items={[...visibleNavItems, {
+        items={[...visibleNavItems, ...(canAccessJournals ? [{
+          to: "/journaux",
+          label: "Journaux",
+          isActive: location.pathname === "/journaux",
+        }] : []), {
           to: "/compte/apparence",
           label: "Apparence",
           isActive: location.pathname === "/compte/apparence",
@@ -1019,6 +1033,7 @@ const App = () => {
             <Route path="/factures-achat" element={<PageAccess allowed={canAccessPage("professional_expenses")}><AmountsAccess allowed={canViewAmounts}><PurchaseInvoicesPage /></AmountsAccess></PageAccess>} />
             <Route path="/tarifs" element={<PageAccess allowed={canAccessPage("rates")}><AmountsAccess allowed={canViewAmounts}><SeasonRatesPage /></AmountsAccess></PageAccess>} />
             <Route path="/interventions" element={<PageAccess allowed={canAccessPage("settings")}><AmountsAccess allowed={canViewAmounts}><IntervenantsPage currentUser={currentUser} /></AmountsAccess></PageAccess>} />
+            <Route path="/journaux" element={<PageAccess allowed={canAccessJournals}><JournalsPage access={journalAccess} canOpenCalendar={canAccessCalendars} canOpenReservations={canAccessPage("reservations") && moduleEnabled("reservations")} /></PageAccess>} />
             <Route path="/parametres/nuitees" element={<Navigate to="/rapports" replace />} />
             <Route path="/parametres/intervenants" element={<Navigate to="/interventions" replace />} />
             <Route path="/parametres/equipe" element={<Navigate to="/parametres/utilisateurs" replace />} />

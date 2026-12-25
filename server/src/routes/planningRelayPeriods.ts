@@ -42,8 +42,9 @@ import {
   sendPlanningRelayProgramTestSms,
 } from "../services/planningRelaySms.js";
 import { readTelegramNotificationConfig } from "../services/telegramNotifications.js";
-import { applyLegacyCleaningAssignment, canManageCleaning } from "../services/cleaningTasks.js";
+import { applyLegacyCleaningAssignment, canManageCleaning, parisWallTime } from "../services/cleaningTasks.js";
 import { getAuthenticatedAppUser } from "../services/serverAuth.js";
+import { isValidWorkDate } from "../utils/intervenantHours.js";
 import {
   mergePlanningRelayProgrammeTemplates,
   readPlanningRelayProgrammeTemplates,
@@ -472,9 +473,73 @@ privateRouter.get("/", async (_req, res, next) => {
   }
 });
 
+const reminderAttemptFields = {
+  id: true,
+  recipient_name: true,
+  channel: true,
+  target_date: true,
+  attempt_number: true,
+  attempted_at: true,
+  status: true,
+  error: true,
+} as const;
+const reminderHistoryLimit = 25;
+const reminderHistoryCursor = z.string().min(1).max(100).optional();
+const reminderHistoryDate = z.string().refine(isValidWorkDate, "Date invalide.").optional();
+const reminderJournalQuery = z.object({
+  cursor: reminderHistoryCursor,
+  planning: z.string().min(1).max(100).optional(),
+  channel: z.enum(["sms", "telegram", "unknown"]).optional(),
+  status: z.enum(["sent", "failed", "uncertain"]).optional(),
+  from: reminderHistoryDate,
+  to: reminderHistoryDate,
+}).refine(({ from, to }) => !from || !to || from <= to, "La période est invalide.");
+
+privateRouter.get("/reminder-history", async (req, res, next) => {
+  try {
+    const { cursor, planning, channel, status, from, to } = reminderJournalQuery.parse(req.query);
+    const where = {
+      status: status ?? { not: "empty" },
+      ...(planning ? { period_id: planning } : {}),
+      ...(channel ? { channel: channel === "unknown" ? null : channel } : {}),
+      attempted_at: {
+        ...(from ? { gte: parisWallTime(from, "00:00") } : {}),
+        ...(to ? { lt: new Date(parisWallTime(to, "23:59").getTime() + 60_000) } : {}),
+      },
+    };
+    if (cursor && !await prisma.planningRelayReminderAttempt.findFirst({ where: { ...where, id: cursor }, select: { id: true } })) {
+      return res.status(400).json({ error: "La page d’historique est introuvable." });
+    }
+    const [rows, plannings] = await Promise.all([
+      prisma.planningRelayReminderAttempt.findMany({
+        where,
+        orderBy: [{ attempted_at: "desc" }, { id: "desc" }],
+        ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+        take: reminderHistoryLimit + 1,
+        select: { ...reminderAttemptFields, period: { select: { id: true, label: true, organization_config: true } } },
+      }),
+      cursor ? undefined : prisma.planningRelayPeriod.findMany({
+        where: { reminder_attempts: { some: { status: { not: "empty" } } } },
+        orderBy: [{ label: "asc" }, { id: "asc" }],
+        select: { id: true, label: true },
+      }),
+    ]);
+    return res.json({
+      attempts: rows.slice(0, reminderHistoryLimit).map(({ period, ...attempt }) => ({
+        ...attempt,
+        period: { id: period.id, label: period.label, organized: Boolean(readPlanningOrganization(period.organization_config)) },
+      })),
+      next_cursor: rows.length > reminderHistoryLimit ? rows[reminderHistoryLimit - 1].id : null,
+      plannings,
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 privateRouter.get("/:id/reminder-history", async (req, res, next) => {
   try {
-    const cursor = z.string().min(1).max(100).optional().parse(req.query.cursor);
+    const cursor = reminderHistoryCursor.parse(req.query.cursor);
     const period = await prisma.planningRelayPeriod.findUnique({
       where: { id: req.params.id },
       select: { id: true },
@@ -484,22 +549,13 @@ privateRouter.get("/:id/reminder-history", async (req, res, next) => {
     if (cursor && !await prisma.planningRelayReminderAttempt.findFirst({ where: { ...where, id: cursor }, select: { id: true } })) {
       return res.status(400).json({ error: "La page d’historique est introuvable." });
     }
-    const limit = 25;
+    const limit = reminderHistoryLimit;
     const rows = await prisma.planningRelayReminderAttempt.findMany({
       where,
       orderBy: [{ attempted_at: "desc" }, { id: "desc" }],
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
       take: limit + 1,
-      select: {
-        id: true,
-        recipient_name: true,
-        channel: true,
-        target_date: true,
-        attempt_number: true,
-        attempted_at: true,
-        status: true,
-        error: true,
-      },
+      select: reminderAttemptFields,
     });
     return res.json({
       attempts: rows.slice(0, limit),

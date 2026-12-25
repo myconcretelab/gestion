@@ -14,6 +14,7 @@ import {
   canCurrentUserAccessPage,
 } from "../../../utils/auth";
 import { formatEuro, formatDate } from "../../../utils/format";
+import { useScrollToHash } from "../../../utils/useScrollToHash";
 import ReservationLink from "../../../pages/shared/ReservationLink";
 import type { ReportWorkspace } from "./ReportsPage";
 import ReportPageHeader from "./ReportPageHeader";
@@ -48,6 +49,7 @@ export default function OtaImportPage({
   const [autoRegularize, setAutoRegularize] = useState(false);
   const [choices, setChoices] = useState<Record<string, OtaImportChoice>>({});
   const [history, setHistory] = useState<ImportHistory[]>([]);
+  useScrollToHash("releve-", history.length > 0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -684,7 +686,7 @@ export default function OtaImportPage({
         ) : (
           <ul className="ota-history">
             {history.map((item) => (
-              <li key={item.id}>
+              <li key={item.id} id={`releve-${item.id}`} tabIndex={-1}>
                 <div>
                   <strong>{item.fileName}</strong>
                   <span>

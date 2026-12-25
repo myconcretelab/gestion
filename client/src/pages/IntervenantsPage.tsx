@@ -1,11 +1,12 @@
 import HelpPopover from "./shared/HelpPopover";
 import helpDocumentation from "./shared/helpDocumentation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { apiFetch } from "../utils/api";
 import type { AppUser } from "../utils/auth";
 import type { Gite, Intervenant } from "../utils/types";
 import { formatWorkMinutes, parseWorkHours } from "../utils/intervenantHours";
+import { useScrollToHash } from "../utils/useScrollToHash";
 import InterventionCancellationDialog from "./shared/InterventionCancellationDialog";
 import "./intervenantsPage.css";
 
@@ -60,6 +61,10 @@ const unpaidAgeLabel = (firstUnpaidOn: string, today: string) => {
 };
 
 export default function IntervenantsPage({ currentUser }: { currentUser: AppUser | null }) {
+  const [search] = useSearchParams();
+  const requestedDay = search.get("jour") ?? "";
+  const parsedDay = new Date(requestedDay);
+  const historyDay = !Number.isNaN(parsedDay.getTime()) && parsedDay.toISOString().slice(0, 10) === requestedDay ? requestedDay : null;
   const [workers, setWorkers] = useState<Intervenant[]>([]);
   const [gites, setGites] = useState<Gite[]>([]);
   const [hours, setHours] = useState<HourEntry[]>([]);
@@ -100,6 +105,12 @@ export default function IntervenantsPage({ currentUser }: { currentUser: AppUser
     const selectedUserId = workers.find((worker) => worker.id === workerFilter)?.user_id;
     const interventionParams = new URLSearchParams({ status: statusFilter });
     if (selectedUserId) interventionParams.set("user_id", selectedUserId);
+    if (historyDay) {
+      for (const params of [hourParams, interventionParams]) {
+        params.set("from", historyDay);
+        params.set("to", historyDay);
+      }
+    }
     const [hourRows, interventionRows, unpaidHourRows, unpaidInterventionRows] = await Promise.all([
       apiFetch<{ entries: HourEntry[] }>(`/intervenants/hours/history?${hourParams}`),
       apiFetch<{ entries: InterventionEntry[] }>(`/interventions?${interventionParams}`),
@@ -110,7 +121,7 @@ export default function IntervenantsPage({ currentUser }: { currentUser: AppUser
     setInterventions(interventionRows.entries);
     setAllUnpaidHours(unpaidHourRows.entries);
     setAllUnpaidInterventions(unpaidInterventionRows.entries);
-  }, [statusFilter, workerFilter, workers]);
+  }, [historyDay, statusFilter, workerFilter, workers]);
 
   useEffect(() => {
     setLoading(true);
@@ -122,6 +133,8 @@ export default function IntervenantsPage({ currentUser }: { currentUser: AppUser
     if (!workers.length && loading) return;
     void loadHistory().catch((reason) => setError(reason instanceof Error ? reason.message : "Impossible de charger les interventions."));
   }, [loadHistory, loading, workers.length]);
+  useScrollToHash("intervention-", interventions.length > 0);
+  useScrollToHash("heure-", hours.length > 0);
 
   const summaries = useMemo(() => workers.map((worker) => {
     const workerHours = allUnpaidHours.filter((entry) => entry.intervenant_id === worker.id);
@@ -358,11 +371,12 @@ export default function IntervenantsPage({ currentUser }: { currentUser: AppUser
           </select></label>
         </div>
       </div>
+      {historyDay && <p className="field-hint">Écritures du {formatDate(historyDay)} · <Link to="/interventions">Voir tout l’historique</Link></p>}
       {canCorrectHistory ? <p className="intervenants-history__admin-note">Un clic par erreur ? Utilisez « Annuler » pour remettre le gîte et les tâches liés dans leur état précédent. Les corrections et annulations sont conservées dans le journal d’audit.</p> : null}
       <h3>Contrôles, ménages et tâches au forfait</h3>
       {!interventions.length ? <p className="field-hint">Aucune intervention pour ce filtre.</p> : <div className="intervenants-history__table-wrap">
         <table className="table intervenants-history__table"><thead><tr><th>Date</th><th>Intervenant</th><th>Type</th><th>Gîte</th><th>Montant</th><th>État</th><th></th></tr></thead>
-          <tbody>{interventions.map((entry) => <tr key={entry.id}><td>{formatDate(entry.occurred_on)}</td><td>{entry.user_name}</td>
+          <tbody>{interventions.map((entry) => <tr key={entry.id} id={`intervention-${entry.id}`} tabIndex={-1}><td>{formatDate(entry.occurred_on)}</td><td>{entry.user_name}</td>
             <td>{entry.kind === "cleaning_check" ? "Contrôle ménage" : entry.kind === "full_cleaning" ? "Ménage complet" : "Tâche au forfait"}</td><td>{entry.gite_name ?? "—"}</td><td>{formatEuro(entry.amount)}</td>
             <td><span className={`intervenants-status intervenants-status--${entry.paid_at ? "paid" : "unpaid"}`}>{entry.paid_at ? "Payé" : "À payer"}</span></td>
             <td><div className="intervenants-history__actions">
@@ -376,7 +390,7 @@ export default function IntervenantsPage({ currentUser }: { currentUser: AppUser
       {!hours.length ? <p className="field-hint">Aucune heure pour ce filtre.</p> : <div className="intervenants-history__table-wrap">
         <table className="table intervenants-history__table"><thead><tr><th>Date</th><th>Intervenant</th><th>Durée</th><th>Taux</th><th>Montant</th><th>État</th><th></th></tr></thead>
           <tbody>{hours.map((entry) => { const worker = workers.find((item) => item.id === entry.intervenant_id); const rate = entry.hourly_rate_snapshot ?? Number(worker?.hourly_rate ?? 0);
-            return <tr key={entry.id}><td>{formatDate(entry.worked_on)}</td><td>{entry.intervenant_nom}</td><td>{formatWorkMinutes(entry.minutes)}</td>
+            return <tr key={entry.id} id={`heure-${entry.id}`} tabIndex={-1}><td>{formatDate(entry.worked_on)}</td><td>{entry.intervenant_nom}</td><td>{formatWorkMinutes(entry.minutes)}</td>
               <td>{formatEuro(rate)}/h</td><td>{formatEuro(entry.minutes / 60 * rate)}</td>
               <td><span className={`intervenants-status intervenants-status--${entry.paid_at ? "paid" : "unpaid"}`}>{entry.paid_at ? "Payé" : "À payer"}</span></td>
               <td>{canCorrectHistory ? <button className="table-action" disabled={Boolean(busyId)} onClick={() => openHoursCorrection(entry)}>Corriger</button> : null}</td></tr>; })}</tbody>

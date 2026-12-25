@@ -610,3 +610,98 @@ test("les rappels SMS et Telegram reprennent une sortie du PDF sans prestation",
     assert.match(received.get("telegram") ?? "", /audience=w-b/);
     assert.equal(await db.default.actionTemplate.count({ where: { planning_period_id: documentPeriod.id } }), 0);
   }));
+
+test("le journal des rappels filtre avant de paginer et respecte l’organisation", () =>
+  scoped(async () => {
+    const { default: express } = await import("express");
+    const { planningRelayPeriodsRouter } = await import("../src/routes/planningRelayPeriods.js");
+    const otherOrg = "org_reminders_other";
+    const timestamp = new Date("2027-07-14T21:59:59.999Z");
+    const sample = {
+      config_id: "journal-test",
+      worker_id: "w-a",
+      channel: "sms",
+      target_date: "2027-07-15",
+      status: "failed",
+      attempted_at: timestamp,
+    };
+    await db.default.planningRelayReminderAttempt.createMany({
+      data: [
+        ...Array.from({ length: 27 }, (_, index) => ({
+          ...sample,
+          organization_id: org,
+          period_id: period.id,
+          attempt_number: index + 1,
+        })),
+        {
+          ...sample,
+          organization_id: org,
+          period_id: period.id,
+          attempt_number: 28,
+          attempted_at: new Date("2027-07-14T22:00:00Z"),
+        },
+      ],
+    });
+    await db.systemPrisma.organization.create({
+      data: { id: otherOrg, name: "Autre organisation", slug: otherOrg },
+    });
+    await context.runWithOrganization({ organizationId: otherOrg, source: "test" }, async () => {
+      const otherPeriod = await db.default.planningRelayPeriod.create({
+        data: {
+          label: "Planning privé",
+          date_debut: timestamp,
+          date_fin: timestamp,
+          share_nonce: "other-journal",
+        },
+      });
+      await db.default.planningRelayReminderAttempt.create({
+        data: { ...sample, organization_id: otherOrg, period_id: otherPeriod.id, attempt_number: 1 },
+      });
+    });
+
+    const app = express();
+    app.use((_req, _res, next) => context.runWithOrganization({ organizationId: org, source: "test" }, next));
+    app.use("/planning-relay-periods", planningRelayPeriodsRouter);
+    const server = app.listen(0, "127.0.0.1");
+    await new Promise<void>((resolve) => server.on("listening", resolve));
+
+    try {
+      const address = server.address() as { port: number };
+      const url = `http://127.0.0.1:${address.port}/planning-relay-periods/reminder-history?from=2027-07-14&to=2027-07-14&channel=sms&status=failed`;
+      const firstResponse = await fetch(url);
+      assert.equal(firstResponse.status, 200);
+      const first = await firstResponse.json() as { attempts: Array<{ id: string; attempt_number: number }>; next_cursor: string; plannings: { id: string }[] };
+      assert.equal(first.attempts.length, 25);
+      assert.ok(first.next_cursor);
+      assert.ok(first.plannings.some(({ id }) => id === period.id));
+      assert.ok(!first.plannings.some((item) => JSON.stringify(item).includes("Planning privé")));
+
+      const secondResponse = await fetch(`${url}&cursor=${encodeURIComponent(first.next_cursor)}`);
+      assert.equal(secondResponse.status, 200);
+      const second = await secondResponse.json() as typeof first;
+      assert.equal(second.attempts.length, 2);
+      assert.equal(second.next_cursor, null);
+      const all = [...first.attempts, ...second.attempts];
+      assert.deepEqual(all.map((attempt) => attempt.attempt_number).sort((a, b) => a - b),
+        Array.from({ length: 27 }, (_, index) => index + 1));
+      assert.equal(new Set(all.map(({ id }) => id)).size, 27);
+    } finally {
+      await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    }
+  }));
+
+test("le journal d’import est isolé par organisation et conserve les liens de réservation", async () => {
+  const { appendImportLog, buildImportLogEntry, readImportLog } = await import("../src/services/importLog.js");
+  const entry = buildImportLogEntry({
+    source: "ical-manual",
+    selectionCount: 1,
+    inserted: 1,
+    updated: 0,
+    insertedItems: [{ reservationId: "r1" }],
+  });
+  await scoped(async () => {
+    appendImportLog(entry);
+    assert.equal(readImportLog()[0]?.insertedItems[0]?.reservationId, "r1");
+  });
+  assert.equal(readImportLog().some(({ id }) => id === entry.id), false);
+});

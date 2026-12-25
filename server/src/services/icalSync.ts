@@ -172,8 +172,9 @@ export type IcalSyncResult = IcalPreviewResult & {
   to_verify_marked_count: number;
   to_verify_cleared_count: number;
   per_gite: Record<string, { inserted: number; updated: number; skipped: number }>;
-  inserted_items: Array<{ giteName: string; giteId: string; checkIn: string; checkOut: string; source: string }>;
+  inserted_items: Array<{ reservationId: string; giteName: string; giteId: string; checkIn: string; checkOut: string; source: string }>;
   updated_items: Array<{
+    reservationId: string;
     giteName: string;
     giteId: string;
     checkIn: string;
@@ -1170,7 +1171,7 @@ const runSync = async (markNewReservationsForReview: boolean): Promise<IcalSyncR
   for (const item of preview.reservations) {
     if (item.status === "new") {
       const touristTax = await newReservationTouristTax(item.gite_id, item.final_source);
-      await prisma.reservation.create({
+      const reservation = await prisma.reservation.create({
         data: {
           ...toCreatePayload(item, markNewReservationsForReview),
           options: encodeJsonField(touristTax ? { tourist_tax: touristTax } : {}),
@@ -1178,6 +1179,7 @@ const runSync = async (markNewReservationsForReview: boolean): Promise<IcalSyncR
       });
       created_count += 1;
       inserted_items.push({
+        reservationId: reservation.id,
         giteName: item.gite_nom,
         giteId: item.gite_id,
         checkIn: item.date_entree,
@@ -1214,6 +1216,7 @@ const runSync = async (markNewReservationsForReview: boolean): Promise<IcalSyncR
       updated_count += 1;
       markPerGite(item.gite_nom, "updated");
       updated_items.push({
+        reservationId: existing.id,
         giteName: item.gite_nom,
         giteId: item.gite_id,
         checkIn: item.date_entree,
