@@ -378,8 +378,12 @@ const getIcalConflictDiffLabels = (current: TodayIcalConflictSnapshot, next: Tod
   return labels;
 };
 
-const IcalConflictPanel = ({ title, snapshot }: { title: string; snapshot: TodayIcalConflictSnapshot | null }) => {
-  const name = getIcalConflictGuestName(snapshot?.hote_nom);
+const IcalConflictPanel = ({ title, snapshot, fallbackName }: {
+  title: string;
+  snapshot: TodayIcalConflictSnapshot | null;
+  fallbackName?: string | null;
+}) => {
+  const name = getIcalConflictGuestName(snapshot?.hote_nom) ?? fallbackName;
   const summary = getIcalConflictGuestName(snapshot?.summary);
   const note = snapshot?.description ?? snapshot?.commentaire;
   return (
@@ -2294,7 +2298,11 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, c
 
                   <div className="today-conflict-card__grid">
                     <IcalConflictPanel title="Réservation actuelle" snapshot={current} />
-                    <IcalConflictPanel title="Version iCal" snapshot={incoming} />
+                    <IcalConflictPanel
+                      title="Version iCal"
+                      snapshot={incoming}
+                      fallbackName={getIcalConflictGuestName(current.hote_nom)}
+                    />
                   </div>
 
                   <div className="today-conflict-card__actions">
