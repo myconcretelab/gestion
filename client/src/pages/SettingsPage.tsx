@@ -1,5 +1,6 @@
 import { formatImportSource, formatSmartlifeCodeLabel, formatSmartlifeRuleAction } from "../utils/journalLabels";
 import HelpPopover from "./shared/HelpPopover";
+import PumpImportReservationCount from "./shared/PumpImportReservationCount";
 import helpDocumentation from "./shared/helpDocumentation";
 import EmailTextPreview, { EmailTextPreviewProvider } from "./shared/EmailTextPreview";
 import BookingEmailTemplatesEditor from "./shared/BookingEmailTemplatesEditor";
@@ -129,7 +130,7 @@ type ImportLogEntry = {
   source: string;
   status?: "success" | "error";
   errorMessage?: string | null;
-  selectionCount: number;
+  selectionCount: number | null;
   inserted: number;
   updated: number;
   skipped?: {
@@ -1426,18 +1427,9 @@ const formatImportLogTitle = (
     ? `${formatImportSource(entry.source)} · échec`
     : formatImportSource(entry.source);
 
-const isPumpRefreshImportSource = (source: string | null | undefined) =>
-  String(source ?? "")
-    .trim()
-    .toLowerCase() === "pump-refresh";
-
 const formatImportLogSummary = (entry: ImportLogEntry) => {
   if (entry.status === "error") {
     return `Erreur: ${entry.errorMessage || "Erreur inconnue lors de l'import."}`;
-  }
-
-  if (isPumpRefreshImportSource(entry.source)) {
-    return `Réservations extraites: ${entry.selectionCount ?? 0}`;
   }
 
   return `Sélectionnées: ${entry.selectionCount ?? 0} | Ajoutées: ${entry.inserted ?? 0} | Mises à jour: ${entry.updated ?? 0} | Ignorées: ${entry.skipped?.unknown ?? 0}`;
@@ -5068,7 +5060,9 @@ const SettingsPage = ({ currentUser, onAuthSessionUpdated }: SettingsPageProps) 
                           </div>
                         </div>
                         <div className="field-hint">
-                          {formatImportLogSummary(entry)}
+                          {entry.source === "pump-refresh" && entry.status !== "error" ? (
+                            <PumpImportReservationCount importId={entry.id} count={entry.selectionCount} />
+                          ) : formatImportLogSummary(entry)}
                         </div>
                         {Array.isArray(entry.insertedItems) &&
                         entry.insertedItems.length > 0 ? (

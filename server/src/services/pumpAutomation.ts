@@ -23,6 +23,7 @@ import {
 } from "./pumpAutomationConfig.js";
 import { getPumpAutomationSourceDefinition } from "./pumpSources.js";
 import {
+  extractPumpReservations,
   extractPumpReservationsFromSession,
   type PumpLatestExtraction,
   type PumpLatestReservation,
@@ -60,6 +61,7 @@ type StoredSessionRecord = {
   updatedAt?: string;
   storageDir?: string;
   lastError?: string | null;
+  reservationCount?: number;
 };
 
 type StoredSessionRegistry = {
@@ -316,12 +318,13 @@ const scheduleSessionCleanup = (sessionId: string) => {
 const findActivePumpSession = () =>
   [...activeSessions.values()].find((session) => isPumpAutomationSessionInProgress(session.status)) ?? null;
 
-const setSessionStatus = (session: ActiveSessionState, status: string, data: { error?: string | null } = {}) => {
+const setSessionStatus = (session: ActiveSessionState, status: string, data: { error?: string | null; reservationCount?: number } = {}) => {
   session.status = status;
   upsertSession(session.sessionId, {
     status,
     storageDir: session.saver.getSessionDir(),
     lastError: data.error ?? null,
+    reservationCount: data.reservationCount,
   });
 };
 
@@ -424,8 +427,14 @@ const executeSession = async (sessionId: string, password: string) => {
     );
 
     sessionData.results = persistCapturedSession(saver, networkCapture, [], Date.now() - startedAt);
+    let reservationCount: number | undefined;
+    try {
+      reservationCount = extractPumpReservations(networkCapture.getResponses()).reservations.length;
+    } catch (error) {
+      logWarn("Unable to count reservations for the Pump journal.", error);
+    }
     networkCapture.releaseCapturedData();
-    setSessionStatus(sessionData, "completed");
+    setSessionStatus(sessionData, "completed", { reservationCount });
     logInfo("Local Pump session completed.", { sessionId });
   } catch (error) {
     if (error instanceof PumpAuthRateLimitError) {

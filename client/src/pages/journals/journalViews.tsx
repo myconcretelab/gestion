@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { OtaImportPreview } from "@contrats/shared";
 import { Link } from "react-router-dom";
 import ReservationLink from "../shared/ReservationLink";
+import PumpImportReservationCount from "../shared/PumpImportReservationCount";
 import { apiFetch } from "../../utils/api";
 import { formatEuro } from "../../utils/format";
 import { formatWorkMinutes } from "../../utils/intervenantHours";
@@ -18,7 +19,7 @@ export const journals = {
     date: "Date d’import",
     columns: ["Source", "Bilan", "Résultat"],
     filters: { source: "Source", gite: "Gîte", status: "Résultat" },
-    help: "Consultez les 20 dernières opérations iCal et Pump. Le détail indique les séjours ajoutés, modifiés ou supprimés.",
+    help: "Consultez les 20 dernières opérations iCal et Pump. Le nombre de séjours des anciennes captures Pump s’affiche à la demande.",
   },
   rappels: {
     title: "Rappels de planning",
@@ -150,7 +151,7 @@ type ReservationImport = {
   source: string;
   status?: "success" | "error";
   errorMessage?: string | null;
-  selectionCount: number;
+  selectionCount: number | null;
   inserted: number;
   updated: number;
   deleted?: number;
@@ -178,6 +179,7 @@ function ImportDetails({
   canOpenCalendar: boolean;
   canOpenReservations: boolean;
 }) {
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const details = importItems(entry);
   const ignored = Object.values(entry.skipped ?? {}).reduce(
     (total, count) => total + count,
@@ -186,60 +188,70 @@ function ImportDetails({
   return (
     <>
       {entry.errorMessage && <span>{entry.errorMessage}</span>}
-      {entry.status !== "error" && (
-        <span>
-          {entry.source === "pump-refresh"
-            ? `${entry.selectionCount} séjour(s) extrait(s)`
-            : `${entry.inserted} ajouté(s) · ${entry.updated} modifié(s) · ${entry.deleted ?? 0} supprimé(s)`}
-        </span>
-      )}
+      {entry.status !== "error" &&
+        (entry.source === "pump-refresh" ? (
+          <PumpImportReservationCount
+            importId={entry.id}
+            count={entry.selectionCount}
+          />
+        ) : (
+          <span>
+            {entry.inserted} ajouté(s) · {entry.updated} modifié(s) ·{" "}
+            {entry.deleted ?? 0} supprimé(s)
+          </span>
+        ))}
       {ignored > 0 && <small>{ignored} ignoré(s)</small>}
       {details.some(({ items }) => items.length > 0) && (
-        <details className="journals__details">
+        <details
+          className="journals__details"
+          onToggle={(event) => setDetailsOpen(event.currentTarget.open)}
+        >
           <summary>Détail des séjours</summary>
-          <ul>
-            {details.flatMap(({ label, items }) =>
-              items.map((item, index) => {
-                const name = item.giteName || item.giteId || "Gîte inconnu";
-                const [year, month] = item.checkIn?.split("-") ?? [];
-                const calendar =
-                  canOpenCalendar && item.giteId && year && month
-                    ? `/calendrier?${new URLSearchParams({ gite: item.giteId, year, month })}`
-                    : null;
-                return (
-                  <li key={`${label}-${index}`}>
-                    <span>
-                      {label} · <strong>{name}</strong>
-                    </span>
-                    <small>
-                      {item.checkIn && <JournalDate value={item.checkIn} />}
-                      {item.checkOut && (
-                        <>
-                          {" "}
-                          → <JournalDate value={item.checkOut} />
-                        </>
+          {detailsOpen && (
+            <ul>
+              {details.flatMap(({ label, items }) =>
+                items.map((item, index) => {
+                  const name = item.giteName || item.giteId || "Gîte inconnu";
+                  const [year, month] = item.checkIn?.split("-") ?? [];
+                  const calendar =
+                    canOpenCalendar && item.giteId && year && month
+                      ? `/calendrier?${new URLSearchParams({ gite: item.giteId, year, month })}`
+                      : null;
+                  return (
+                    <li key={`${label}-${index}`}>
+                      <span>
+                        {label} · <strong>{name}</strong>
+                      </span>
+                      <small>
+                        {item.checkIn && <JournalDate value={item.checkIn} />}
+                        {item.checkOut && (
+                          <>
+                            {" "}
+                            → <JournalDate value={item.checkOut} />
+                          </>
+                        )}
+                        {item.source && ` · ${item.source}`}
+                      </small>
+                      {canOpenReservations && item.reservationId ? (
+                        <ReservationLink
+                          reservationId={item.reservationId}
+                          className="journals__link"
+                        >
+                          Voir la réservation
+                        </ReservationLink>
+                      ) : (
+                        calendar && (
+                          <Link to={calendar} className="journals__link">
+                            Voir dans le calendrier
+                          </Link>
+                        )
                       )}
-                      {item.source && ` · ${item.source}`}
-                    </small>
-                    {canOpenReservations && item.reservationId ? (
-                      <ReservationLink
-                        reservationId={item.reservationId}
-                        className="journals__link"
-                      >
-                        Voir la réservation
-                      </ReservationLink>
-                    ) : (
-                      calendar && (
-                        <Link to={calendar} className="journals__link">
-                          Voir dans le calendrier
-                        </Link>
-                      )
-                    )}
-                  </li>
-                );
-              }),
-            )}
-          </ul>
+                    </li>
+                  );
+                }),
+              )}
+            </ul>
+          )}
         </details>
       )}
     </>

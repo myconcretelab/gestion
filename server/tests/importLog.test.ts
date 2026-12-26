@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
-import test from "node:test";
-import { buildPumpSessionImportLogEntry } from "../src/services/importLog.ts";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test, { after } from "node:test";
+
+const directory = fs.mkdtempSync(path.join(os.tmpdir(), "import-log-test-"));
+process.env.DATA_DIR = directory;
+const { buildPumpSessionImportLogEntry, readPumpImportReservationCount, readTraceabilityLog } =
+  await import("../src/services/importLog.ts");
+const { runWithOrganization } = await import("../src/services/organizationContext.ts");
+after(() => fs.rmSync(directory, { recursive: true, force: true }));
 
 test("buildPumpSessionImportLogEntry convertit une session Pump terminee en entree de traceabilite", () => {
   const entry = buildPumpSessionImportLogEntry(
@@ -46,4 +55,34 @@ test("buildPumpSessionImportLogEntry ignore les sessions Pump non finalisees", (
   });
 
   assert.equal(entry, null);
+});
+
+test("le journal liste les captures Pump sans les lire et charge le compte historique sur demande", () => {
+  const sessionsDir = path.join(directory, "pump", "sessions");
+  const storageDir = path.join(sessionsDir, "ancienne");
+  fs.mkdirSync(path.join(storageDir, "responses"), { recursive: true });
+  fs.writeFileSync(path.join(storageDir, "metadata.json"), JSON.stringify({
+    responses: [{ filename: "calendar.json", url: "multicalListingsAndCalendars" }],
+  }));
+  fs.writeFileSync(path.join(storageDir, "responses", "calendar.json"), JSON.stringify({
+    body: { data: { patek: { getMultiCalendarListingsAndCalendars: {
+      hostCalendarsResponse: { calendars: [{ listingId: "g1", days: [{
+        day: "2026-03-19", listingId: "g1", available: false, bookable: false, notes: "Blocage",
+        unavailabilityReasons: { reservation: null, hostBusy: true, busySubtype: "HOST_BUSY" },
+      }] }] },
+    } } } },
+  }));
+  const old = { sessionId: "ancienne", status: "completed", updatedAt: "2026-03-19T15:00:00Z", storageDir };
+  const current = { sessionId: "nouvelle", status: "completed", updatedAt: "2026-03-20T15:00:00Z", reservationCount: 7 };
+  fs.writeFileSync(path.join(sessionsDir, "index.json"), JSON.stringify({ sessions: { ancienne: old, nouvelle: current } }));
+
+  assert.deepEqual(readTraceabilityLog().map(({ selectionCount }) => selectionCount), [7, null]);
+  assert.equal(readPumpImportReservationCount("ancienne"), 1);
+  assert.equal(readPumpImportReservationCount("nouvelle"), 7);
+  assert.deepEqual(readTraceabilityLog().map(({ selectionCount }) => selectionCount), [7, 1]);
+  assert.equal(readPumpImportReservationCount("inconnue"), undefined);
+  runWithOrganization({ organizationId: "org_autre", source: "test" }, () => {
+    assert.deepEqual(readTraceabilityLog(), []);
+    assert.equal(readPumpImportReservationCount("ancienne"), undefined);
+  });
 });

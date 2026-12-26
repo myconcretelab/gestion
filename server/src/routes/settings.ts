@@ -20,6 +20,7 @@ import { preserveOwnerNotificationRules } from "../services/ownerNotificationSet
 import { z } from "zod";
 import prisma from "../db/prisma.js";
 import {
+  readPumpImportReservationCount,
   readTraceabilityLog,
   IMPORT_LOG_LIMIT,
 } from "../services/importLog.js";
@@ -1308,6 +1309,12 @@ router.post(
 
 router.get("/import-log", (req, res) => {
   res.json(buildImportLogResponse(req.query.limit));
+});
+
+router.get("/import-log/pump/:sessionId/count", (req, res) => {
+  const count = readPumpImportReservationCount(req.params.sessionId);
+  if (count === undefined) return res.status(404).json({ error: "Actualisation Pump introuvable." });
+  return res.json({ count });
 });
 
 router.get("/tourist-tax-collection", async (_req, res, next) => {

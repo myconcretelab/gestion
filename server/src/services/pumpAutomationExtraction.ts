@@ -44,6 +44,8 @@ type SavedResponseMetadata = {
   url?: string | null;
 };
 
+type ReservationResponse = { url?: string | null; body: unknown };
+
 const parseJsonFile = <T>(filePath: string) => JSON.parse(fs.readFileSync(filePath, "utf-8")) as T;
 
 const formatGuestName = (guestInfo: { firstName?: unknown; lastName?: unknown } = {}) =>
@@ -330,19 +332,27 @@ const collectAdditionalReservationData = (body: any, payoutByConfirmationCode: M
   }
 };
 
-export const extractPumpReservationsFromSession = (storageDir: string): PumpLatestExtraction => {
+function* readSavedResponses(storageDir: string): Generator<ReservationResponse> {
   const metadataPath = path.join(storageDir, "metadata.json");
-  if (!fs.existsSync(metadataPath)) {
-    return {
-      reservations: [],
-      stats: {
-        inspectedResponses: 0,
-        matchedResponses: 0,
-      },
-    };
-  }
+  if (!fs.existsSync(metadataPath)) return;
 
   const metadata = parseJsonFile<{ responses?: SavedResponseMetadata[] }>(metadataPath);
+  for (const response of metadata.responses || []) {
+    if (!response?.filename) continue;
+
+    const responsePath = path.join(storageDir, "responses", response.filename);
+    if (!fs.existsSync(responsePath)) continue;
+
+    try {
+      const saved = parseJsonFile<{ body?: unknown } | null>(responsePath);
+      yield { url: response.url, body: saved?.body };
+    } catch {
+      continue;
+    }
+  }
+}
+
+export const extractPumpReservations = (responses: Iterable<ReservationResponse>): PumpLatestExtraction => {
   const listingById = new Map<string, Record<string, string | null>>();
   const reservationsByKey = new Map<string, PumpLatestReservation>();
   const payoutByConfirmationCode = new Map<string, Record<string, unknown>>();
@@ -350,24 +360,11 @@ export const extractPumpReservationsFromSession = (storageDir: string): PumpLate
   let inspectedResponses = 0;
   let matchedResponses = 0;
 
-  for (const response of metadata.responses || []) {
-    if (!response?.filename) continue;
-
-    const responsePath = path.join(storageDir, "responses", response.filename);
-    if (!fs.existsSync(responsePath)) continue;
-
-    let fullResponse: any;
-    try {
-      fullResponse = parseJsonFile(responsePath);
-    } catch {
-      continue;
-    }
-
-    const body = fullResponse?.body;
+  for (const { body, url } of responses) {
     if (!body || typeof body !== "object") continue;
     inspectedResponses += 1;
 
-    if (isListingsAndCalendarsResponse(response.url, body)) {
+    if (isListingsAndCalendarsResponse(url, body)) {
       matchedResponses += 1;
       collectListingDetails(body, listingById);
       collectReservations(body, listingById, reservationsByKey);
@@ -375,7 +372,7 @@ export const extractPumpReservationsFromSession = (storageDir: string): PumpLate
       continue;
     }
 
-    if (isAdditionalReservationDataResponse(response.url, body)) {
+    if (isAdditionalReservationDataResponse(url, body)) {
       matchedResponses += 1;
       collectAdditionalReservationData(body, payoutByConfirmationCode);
     }
@@ -415,3 +412,6 @@ export const extractPumpReservationsFromSession = (storageDir: string): PumpLate
     },
   };
 };
+
+export const extractPumpReservationsFromSession = (storageDir: string): PumpLatestExtraction =>
+  extractPumpReservations(readSavedResponses(storageDir));

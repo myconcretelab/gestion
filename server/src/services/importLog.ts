@@ -57,7 +57,7 @@ export type ImportLogEntry = {
   source: string;
   status: "success" | "error";
   errorMessage: string | null;
-  selectionCount: number;
+  selectionCount: number | null;
   inserted: number;
   updated: number;
   deleted: number;
@@ -101,17 +101,15 @@ type PumpSessionRecord = {
   updatedAt?: string;
   storageDir?: string;
   lastError?: string | null;
+  reservationCount?: number;
 };
 
 type PumpSessionsRegistry = {
   sessions?: Record<string, PumpSessionRecord>;
 };
 
-const ensureDataDir = () => {
-  if (!fs.existsSync(env.DATA_DIR)) {
-    fs.mkdirSync(env.DATA_DIR, { recursive: true });
-  }
-};
+const legacyPumpCounts = new Map<string, number>();
+const getPumpCountKey = (session: PumpSessionRecord) => JSON.stringify([session.sessionId, session.updatedAt, session.storageDir]);
 
 const toNumber = (value: unknown) => {
   const parsed = Number(value);
@@ -154,19 +152,12 @@ const isPumpSessionErrorStatus = (value: string | null | undefined) => {
   return ["failed", "stopped", "cancelled", "canceled", "timed_out"].includes(normalized);
 };
 
-const getPumpSessionReservationCount = (storageDir: string | undefined) => {
-  if (!storageDir || !fs.existsSync(storageDir)) return 0;
-
-  try {
-    return extractPumpReservationsFromSession(storageDir).reservations.length;
-  } catch {
-    return 0;
-  }
-};
+const getRecordedPumpCount = (session: PumpSessionRecord) =>
+  session.reservationCount ?? legacyPumpCounts.get(getPumpCountKey(session)) ?? null;
 
 export const buildPumpSessionImportLogEntry = (
   session: PumpSessionRecord,
-  reservationCount = 0
+  reservationCount = getRecordedPumpCount(session)
 ): ImportLogEntry | null => {
   if (!session.sessionId || !hasTraceablePumpSessionStatus(session.status)) return null;
 
@@ -174,7 +165,7 @@ export const buildPumpSessionImportLogEntry = (
   if (!at) return null;
 
   const errorStatus = isPumpSessionErrorStatus(session.status);
-  const normalizedReservationCount = Number.isFinite(reservationCount) ? Math.max(0, Math.round(reservationCount)) : 0;
+  const normalizedReservationCount = reservationCount == null ? null : toNumber(reservationCount);
 
   return {
     id: `pump-refresh:${session.sessionId}`,
@@ -185,7 +176,7 @@ export const buildPumpSessionImportLogEntry = (
       errorStatus
         ? String(session.lastError ?? "").trim() || `Le refresh Pump s'est terminé avec le statut ${session.status}.`
         : null,
-    selectionCount: normalizedReservationCount,
+    selectionCount: errorStatus ? normalizedReservationCount ?? 0 : normalizedReservationCount,
     inserted: 0,
     updated: 0,
     deleted: 0,
@@ -202,27 +193,45 @@ export const buildPumpSessionImportLogEntry = (
   };
 };
 
-const readPumpSessionImportLog = (): ImportLogEntry[] => {
-  if (getOrganizationId() !== HISTORICAL_ORGANIZATION_ID) return [];
-  ensureDataDir();
-  if (!fs.existsSync(PUMP_SESSIONS_INDEX_FILE)) return [];
-
+const readPumpSessions = (): Record<string, PumpSessionRecord> => {
+  if (getOrganizationId() !== HISTORICAL_ORGANIZATION_ID) return {};
   try {
     const raw = fs.readFileSync(PUMP_SESSIONS_INDEX_FILE, "utf-8");
-    if (!raw.trim()) return [];
     const parsed = JSON.parse(raw) as PumpSessionsRegistry;
-    const sessions = Object.values(parsed.sessions ?? {});
-
-    return sessions
-      .map((session) => buildPumpSessionImportLogEntry(session, getPumpSessionReservationCount(session.storageDir)))
-      .filter((entry): entry is ImportLogEntry => Boolean(entry));
+    return parsed.sessions ?? {};
   } catch {
-    return [];
+    return {};
   }
 };
 
-export const readTraceabilityLog = (): ImportLogEntry[] =>
-  [...readImportLog(), ...readPumpSessionImportLog()].sort((left, right) => parseIsoTime(right.at) - parseIsoTime(left.at));
+export const readTraceabilityLog = (): ImportLogEntry[] => {
+  const pumpEntries = Object.values(readPumpSessions())
+    .map((session) => buildPumpSessionImportLogEntry(session))
+    .filter((entry): entry is ImportLogEntry => entry !== null);
+  return [...readImportLog(), ...pumpEntries].sort((left, right) => parseIsoTime(right.at) - parseIsoTime(left.at));
+};
+
+export const readPumpImportReservationCount = (sessionId: string): number | null | undefined => {
+  const session = readPumpSessions()[sessionId];
+  if (session?.sessionId !== sessionId || !buildPumpSessionImportLogEntry(session) || isPumpSessionErrorStatus(session.status)) {
+    return undefined;
+  }
+  const existing = getRecordedPumpCount(session);
+  if (existing != null) return existing;
+  if (!session.storageDir || !fs.existsSync(path.join(session.storageDir, "metadata.json"))) return null;
+
+  try {
+    const count = extractPumpReservationsFromSession(session.storageDir).reservations.length;
+    if (legacyPumpCounts.size >= IMPORT_LOG_LIMIT) {
+      const oldest = legacyPumpCounts.keys().next();
+      if (!oldest.done) legacyPumpCounts.delete(oldest.value);
+    }
+    legacyPumpCounts.set(getPumpCountKey(session), count);
+    return count;
+  } catch {
+    return null;
+  }
+};
 
 export const writeImportLog = (entries: ImportLogEntry[]) => {
   fs.writeFileSync(importLogFile(), JSON.stringify(entries, null, 2), "utf-8");
