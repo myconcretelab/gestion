@@ -15,6 +15,14 @@ const stay = {
   nb_adultes: 2,
   prix_total: 600,
 };
+const nextStay = {
+  ...stay,
+  id: "following-stay",
+  hote_nom: "Séjour suivant",
+  date_entree: stay.date_sortie,
+  date_sortie: "2027-01-09",
+  nb_nuits: 1,
+};
 const gites = [
   { id: "g1", nom: "La Maison du Bois", prefixe_contrat: "MB", ordre: 1 },
   { id: "g2", nom: "La Grange", prefixe_contrat: "GR", ordre: 2, linked_gite_ids: ["g1"] },
@@ -72,7 +80,9 @@ try {
         if ((newYearFailure && month === 12) || (distantDateFailure && year === 2028)) {
           return route.fulfill({ status: 503, json: { error: "Indisponible" } });
         }
-        const reservations = from < Date.parse(stay.date_sortie) && end > Date.parse(stay.date_entree) ? [stay] : [];
+        const reservations = [stay, nextStay].filter(({ date_entree, date_sortie }) =>
+          from < Date.parse(date_sortie) && end > Date.parse(date_entree),
+        );
         return route.fulfill({ json: { gites, reservations } });
       }
       case "/api/reservations/new-year":
@@ -103,7 +113,7 @@ try {
   assert.equal(await page.locator(".multi-calendar-board").count(), 1);
   assert.equal(await dateInput.inputValue(), "2026-12-28");
   assert.equal(await reservation.count(), 1);
-  assert.equal(await page.locator(".multi-calendar-stay--linked").count(), 1);
+  assert.equal(await page.locator(".multi-calendar-stay--linked").count(), 2);
   assert.equal(await page.getByText("Zone A", { exact: true }).count(), 1);
   const initialScroll = await scroll.evaluate((element) => element.scrollLeft);
   const left = (await property.boundingBox()).x;
@@ -189,6 +199,29 @@ try {
   await desktopProperty.waitFor();
   const desktopLeft = (await desktopProperty.boundingBox()).x;
   assert.ok(await desktop.locator(".multi-calendar-date").count() <= 70);
+
+  const dateCenter = async (date) => {
+    const { x, width } = await desktop.locator(`[datetime="${date}"]`).boundingBox();
+    return x + width / 2;
+  };
+  const arrival = await dateCenter(stay.date_entree);
+  const handover = await dateCenter(stay.date_sortie);
+  const departure = await dateCenter(nextStay.date_sortie);
+  const firstBounds = await desktopStay.boundingBox();
+  const nextBounds = await desktop.locator('[data-reservation-id="following-stay"]').boundingBox();
+  assert.ok(Math.abs(firstBounds.x - arrival - 2) < 1);
+  assert.ok(Math.abs(firstBounds.x + firstBounds.width - handover + 2) < 1);
+  assert.ok(Math.abs(nextBounds.x - handover - 2) < 1);
+  assert.ok(Math.abs(nextBounds.x + nextBounds.width - departure + 2) < 1);
+  assert.equal(firstBounds.y, nextBounds.y);
+  const linkedBounds = await desktop.locator(".multi-calendar-stay--linked").first().boundingBox();
+  assert.equal(linkedBounds.x, firstBounds.x);
+  assert.equal(linkedBounds.width, firstBounds.width);
+  const departureNight = desktop.getByRole("button", { name: "Réserver La Maison du Bois le samedi 9 janvier 2027" });
+  assert.equal(await departureNight.evaluate((button) => {
+    const { right, top, height } = button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(right - 10, top + height / 2));
+  }), true);
 
   const desktopDialog = desktop.getByRole("dialog", { name: "Réservation", exact: true });
   const closeCross = desktopDialog.locator(".contract-return-drawer__close");

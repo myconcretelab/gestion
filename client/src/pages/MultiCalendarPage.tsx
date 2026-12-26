@@ -241,7 +241,7 @@ function HolidayBands({ days, today, state }: {
   const tracks = zones.map((zone) => (state?.data ?? [])
     .filter((holiday) => holiday.zone === zone)
     .flatMap((holiday) => {
-      const span = calendarSpan(days[0].date, days.length, holiday.start, holiday.end, true);
+      const span = calendarSpan(days[0].date, days.length, holiday.start, holiday.end, { inclusiveEnd: true });
       return span ? [{ ...span, holiday }] : [];
     }));
   const hasHolidays = tracks.some((track) => track.length);
@@ -341,7 +341,7 @@ function CalendarBoard({
             {days.map((day, index) => {
               const loaded = isLoaded(day.iso);
               const className = `multi-calendar-night ${dayClass(day, today)}${loaded ? "" : " is-loading"}`;
-              const style = { gridColumn: index + 2, gridRow: `1 / span ${lanes}` };
+              const style = { ...spanStyle(index * 2, (index + 1) * 2), gridRow: `1 / span ${lanes}` };
               return canCreate && loaded && !occupied.has(index) ? (
                 <button key={day.iso} type="button" className={className} style={style}
                   aria-haspopup="dialog"
@@ -356,6 +356,8 @@ function CalendarBoard({
             })}
             {stays.map(({ reservation, first, end, lane, continuesBefore, continuesAfter }) => {
               const origin = reservation.gite_id ? gitesById.get(reservation.gite_id) : undefined;
+              const style = spanStyle(first * 2, end * 2, lane);
+              const firstDay = Math.floor(first);
               if (origin && origin.id !== gite.id) {
                 const cause = reservation.optionExpiresAt ? "Option" : "Réservation";
                 const label = `${gite.nom} indisponible · ${cause} sur ${origin.nom} · du ${formatDay.format(parseIsoDateUtc(reservation.date_entree)!)} au ${formatDay.format(parseIsoDateUtc(reservation.date_sortie)!)}`;
@@ -364,8 +366,8 @@ function CalendarBoard({
                     key={reservation.id}
                     type="button"
                     className={`multi-calendar-stay multi-calendar-stay--linked${continuesBefore ? " continues-before" : ""}${continuesAfter ? " continues-after" : ""}`}
-                    style={spanStyle(first, end, lane)}
-                    data-day={first}
+                    style={style}
+                    data-day={firstDay}
                     tabIndex={end <= firstVisible ? -1 : undefined}
                     aria-haspopup="dialog"
                     aria-label={label}
@@ -389,13 +391,13 @@ function CalendarBoard({
                   type="button"
                   className={`multi-calendar-stay${reservation.optionExpiresAt ? " is-option" : ""}${continuesBefore ? " continues-before" : ""}${continuesAfter ? " continues-after" : ""}${previewed ? " is-previewed" : ""}`}
                   style={{
-                    ...spanStyle(first, end, lane),
+                    ...style,
                     "--stay-color": reservation.optionExpiresAt ? "var(--primary)" : getPaymentColorFromMap(getBookingSource(reservation), colors),
                   } as CSSProperties}
                   aria-haspopup="dialog"
                   aria-describedby={previewed ? previewId : undefined}
                   aria-label={`${name}, ${gite.nom}, ${reservation.optionExpiresAt ? "option" : "réservation"}, arrivée le ${formatDay.format(parseIsoDateUtc(reservation.date_entree)!)}, départ le ${formatDay.format(parseIsoDateUtc(reservation.date_sortie)!)}${optionLabel}`}
-                  data-day={first}
+                  data-day={firstDay}
                   tabIndex={end <= firstVisible ? -1 : undefined}
                   data-reservation-id={reservation.id}
                   onPointerEnter={(event) => {
@@ -663,6 +665,7 @@ export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean 
           <HelpPopover label="Multicalendrier">
             Faites défiler les dates horizontalement au doigt, au pavé tactile ou avec Maj et la molette.
             Le titre de chaque mois suit le trait rouge du premier jour, puis se cale à gauche des dates.
+            Les bandes commencent au milieu du jour d’arrivée et se terminent au milieu du jour de départ.
             Survolez une réservation pour un aperçu{canViewPayment ? " du séjour et de son paiement" : ""}. Cliquez ou touchez pour ouvrir la fiche{canCreate ? ", ou choisissez une nuit libre pour réserver." : "."} Les bandes hachurées avec une icône de lien ouvrent le séjour qui bloque l’hébergement. Les flèches du clavier parcourent la grille.
           </HelpPopover>
         </div>

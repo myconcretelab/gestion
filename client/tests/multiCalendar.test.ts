@@ -36,13 +36,26 @@ test("les séjours successifs partagent une ligne et une option qui chevauche oc
     { ...stay("Option", "2026-12-31", "2027-01-02"), optionExpiresAt: "2026-12-30T00:00:00Z" },
   ], start, 7);
   assert.deepEqual(stays.map(({ lane }) => lane), [0, 0, 1]);
+  assert.deepEqual(stays.map(({ first, end }) => [first, end]), [[0.5, 2.5], [2.5, 4.5], [3.5, 5.5]]);
   assert.equal(lanes, 2);
   assert.deepEqual([...occupied], [0, 1, 2, 3, 4]);
   assert.equal(occupied.has(5), false, "une nouvelle réservation peut commencer le jour du dernier départ");
 });
 
+test("les demi-journées sont découpées aux bords de la grille sans bloquer une nuit de départ", () => {
+  const { stays, occupied } = layoutCalendarStays([
+    stay("Départ", "2026-12-27", "2026-12-28"),
+    stay("Suite", "2027-01-03", "2027-01-04"),
+  ], start, 7);
+  assert.deepEqual(stays.map(({ first, end, continuesBefore, continuesAfter }) => ({ first, end, continuesBefore, continuesAfter })), [
+    { first: 0, end: 0.5, continuesBefore: true, continuesAfter: false },
+    { first: 6.5, end: 7, continuesBefore: false, continuesAfter: true },
+  ]);
+  assert.deepEqual([...occupied], [6]);
+});
+
 test("la reprise des cours est affichée selon le calendrier scolaire existant", () => {
-  assert.deepEqual(calendarSpan(start, 7, "2027-01-03", "2027-01-03", true), {
+  assert.deepEqual(calendarSpan(start, 7, "2027-01-03", "2027-01-03", { inclusiveEnd: true }), {
     first: 6,
     end: 7,
     continuesBefore: false,

@@ -338,6 +338,7 @@
 
 .multi-calendar-property {
   min-height: 46px;
+  grid-template-columns: var(--calendar-label-width) repeat(calc(2 * var(--calendar-days)), calc(var(--calendar-day-width) / 2));
   grid-template-rows: repeat(var(--calendar-lanes), minmax(32px, 1fr));
   border-bottom: 1px solid var(--calendar-line);
 }
@@ -371,6 +372,7 @@ button.multi-calendar-night {
   display: grid;
   place-items: center;
   padding: 0;
+  padding-inline-start: calc(var(--calendar-day-width) / 2);
   border-radius: 0;
   background: transparent;
   box-shadow: none;
