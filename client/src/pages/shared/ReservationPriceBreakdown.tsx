@@ -76,6 +76,8 @@ export default function ReservationPriceBreakdown({
   editable,
   priceFieldId,
   onOpenOptions,
+  paidAmount,
+  onOpenPayments,
   commissionActions,
   onChange,
 }: {
@@ -85,6 +87,8 @@ export default function ReservationPriceBreakdown({
   editable: boolean;
   priceFieldId: string;
   onOpenOptions: () => void;
+  paidAmount: number;
+  onOpenPayments?: () => void;
   commissionActions: ReservationCommissionActions;
   onChange: (patch: Partial<ReservationEditDraft>) => void;
 }) {
@@ -101,6 +105,7 @@ export default function ReservationPriceBreakdown({
   const tax = reservationTouristTax(price);
   const taxCollected = tax?.host_amount ?? 0;
   const total = reservationAmountToCollect(price);
+  const formattedPaidAmount = formatEuro(paidAmount);
   const subtotal = Math.round((total - fees.amount) * 100) / 100;
   const accommodation = Math.round((subtotal - taxCollected + discount) * 100) / 100;
   const priceIncludesTax = Boolean(
@@ -200,11 +205,27 @@ export default function ReservationPriceBreakdown({
           </tr>
         </tbody>
         <tfoot>
-          <tr>
+          <tr className="reservation-price__total">
             <th scope="row" colSpan={2}>
               {netPriceBasis ? "Total saisi (base nette)" : "Total du séjour"}
             </th>
             <td className="reservation-price__amount">{formatEuro(total)}</td>
+          </tr>
+          <tr>
+            <th scope="row" colSpan={2}>
+              Déjà réglé
+            </th>
+            <td className="reservation-price__amount">
+              <button
+                type="button"
+                className="link-button reservation-price__edit"
+                disabled={!onOpenPayments}
+                onClick={onOpenPayments}
+                aria-label={`Déjà réglé · ${formattedPaidAmount} · Ouvrir les règlements`}
+              >
+                {formattedPaidAmount} <span aria-hidden="true">›</span>
+              </button>
+            </td>
           </tr>
           {reservation && <ReservationCommissionRows
             key={reservation.id}

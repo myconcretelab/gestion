@@ -46,10 +46,10 @@
   display: block;
   margin-top: 2px;
 }
-.reservation-price__table tfoot {
+.reservation-price__table .reservation-price__total {
   background: var(--primary-soft);
 }
-.reservation-price__table tfoot :is(th, td) {
+.reservation-price__table .reservation-price__total :is(th, td) {
   font-weight: 700;
 }
 .reservation-price__table .reservation-price__commission {

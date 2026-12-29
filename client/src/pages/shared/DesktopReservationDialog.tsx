@@ -288,6 +288,11 @@ export default function DesktopReservationDialog({
       document.getElementById(formId)?.closest(".reservation-details-drawer__body")?.scrollTo(0, 0);
   };
 
+  const openPayments = () => {
+    changeTab("payments");
+    document.getElementById(tabId("payments"))?.focus();
+  };
+
   const revealInvalidFields = () => {
     const invalid = document
       .getElementById(formId)
@@ -610,10 +615,7 @@ export default function DesktopReservationDialog({
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => {
-                    changeTab("payments");
-                    document.getElementById(tabId("payments"))?.focus();
-                  }}
+                  onClick={openPayments}
                 >
                   <small>{payment.review ? "Règlements à vérifier" : "Reste à payer"}</small>
                   <strong>
@@ -802,14 +804,15 @@ export default function DesktopReservationDialog({
                     changeTab("options");
                     document.getElementById(tabId("options"))?.focus();
                   }}
+                  paidAmount={payment?.received ?? 0}
+                  onOpenPayments={busy ? undefined : openPayments}
                   commissionActions={{
                     onBusyChange: setCommissionBusy,
                     onTrackingUpdated: updatePaymentTracking,
                     onOpenPayments: () => {
                       if (busy) return;
-                      changeTab("payments");
+                      openPayments();
                       setPricingOpenRequest((current) => current + 1);
-                      document.getElementById(tabId("payments"))?.focus();
                     },
                   }}
                 />

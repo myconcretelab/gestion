@@ -36,6 +36,8 @@ export default function ReservationStayFields({
   datePopover,
   onCloseDatePicker,
   onOpenOptions,
+  paidAmount,
+  onOpenPayments,
   commissionActions,
 }: {
   reservation: Reservation | null;
@@ -50,6 +52,8 @@ export default function ReservationStayFields({
   datePopover: RefObject<HTMLDivElement>;
   onCloseDatePicker: () => void;
   onOpenOptions: () => void;
+  paidAmount: number;
+  onOpenPayments?: () => void;
   commissionActions: ReservationCommissionActions;
 }) {
   const bookingSources = useBookingSourceOptions();
@@ -222,6 +226,8 @@ export default function ReservationStayFields({
           editable={!disabled}
           priceFieldId={fieldId("prix_total")}
           onOpenOptions={onOpenOptions}
+          paidAmount={paidAmount}
+          onOpenPayments={onOpenPayments}
           commissionActions={commissionActions}
           onChange={update}
         />
