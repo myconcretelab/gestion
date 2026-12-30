@@ -21695,7 +21695,6 @@ button.gite-task-card__title:hover { text-decoration: underline; text-underline-
 }
 
 .reservation-dialog__date-picker .rdp-selected button { background: var(--primary-soft); }
-.reservation-dialog__documents { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .today-event-card__body[role="button"] { cursor: pointer; }
 
 @media (min-width: 920px) {

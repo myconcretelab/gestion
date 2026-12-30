@@ -982,12 +982,11 @@ export default function DesktopReservationDialog({
                           )}
                         </div>
                       ) : invoices.length ? (
-                        <ul className="reservation-dialog__documents">
+                        <ul className="reservation-dialog__invoices" role="list" aria-label="Factures liées">
                           {invoices.map(({ id, numero_facture }) => (
                             <li key={id}>
                               <button
                                 type="button"
-                                className="secondary"
                                 disabled={busy}
                                 onClick={() =>
                                   requestAction({
