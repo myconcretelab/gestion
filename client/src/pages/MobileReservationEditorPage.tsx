@@ -2,7 +2,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import DesktopReservationDialog from "./shared/DesktopReservationDialog";
 import { sanitizeMobileReservationBackHref } from "./shared/mobileReservationEditor";
 
-export default function MobileReservationEditorPage({ smsEnabled }: { smsEnabled: boolean }) {
+export default function MobileReservationEditorPage({ smsEnabled, interventionsEnabled }: { smsEnabled: boolean; interventionsEnabled: boolean }) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const fallback = params.get("origin") === "calendar" ? "/calendrier" : "/aujourdhui";
@@ -30,6 +30,7 @@ export default function MobileReservationEditorPage({ smsEnabled }: { smsEnabled
             exit: params.get("exit")?.trim() ?? "",
           } })}
       smsEnabled={smsEnabled}
+      interventionsEnabled={interventionsEnabled}
       onClose={close}
       onDeleted={close}
     />

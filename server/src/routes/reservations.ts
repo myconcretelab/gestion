@@ -2,6 +2,7 @@ import { blockingGiteWhere, buildAvailabilityLinksByGite, giteAvailabilityLinkSe
 import { assertNoContractOption, lockBookingGite } from "../modules/bookingPayments/locking.js";
 import reportAllocationRouter from "../modules/finance/reports/allocationRoutes.js";
 import reservationPaymentsRouter from "./reservationPayments.js";
+import reservationInterventionsRouter, { moveInterventionHoursToSegments } from "../modules/reservations/interventions.js";
 import {
   buildCommentWithIcalToVerifyMarker,
   getBookingSource,
@@ -2314,6 +2315,7 @@ router.get("/placeholders", async (_req, res, next) => {
 
 router.use("/:id/payments", reservationPaymentsRouter);
 router.use("/:id/reporting-allocation", reportAllocationRouter);
+router.use(reservationInterventionsRouter);
 router.patch("/:id/booking-source", async (req, res, next) => {
   try {
     const { booking_source } = z.object({ booking_source: z.string().trim().min(1).max(100) }).strict().parse(req.body);
@@ -2712,6 +2714,7 @@ router.post("/:id/split", async (req, res, next) => {
           where: { reservation_id: existing.id },
           data: { reservation_id: firstCreatedId },
         });
+        await moveInterventionHoursToSegments(tx, existing.id, created);
       }
 
       await tx.reservation.delete({

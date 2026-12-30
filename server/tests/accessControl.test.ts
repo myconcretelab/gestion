@@ -27,9 +27,11 @@ test("l’atelier sandbox exige les droits d’intégration pour toute route et 
 });
 
 test("redactMonetaryValues retire les montants sans masquer les compteurs", () => {
+  const checkIn = new Date("2026-11-28T00:00:00Z");
   const result = redactMonetaryValues({
     id: "reservation-1",
     total_count: 4,
+    date_entree: checkIn,
     prix_total: 420,
     pricing_snapshot: {
       montant_hebergement: 380,
@@ -40,6 +42,7 @@ test("redactMonetaryValues retire les montants sans masquer les compteurs", () =
   }) as Record<string, unknown>;
 
   assert.equal(result.total_count, 4);
+  assert.equal(result.date_entree, checkIn);
   assert.equal(result.prix_total, null);
   assert.deepEqual(result.pricing_snapshot, {
     montant_hebergement: null,

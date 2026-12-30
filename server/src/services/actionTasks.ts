@@ -197,7 +197,13 @@ export const recordActionTaskCompensation = async (
     throw Object.assign(new Error("Indiquez le temps réellement passé sur cette tâche."), { status: 409 });
   }
   const id = `action-task:${task.id}`;
-  const existing = await database.intervenantHourEntry.findUnique({ where: { id } });
+  const [existing, reservation] = await Promise.all([
+    database.intervenantHourEntry.findUnique({ where: { id } }),
+    task.reservation_id ? database.reservation.findUnique({
+      where: { id: task.reservation_id },
+      select: { id: true },
+    }) : null,
+  ]);
   if (existing?.paid_at && (existing.intervenant_id !== user.intervenant_id || existing.minutes !== spentMinutes)) {
     throw Object.assign(new Error("Le temps de cette tâche a déjà été payé et ne peut plus être modifié ici."), { status: 409 });
   }
@@ -205,10 +211,12 @@ export const recordActionTaskCompensation = async (
     where: { id },
     update: existing?.paid_at ? {} : {
       intervenant_id: user.intervenant_id, intervenant_nom: user.display_name,
+      reservation_id: reservation?.id ?? null,
       worked_on: toParisIsoDate(completedAt), minutes: spentMinutes, deleted_at: null,
     },
     create: {
       id, intervenant_id: user.intervenant_id, intervenant_nom: user.display_name,
+      reservation_id: reservation?.id ?? null,
       worked_on: toParisIsoDate(completedAt), minutes: spentMinutes,
     },
   });

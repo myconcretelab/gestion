@@ -19,6 +19,16 @@ conservent une entrée supprimée pour empêcher une ancienne tentative de la
 recréer. Une correction vérifie la version lue pour éviter d'écraser celle
 d'un autre appareil. La suppression d'un intervenant conserve ses saisies et son nom.
 
+## Interventions sur une réservation
+
+L’onglet « Interventions » de la fiche du séjour affiche les heures et les
+interventions au forfait qui lui sont rattachées. Choisissez un intervenant,
+vérifiez la date proposée (le jour du départ), puis ajustez la durée avec les
+boutons − et +. Chaque appui retire ou ajoute 15 minutes.
+
+L’enregistrement rattache les heures à la réservation et les ajoute au suivi
+habituel des heures de l’intervenant.
+
 ## Validation et déploiement
 
 Cette évolution ajoute une colonne et une table. Utiliser un déploiement complet,

@@ -31,6 +31,7 @@ import ReservationInvoiceSplitDrawer from "./ReservationInvoiceSplitDrawer";
 import ReservationDetailsDrawer from "./ReservationDetailsDrawer";
 import ReservationConfirmationSms from "./ReservationConfirmationSms";
 import ReservationOptionsEditor from "./ReservationOptionsEditor";
+import ReservationInterventions from "./ReservationInterventions";
 import ReservationStayFields, { type DateField, type SummaryField } from "./ReservationStayFields";
 import ReservationPaymentLinkDialog from "./ReservationPaymentLinkDialog";
 import ReservationPaymentsEditor from "./ReservationPaymentsEditor";
@@ -55,6 +56,7 @@ const tabs = [
   ["stay", "Séjour"],
   ["options", "Options"],
   ["payments", "Règlements"],
+  ["interventions", "Interventions"],
   ["documents", "Documents"],
 ] as const;
 type Tab = (typeof tabs)[number][0];
@@ -72,6 +74,7 @@ export type DesktopReservationSelection = {
 
 type ReservationDialogProps = {
   smsEnabled?: boolean;
+  interventionsEnabled?: boolean;
   onClose: () => void;
   onSaved?: (reservation: Reservation) => void;
   onDeleted?: (reservation: Reservation) => void;
@@ -84,7 +87,8 @@ type CreatedReservation = Reservation & { airbnb_calendar_refresh?: AirbnbCalend
 const noHolidayDates: ReadonlySet<string> = new Set();
 
 export default function DesktopReservationDialog({
-  reservations, initialReservationId, initialView, creation, smsEnabled = false, onClose, onSaved, onDeleted,
+  reservations, initialReservationId, initialView, creation,
+  smsEnabled = false, interventionsEnabled = false, onClose, onSaved, onDeleted,
 }: ReservationDialogProps) {
   const formId = useId();
   const navigate = useNavigate();
@@ -116,6 +120,7 @@ export default function DesktopReservationDialog({
   const [paymentBusy, setPaymentBusy] = useState(false);
   const [commissionBusy, setCommissionBusy] = useState(false);
   const [invoiceSplitBusy, setInvoiceSplitBusy] = useState(false);
+  const [interventionsBusy, setInterventionsBusy] = useState(false);
   const [invoiceSplitOpen, setInvoiceSplitOpen] = useState(initialView === "invoice-split");
   const [documentsRefreshId, setDocumentsRefreshId] = useState<string>();
   const [documentsRefreshFailed, setDocumentsRefreshFailed] = useState(false);
@@ -148,7 +153,7 @@ export default function DesktopReservationDialog({
       : recalculateReservationEditPrice({ ...draftInput, prix_par_nuit: getGiteNightlyPriceSuggestions(gite)[0] ?? 0 })
     : draftInput;
   const loading = !draft || (!creating && !reservation);
-  const busy = saving || deleting || verifying || paymentBusy || commissionBusy || invoiceSplitBusy;
+  const busy = saving || deleting || verifying || paymentBusy || commissionBusy || invoiceSplitBusy || interventionsBusy;
   const dirty = JSON.stringify(draftInput) !== JSON.stringify(initialDraft);
   const showAmounts = canCurrentUserViewAmounts();
   const canOpenReservation = canCurrentUserAccessPage("reservations");
@@ -160,10 +165,13 @@ export default function DesktopReservationDialog({
   const canWriteContracts = canSeeContracts && canCurrentUserWritePage("contracts");
   const canSeeInvoices = showAmounts && canCurrentUserAccessPage("invoices");
   const canSeeDocuments = canSeeContracts || canSeeInvoices;
-  const visibleTabs = tabs.filter(
-    ([tab]) =>
-      tab === "stay" || (canOpenReservation && (tab === "documents" ? canSeeDocuments : showAmounts)),
-  );
+  const canSeeInterventions = interventionsEnabled && !creating && canCurrentUserAccessPage("planning_relay");
+  const visibleTabs = tabs.filter(([tab]) => {
+    if (tab === "stay") return true;
+    if (!canOpenReservation) return false;
+    if (tab === "interventions") return canSeeInterventions;
+    return tab === "documents" ? canSeeDocuments : showAmounts;
+  });
   const activeTab = visibleTabs.some(([tab]) => tab === requestedTab) ? requestedTab : "stay";
   const payment = reservation && showAmounts ? getReservationPaymentSummary(reservation) : null;
   const canSharePayment = Boolean(
@@ -697,7 +705,7 @@ export default function DesktopReservationDialog({
                   {creating ? "Annuler" : "Fermer"}
                 </button>
               </div>
-              {canEdit ? (
+              {canEdit && (activeTab !== "interventions" || dirty) ? (
                 <button
                   type="submit"
                   form={formId}
@@ -923,6 +931,25 @@ export default function DesktopReservationDialog({
                 </section>
               </div>
             ) : null}
+            {canSeeInterventions && reservation && (
+              <div
+                className="reservation-dialog__panel"
+                role="tabpanel"
+                id={panelId("interventions")}
+                aria-labelledby={tabId("interventions")}
+                hidden={activeTab !== "interventions"}
+              >
+                <ReservationInterventions
+                  key={reservation.id}
+                  reservationId={reservation.id}
+                  defaultDate={reservation.date_sortie.slice(0, 10)}
+                  active={activeTab === "interventions"}
+                  canWrite={canWriteReservation && canCurrentUserWritePage("planning_relay")}
+                  disabled={busy}
+                  onBusyChange={setInterventionsBusy}
+                />
+              </div>
+            )}
             {canSeeDocuments ? (
               <div
                 className="reservation-dialog__panel"

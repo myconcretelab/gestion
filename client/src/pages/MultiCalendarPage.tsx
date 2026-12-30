@@ -431,7 +431,7 @@ function CalendarBoard({
   );
 }
 
-export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean }) {
+export default function MultiCalendarPage({ smsEnabled, interventionsEnabled }: { smsEnabled: boolean; interventionsEnabled: boolean }) {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const today = timelineToday();
@@ -745,6 +745,7 @@ export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean 
       {dialog?.kind === "create" ? (
         <DesktopReservationDialog
           smsEnabled={smsEnabled}
+          interventionsEnabled={interventionsEnabled}
           onDeleted={() => {
             closeDialog();
             setRevision((value) => value + 1);
@@ -768,6 +769,7 @@ export default function MultiCalendarPage({ smsEnabled }: { smsEnabled: boolean 
       ) : dialog ? (
         <DesktopReservationDialog
           smsEnabled={smsEnabled}
+          interventionsEnabled={interventionsEnabled}
           onDeleted={() => {
             closeDialog();
             setRevision((value) => value + 1);

@@ -59,6 +59,7 @@ const isIntervenantHoursHistory = (path: string) => /^\/intervenants\/hours\/his
 /** Operations that also write to another business area require both permissions. */
 export const getAdditionalBusinessPermissions = (method: string, path: string, body: unknown): BusinessPermission[] => {
   if (!isWriteMethod(method) && isIntervenantHoursHistory(path)) return ["settings:read"];
+  if (/^\/reservations\/[^/]+\/interventions\/?$/i.test(path)) return [familyPermission("planning", method)];
   if (isWriteMethod(method) && /^\/reservations\/[^/]+\/payments\/pricing\/commission-rate\/?$/i.test(path)) return ["settings:write"];
   if (isWriteMethod(method) && /^\/settings\/tourist-tax-collection\/(?:apply|preview)$/.test(path)) return ["reservations:write"];
   if (isWriteMethod(method) && /^\/reports\/ota(?:\/|$)/i.test(path)) return ["reservations:write"];
@@ -154,7 +155,7 @@ export const redactMonetaryValues = (value: unknown, parentKey = ""): unknown =>
   if (Array.isArray(value)) {
     return value.map((item) => redactMonetaryValues(item, parentKey));
   }
-  if (!value || typeof value !== "object") return value;
+  if (!value || typeof value !== "object" || value instanceof Date) return value;
 
   return Object.fromEntries(
     Object.entries(value as Record<string, unknown>).map(([key, child]) => [

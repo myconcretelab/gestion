@@ -405,7 +405,7 @@ const buildCalendarMonthData = ({
   };
 };
 
-const CalendrierPage = ({ smsEnabled }: { smsEnabled: boolean }) => {
+const CalendrierPage = ({ smsEnabled, interventionsEnabled }: { smsEnabled: boolean; interventionsEnabled: boolean }) => {
   const bookingSources = useBookingSourceOptions();
   const now = timelineToday();
   const location = useLocation();
@@ -1832,6 +1832,7 @@ const CalendrierPage = ({ smsEnabled }: { smsEnabled: boolean }) => {
             initialReservationId: reservationDialog.reservation.id,
           })}
           smsEnabled={smsEnabled}
+          interventionsEnabled={interventionsEnabled}
           onDeleted={(deleted) => {
             setReservations((current) => current.filter((item) => item.id !== deleted.id));
             setReservationDialog(null);

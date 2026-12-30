@@ -2453,6 +2453,7 @@ const TodayPage = ({ currentUser, actionBarHost, tasksEnabled, reportsEnabled, c
             ? { creation: reservationDialog.creation }
             : { initialReservationId: reservationDialog.initialReservationId, reservations: reservationDialog.reservations })}
           smsEnabled={smsEnabled}
+          interventionsEnabled={tasksEnabled}
           onClose={() => setReservationDialog(null)}
           onDeleted={(deleted) => {
             setPrimaryOverview((current) => current ? {

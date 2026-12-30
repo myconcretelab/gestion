@@ -1510,6 +1510,7 @@ model IntervenantHourEntry {
   id                   String    @id
   intervenant_id       String?
   intervenant_nom      String
+  reservation_id       String?
   worked_on            String
   minutes              Int
   paid_at              DateTime?
@@ -1519,10 +1520,12 @@ model IntervenantHourEntry {
   updatedAt            DateTime  @updatedAt
   organization_id      String    @default("org_historical_broceliande")
 
+  reservation Reservation?        @relation(fields: [reservation_id], references: [id], onDelete: SetNull)
   intervenant PlanningRelayWorker? @relation(fields: [intervenant_id], references: [id], onDelete: SetNull)
 
   @@index([worked_on, intervenant_id], map: "intervenant_hours_date_worker_idx")
   @@index([intervenant_id, paid_at], map: "intervenant_hours_worker_paid_idx")
+  @@index([organization_id, reservation_id], map: "intervenant_hours_org_reservation_idx")
   @@map("intervenant_hour_entries")
 }
 
@@ -1550,6 +1553,7 @@ model UserIntervention {
   @@unique([organization_id, source_key], map: "user_interventions_org_source_key")
   @@index([user_id, paid_at], map: "user_interventions_user_paid_idx")
   @@index([occurred_on, kind], map: "user_interventions_date_kind_idx")
+  @@index([organization_id, reservation_id], map: "user_interventions_org_reservation_idx")
   @@map("user_interventions")
 }
 
@@ -1783,6 +1787,7 @@ model Reservation {
   arrival_cleaning_checked_by   AppUser?                @relation("ArrivalCleaningCheckedBy", fields: [arrival_cleaning_checked_by_user_id], references: [id], onDelete: SetNull)
   departure_cleaning_checked_by AppUser?                @relation("DepartureCleaningCheckedBy", fields: [departure_cleaning_checked_by_user_id], references: [id], onDelete: SetNull)
   user_interventions            UserIntervention[]
+  intervenant_hour_entries      IntervenantHourEntry[]
 
   @@index([gite_id, date_entree])
   @@index([gite_id, date_sortie], map: "reservations_gite_id_date_sortie_idx")
