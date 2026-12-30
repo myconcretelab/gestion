@@ -46,11 +46,41 @@
   display: block;
   margin-top: 2px;
 }
-.reservation-price__table .reservation-price__total {
-  background: var(--primary-soft);
-}
 .reservation-price__table .reservation-price__total :is(th, td) {
+  padding-bottom: 2px;
+  border-bottom: 0;
   font-weight: 700;
+}
+.reservation-price__table .reservation-price__paid :is(th, td) {
+  padding-top: 2px;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+.reservation-price__table .reservation-price__paid button:not(:hover) {
+  color: inherit;
+}
+.reservation-price__table .reservation-price__balance {
+  background: var(--subtle);
+}
+.reservation-price__table .reservation-price__balance[data-due="true"] {
+  background: color-mix(in srgb, var(--primary-soft) 65%, var(--card));
+}
+.reservation-price__table .reservation-price__balance :is(th, td) {
+  padding-block: 9px;
+  vertical-align: middle;
+}
+.reservation-price__table .reservation-price__balance th {
+  font-weight: 700;
+}
+.reservation-price__balance-value {
+  font-size: 1.3rem;
+  font-weight: 800;
+  line-height: 1.1;
+}
+.reservation-price__balance-status {
+  color: var(--muted);
+  font-size: 0.82rem;
 }
 .reservation-price__table .reservation-price__commission {
   background: var(--subtle);

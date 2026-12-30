@@ -804,7 +804,7 @@ export default function DesktopReservationDialog({
                     changeTab("options");
                     document.getElementById(tabId("options"))?.focus();
                   }}
-                  paidAmount={payment?.received ?? 0}
+                  payment={payment}
                   onOpenPayments={busy ? undefined : openPayments}
                   commissionActions={{
                     onBusyChange: setCommissionBusy,

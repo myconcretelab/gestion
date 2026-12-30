@@ -5,6 +5,7 @@ import {
   reservationTouristTax,
 } from "@contrats/shared";
 import { formatEuro } from "../../utils/format";
+import type { getReservationPaymentSummary } from "../../utils/reservationPaymentSummary";
 import { getGiteNightlyPriceSuggestions } from "../../utils/seasonalReservationPricing";
 import type { Gite, Reservation } from "../../utils/types";
 import HelpPopover from "./HelpPopover";
@@ -18,6 +19,11 @@ import {
   reservationEditNights,
   type ReservationEditDraft,
 } from "./reservationEditDraft";
+
+export type ReservationPricePayment = Pick<
+  ReturnType<typeof getReservationPaymentSummary>,
+  "received" | "remaining" | "review"
+>;
 
 function PriceAmount({
   id,
@@ -76,7 +82,7 @@ export default function ReservationPriceBreakdown({
   editable,
   priceFieldId,
   onOpenOptions,
-  paidAmount,
+  payment,
   onOpenPayments,
   commissionActions,
   onChange,
@@ -87,7 +93,7 @@ export default function ReservationPriceBreakdown({
   editable: boolean;
   priceFieldId: string;
   onOpenOptions: () => void;
-  paidAmount: number;
+  payment: ReservationPricePayment | null;
   onOpenPayments?: () => void;
   commissionActions: ReservationCommissionActions;
   onChange: (patch: Partial<ReservationEditDraft>) => void;
@@ -105,7 +111,14 @@ export default function ReservationPriceBreakdown({
   const tax = reservationTouristTax(price);
   const taxCollected = tax?.host_amount ?? 0;
   const total = reservationAmountToCollect(price);
-  const formattedPaidAmount = formatEuro(paidAmount);
+  const formattedPaidAmount = formatEuro(payment?.received ?? 0);
+  const balance = payment ? payment.remaining : Math.max(0, total);
+  const priceChanged = reservation && total !== reservationAmountToCollect(reservation);
+  const balanceLabel = payment?.review
+    ? "Solde à vérifier"
+    : priceChanged
+      ? "Solde enregistré"
+      : "Solde à payer";
   const subtotal = Math.round((total - fees.amount) * 100) / 100;
   const accommodation = Math.round((subtotal - taxCollected + discount) * 100) / 100;
   const priceIncludesTax = Boolean(
@@ -147,6 +160,7 @@ export default function ReservationPriceBreakdown({
           collectée par une plateforme est indiquée pour information. Les options déjà
           incluses dans le prix ne sont pas ajoutées une seconde fois. Le net plateforme
           correspond à son versement, hors taxe et suppléments à encaisser sur place.
+          Le solde reprend l’onglet Règlements et s’actualise après l’enregistrement du séjour.
         </HelpPopover>
       </div>
       <table className="table reservation-price__table" aria-label="Décompte du prix du séjour">
@@ -211,7 +225,7 @@ export default function ReservationPriceBreakdown({
             </th>
             <td className="reservation-price__amount">{formatEuro(total)}</td>
           </tr>
-          <tr>
+          <tr className="reservation-price__paid">
             <th scope="row" colSpan={2}>
               Déjà réglé
             </th>
@@ -225,6 +239,16 @@ export default function ReservationPriceBreakdown({
               >
                 {formattedPaidAmount} <span aria-hidden="true">›</span>
               </button>
+            </td>
+          </tr>
+          <tr className="reservation-price__balance" data-due={balance !== null && balance > 0}>
+            <th scope="row" colSpan={2}>{balanceLabel}</th>
+            <td className="reservation-price__amount">
+              {balance === null ? (
+                <span className="reservation-price__balance-status">Non renseigné</span>
+              ) : (
+                <strong className="reservation-price__balance-value">{formatEuro(balance)}</strong>
+              )}
             </td>
           </tr>
           {reservation && <ReservationCommissionRows

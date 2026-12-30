@@ -4,7 +4,7 @@ import { fr } from "@daypicker/react/locale";
 import "@daypicker/react/style.css";
 import { useBookingSourceOptions } from "../../utils/bookingSourceOptions";
 import type { Gite, Reservation } from "../../utils/types";
-import ReservationPriceBreakdown from "./ReservationPriceBreakdown";
+import ReservationPriceBreakdown, { type ReservationPricePayment } from "./ReservationPriceBreakdown";
 import type { ReservationCommissionActions } from "./ReservationCommissionRows";
 import { reservationEditNights, type ReservationEditDraft } from "./reservationEditDraft";
 import "./reservationStay.css";
@@ -36,7 +36,7 @@ export default function ReservationStayFields({
   datePopover,
   onCloseDatePicker,
   onOpenOptions,
-  paidAmount,
+  payment,
   onOpenPayments,
   commissionActions,
 }: {
@@ -52,7 +52,7 @@ export default function ReservationStayFields({
   datePopover: RefObject<HTMLDivElement>;
   onCloseDatePicker: () => void;
   onOpenOptions: () => void;
-  paidAmount: number;
+  payment: ReservationPricePayment | null;
   onOpenPayments?: () => void;
   commissionActions: ReservationCommissionActions;
 }) {
@@ -226,7 +226,7 @@ export default function ReservationStayFields({
           editable={!disabled}
           priceFieldId={fieldId("prix_total")}
           onOpenOptions={onOpenOptions}
-          paidAmount={paidAmount}
+          payment={payment}
           onOpenPayments={onOpenPayments}
           commissionActions={commissionActions}
           onChange={update}
