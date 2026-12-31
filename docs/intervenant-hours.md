@@ -29,6 +29,10 @@ boutons − et +. Chaque appui retire ou ajoute 15 minutes.
 L’enregistrement rattache les heures à la réservation et les ajoute au suivi
 habituel des heures de l’intervenant.
 
+Le menu d’une saisie manuelle permet de modifier sa durée ou de la supprimer
+avant son règlement. La correction est répercutée dans le suivi des heures et
+le total de l’onglet. La suppression demande une confirmation.
+
 ## Validation et déploiement
 
 Cette évolution ajoute une colonne et une table. Utiliser un déploiement complet,

@@ -1,12 +1,16 @@
 import { Prisma } from "@prisma/client";
-import { Router } from "express";
+import { Router, type RequestHandler } from "express";
 import { z } from "zod";
 import prisma, { type TenantTransactionClient } from "../../db/prisma.js";
+import type { AppUserSummary } from "../../services/appUsers.js";
 import { isModuleEnabled } from "../../services/installationConfig.js";
 import { isValidWorkDate, MAX_WORK_MINUTES } from "../../utils/intervenantHours.js";
 
 const router = Router();
 const path = "/:id/interventions";
+const entryPath = `${path}/:entryId`;
+const versionSchema = z.object({ expected_updated_at: z.iso.datetime() });
+const changeSchema = versionSchema.extend({ minutes: z.number().int().min(1).max(MAX_WORK_MINUTES) });
 const createSchema = z.object({
   id: z.string().uuid(),
   workerId: z.string().trim().min(1),
@@ -14,20 +18,33 @@ const createSchema = z.object({
   minutes: z.number().int().min(15).max(MAX_WORK_MINUTES).multipleOf(15),
 });
 
+const allowedWorkerId = (user: AppUserSummary | undefined) =>
+  !user || user.permissions.isOwner ? undefined : user.intervenantId;
+
+const isManualHours = (id: string) => !id.startsWith("action-task:");
+
 const serializeHours = (entry: {
   id: string;
+  intervenant_id: string | null;
   intervenant_nom: string;
   worked_on: string;
   minutes: number;
   paid_at: Date | null;
-}) => ({
-  id: entry.id,
-  kind: "hours",
-  person_name: entry.intervenant_nom,
-  date: entry.worked_on,
-  minutes: entry.minutes,
-  paid: entry.paid_at !== null,
-});
+  updatedAt: Date;
+}, user: AppUserSummary | undefined) => {
+  const workerId = allowedWorkerId(user);
+  return {
+    id: entry.id,
+    kind: "hours",
+    person_name: entry.intervenant_nom,
+    date: entry.worked_on,
+    minutes: entry.minutes,
+    paid: entry.paid_at !== null,
+    updated_at: entry.updatedAt.toISOString(),
+    editable: user?.permissions.canWrite !== false && !entry.paid_at && isManualHours(entry.id) &&
+      (workerId === undefined || (workerId !== null && workerId === entry.intervenant_id)),
+  };
+};
 
 export const moveInterventionHoursToSegments = async (
   tx: TenantTransactionClient,
@@ -67,8 +84,8 @@ router.get(path, async (req, res, next) => {
     });
     if (!reservation) return res.status(404).json({ error: "Réservation introuvable." });
 
-    const user = res.locals.authenticatedAppUser;
-    const allowedWorker = !user || user.permissions.isOwner ? undefined : user.intervenantId ?? null;
+    const user = res.locals.authenticatedAppUser as AppUserSummary | undefined;
+    const allowedWorker = allowedWorkerId(user);
     const [hours, interventions, workers] = await Promise.all([
       prisma.intervenantHourEntry.findMany({
         where: { reservation_id: reservationId, deleted_at: null },
@@ -87,7 +104,7 @@ router.get(path, async (req, res, next) => {
 
     return res.json({
       entries: [
-        ...hours.map(serializeHours),
+        ...hours.map((entry) => serializeHours(entry, user)),
         ...interventions.map((entry) => ({
           id: entry.id,
           kind: entry.kind,
@@ -147,8 +164,50 @@ router.post(path, async (req, res, next) => {
       return res.status(409).json({ error: "Cette saisie a déjà été utilisée ou annulée." });
     }
 
-    return res.json(serializeHours(entry));
+    return res.json(serializeHours(entry, res.locals.authenticatedAppUser));
   } catch (error) { next(error); }
 });
+
+const mutateHours: RequestHandler<{ id: string; entryId: string }> = async (req, res, next) => {
+  try {
+    const { id: reservationId, entryId } = req.params;
+    const user = res.locals.authenticatedAppUser as AppUserSummary | undefined;
+    const workerId = allowedWorkerId(user);
+    if (workerId === null) {
+      return res.status(403).json({ error: "Vous ne pouvez modifier que vos propres saisies d’heures." });
+    }
+    if (!isManualHours(entryId)) {
+      return res.status(409).json({ error: "Corrigez la durée de cette intervention depuis la tâche associée." });
+    }
+
+    const deleting = req.method === "DELETE";
+    const input = deleting
+      ? { ...versionSchema.parse(req.body), minutes: undefined }
+      : changeSchema.parse(req.body);
+    const data = input.minutes === undefined ? { deleted_at: new Date() } : { minutes: input.minutes };
+    const entry = await prisma.intervenantHourEntry.update({
+      where: {
+        id: entryId,
+        reservation_id: reservationId,
+        intervenant_id: workerId,
+        paid_at: null,
+        deleted_at: null,
+        updatedAt: new Date(input.expected_updated_at),
+      },
+      data,
+    });
+    if (deleting) return res.status(204).end();
+    return res.json(serializeHours(entry, user));
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
+      return res.status(409).json({
+        error: "Cette saisie a changé ou n’est plus modifiable.",
+      });
+    }
+    next(error);
+  }
+};
+
+router.route(entryPath).patch(mutateHours).delete(mutateHours);
 
 export default router;

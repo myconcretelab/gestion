@@ -79,6 +79,14 @@ test("l’historique des heures exige les droits du suivi des interventions", ()
   assert.equal(canActAsRequestedUser(manager, path, {}), true);
 });
 
+test("corriger ou supprimer des heures depuis un séjour requiert les deux droits d’écriture", () => {
+  const path = "/reservations/r1/interventions/h1";
+  for (const method of ["PATCH", "DELETE"]) {
+    assert.equal(getRequiredBusinessPermission(method, path), "reservations:write");
+    assert.deepEqual(getAdditionalBusinessPermissions(method, path, {}), ["planning:write"]);
+  }
+});
+
 test("les tâches du drawer restent utilisables depuis Aujourd’hui ou Calendrier sans ouvrir les réglages du planning", () => {
   assert.equal(getRequiredBusinessPermission("PUT", "/action-tasks/shortcuts"), "planning:write");
   assert.equal(getRequiredPageForApiPath("/action-tasks/shortcuts"), "planning_relay");

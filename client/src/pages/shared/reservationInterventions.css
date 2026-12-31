@@ -15,7 +15,7 @@
   padding: clamp(14px, 2vw, 22px);
 }
 
-.reservation-interventions__add fieldset {
+.reservation-interventions fieldset {
   display: grid;
   gap: 16px;
   min-width: 0;
@@ -153,10 +153,8 @@
 }
 
 .reservation-interventions__list > li {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
+  display: grid;
+  gap: 10px;
   padding: 12px 0;
   border-top: 1px solid var(--border);
 }
@@ -173,7 +171,21 @@
 
 .reservation-interventions__person {
   min-width: 0;
+  flex: 1;
   overflow-wrap: anywhere;
+}
+
+.reservation-interventions__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.reservation-interventions__row .action-menu__trigger {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
 }
 
 .reservation-interventions__value {
@@ -186,6 +198,47 @@
 .reservation-interventions__empty {
   color: var(--muted);
   font-size: .84rem;
+}
+
+.reservation-interventions__editor {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--card);
+}
+
+.reservation-interventions__editor h4 {
+  margin: 0;
+  font-size: .9rem;
+}
+
+.reservation-interventions__editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.reservation-interventions__editor-actions button {
+  min-height: 44px;
+  padding-inline: 12px;
+  touch-action: manipulation;
+}
+
+.reservation-interventions__editor-actions button[type="submit"] {
+  background: var(--primary-ink);
+}
+
+.reservation-interventions__editor-actions button.reservation-interventions__delete {
+  background: #b91c1c;
+}
+
+.reservation-interventions__editor-actions button:disabled {
+  background: var(--chip);
+  color: var(--muted);
+  box-shadow: none;
 }
 
 .reservation-interventions__empty {
