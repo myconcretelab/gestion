@@ -1,13 +1,13 @@
 import HelpPopover from "./shared/HelpPopover";
 import helpDocumentation from "./shared/helpDocumentation";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 import { apiFetch } from "../utils/api";
-import ActionsPanel from "./ActionsPanel";
+import OperationsPeriod from "./shared/OperationsPeriod";
 import { isMissedCleaningTask } from "./cleaningTaskStatus";
+import { addDays, displayDate, parisDay } from "./tasks/types";
 
 type CleaningStatus = "planned" | "in_progress" | "done" | "verified";
-type CleaningTask = {
+export type CleaningTask = {
   id: string; gite_id: string; gite_name: string; departure_reservation_id: string;
   assignee_id: string | null; assignee_name: string | null; status: CleaningStatus;
   starts_at: string; due_at: string | null; completed_at: string | null;
@@ -37,13 +37,6 @@ type UnassignAllResponse = {
   planning_assignments_removed: number;
 };
 
-const parisDay = (date = new Date()) => new Intl.DateTimeFormat("en-CA", {
-  timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit",
-}).format(date);
-const addDays = (day: string, count: number) => new Date(Date.parse(`${day}T00:00:00Z`) + count * 86_400_000).toISOString().slice(0, 10);
-const formatDateTime = (value: string) => new Date(value).toLocaleString("fr-FR", {
-  day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris",
-});
 const statusLabel: Record<CleaningStatus, string> = {
   planned: "À faire", in_progress: "En cours", done: "À contrôler", verified: "Prêt",
 };
@@ -54,25 +47,20 @@ const scheduleLabel: Record<CleaningRule["schedule_mode"], string> = {
   after_departure: "Dès le départ", day_before_arrival: "La veille de l’arrivée", arrival_day: "Le jour de l’arrivée",
 };
 
-export default function CleaningPage({ embedded = false, rulesOnly = false, range }: { embedded?: boolean; rulesOnly?: boolean; range?: { from: string; to: string } }) {
+export default function CleaningPage() {
   const today = parisDay();
-  const [from, setFrom] = useState(today);
-  const [to, setTo] = useState(addDays(today, 45));
+  const [from, setFrom] = useState(() => addDays(today, -30));
+  const [to, setTo] = useState(() => addDays(today, 335));
   const [now, setNow] = useState(() => new Date());
   const [data, setData] = useState<CleaningResponse | null>(null);
   const [rules, setRules] = useState<Record<string, CleaningRule>>({});
   const [noteDrafts, setNoteDrafts] = useState<Record<string, string>>({});
   const [selectedGite, setSelectedGite] = useState("");
   const [view, setView] = useState<"pending" | "all" | "completed">("pending");
-  const [section, setSection] = useState<"cleaning" | "actions">("cleaning");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-
-  const rangeFrom = range?.from;
-  const rangeTo = range?.to;
-  useEffect(() => { if (rangeFrom && rangeTo) { setFrom(rangeFrom); setTo(rangeTo); } }, [rangeFrom, rangeTo]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -163,32 +151,26 @@ export default function CleaningPage({ embedded = false, rulesOnly = false, rang
     view === "all" || (view === "pending" ? task.status !== "verified" && !isMissedCleaningTask(task, now) : task.status === "verified")
   ), [data?.tasks, view, now]);
   const currentRule = rules[selectedGite];
+  const canEditRules = data?.can_manage && currentRule;
   const changeRule = (patch: Partial<CleaningRule>) => setRules((current) => ({
     ...current, [selectedGite]: { ...current[selectedGite], ...patch },
   }));
 
   return <div className="cleaning-page">
-    <header className="cleaning-page__header" hidden={embedded}>
-      <div><span className="cleaning-page__eyebrow">Organisation</span><h1>Ménages</h1>
-        <p>Organisez les ménages et les autres actions de votre équipe.</p></div>
-      {!embedded && data?.can_manage ? <Link className="button-secondary" to="/menages/partages">Plannings partagés</Link> : null}
+    <header className="cleaning-page__header">
+      <div>
+        <h1>Ménages</h1>
+        {canEditRules ? <a href="#regles-menage">Règles de ménage</a> : null}
+      </div>
+      <OperationsPeriod from={from} to={to} onFromChange={setFrom} onToChange={setTo} />
     </header>
 
     {error ? <div className="card" role="alert">{error}</div> : null}
     {notice ? <div className="card" role="status">{notice}</div> : null}
 
-    <div className="cleaning-page__tabs" role="group" aria-label="Type de travail" hidden={embedded}>
-      <button type="button" className={section === "cleaning" ? "is-selected" : ""} onClick={() => setSection("cleaning")}>Ménages</button>
-      <button type="button" className={section === "actions" ? "is-selected" : ""} onClick={() => setSection("actions")}>Tâches</button>
-    </div>
-    <div className="cleaning-page__dates" hidden={embedded}>
-      <label>Du <input type="date" value={from} max={to} onChange={(event) => setFrom(event.target.value)} /></label>
-      <label>Au <input type="date" value={to} min={from} onChange={(event) => setTo(event.target.value)} /></label>
-    </div>
+    <div className="cleaning-page__layout">
 
-    {section === "cleaning" ? <div className="cleaning-page__layout">
-
-    <section className="card cleaning-page__section" aria-label="Liste des ménages" hidden={rulesOnly}>
+    <section className="card cleaning-page__section" aria-label="Liste des ménages">
       <div className="cleaning-page__toolbar">
         <div className="cleaning-page__tabs" role="group" aria-label="Filtrer les ménages">
           {([ ["pending", "À faire"], ["all", "Tous"], ["completed", "Terminés"] ] as const).map(([key, label]) =>
@@ -205,7 +187,7 @@ export default function CleaningPage({ embedded = false, rulesOnly = false, rang
             <div className="cleaning-task__main">
               <span className={`cleaning-task__status cleaning-task__status--${task.status}`}>{missed ? "Non confirmé" : statusLabel[task.status]}</span>
               <h2>{task.gite_name}</h2>
-              <p>À partir du {formatDateTime(task.starts_at)}{task.due_at ? ` · À terminer avant le ${formatDateTime(task.due_at)}` : ""}</p>
+              <p>À partir du {displayDate(task.starts_at)}{task.due_at ? ` · À terminer avant le ${displayDate(task.due_at)}` : ""}</p>
               {missed ? <small className="cleaning-task__warning">Heure d’arrivée prévue dépassée : ménage non confirmé.</small> : null}
               {overdue ? <small className="cleaning-task__warning">Échéance dépassée</small> : null}
               {task.schedule_conflict ? <small className="cleaning-task__warning">Créneau impossible : vérifiez les horaires d’arrivée et de départ.</small> : null}
@@ -239,7 +221,7 @@ export default function CleaningPage({ embedded = false, rulesOnly = false, rang
         })}</div>}
     </section>
 
-    {data?.can_manage && currentRule && (!embedded || rulesOnly) ? <section className="card cleaning-page__section" aria-label="Règles automatiques">
+    {data && canEditRules ? <section id="regles-menage" className="card cleaning-page__section" aria-label="Règles automatiques">
       <h2>
         Règles automatiques
         <HelpPopover
@@ -283,13 +265,13 @@ export default function CleaningPage({ embedded = false, rulesOnly = false, rang
       <div className="cleaning-page__bulk-unassign">
         <div>
           <strong>Ne rien attribuer à l’avance</strong>
-          <p>Applique l’attribution manuelle à tous les gîtes et retire les intervenants des ménages planifiés à venir. Les tâches en cours ou terminées restent intactes.</p>
+          <p>Applique l’attribution manuelle à tous les gîtes et retire les intervenants des ménages planifiés à venir.</p>
         </div>
         <button type="button" className="button-secondary" disabled={busyId === "rules:unassign-all"} onClick={() => void unassignAllFutureCleanings()}>
           {busyId === "rules:unassign-all" ? "Mise à jour…" : "Désattribuer tous les ménages à venir"}
         </button>
       </div>
     </section> : null}
-    </div> : <ActionsPanel from={from} to={to} />}
+    </div>
   </div>;
 }

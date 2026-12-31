@@ -20959,7 +20959,6 @@ button.gite-task-card__title:hover { text-decoration: underline; text-underline-
   .admin-drawer__header, .admin-drawer__content > section { padding-inline: 18px; }
 }
 .cleaning-page {
-  --cleaning-accent-ink: color-mix(in srgb, var(--primary) 50%, var(--ink) 50%);
   --cleaning-primary-contrast: color-mix(in srgb, var(--primary) 72%, var(--ink) 28%);
   display: grid;
   gap: 1.25rem;
@@ -20976,8 +20975,6 @@ button.gite-task-card__title:hover { text-decoration: underline; text-underline-
 }
 
 .cleaning-page__header h1 { margin: .15rem 0; }
-.cleaning-page__header p { margin: .25rem 0 0; }
-.cleaning-page__eyebrow { color: var(--cleaning-accent-ink); font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; }
 .cleaning-page__layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
 .cleaning-page__layout > * { min-width: 0; }
 .cleaning-page__layout > :only-child { grid-column: 1 / -1; }
@@ -20988,6 +20985,11 @@ button.gite-task-card__title:hover { text-decoration: underline; text-underline-
 .cleaning-page__tabs button.is-selected { color: #fff; background: var(--cleaning-primary-contrast); border-color: var(--cleaning-primary-contrast); }
 .cleaning-page__dates { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
 .cleaning-page__dates label { display: flex; align-items: center; gap: .4rem; }
+.operations-period { color: var(--muted); font-size: .8rem; }
+.operations-period summary { cursor: pointer; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
+.operations-period .cleaning-page__dates { padding-top: 12px; }
+.operations-period input { max-width: 150px; }
+#regles-menage { scroll-margin-top: 100px; }
 .cleaning-page__list { display: grid; gap: .65rem; }
 .cleaning-task { border: 1px solid var(--border); border-radius: 14px; padding: 1rem; align-items: flex-start; flex-wrap: wrap; }
 .cleaning-task--overdue { border-color: var(--primary); }
@@ -21027,8 +21029,6 @@ button.gite-task-card__title:hover { text-decoration: underline; text-underline-
 .actions-panel__template small { color: var(--muted); }
 .actions-panel__pool { display: grid; gap: .4rem; border: 1px solid var(--primary-soft); border-radius: 12px; }
 .actions-panel__pool label { display: flex; gap: .4rem; align-items: center; }
-.tasks-page__header { align-items: end; }
-.tasks-page__header .cleaning-page__dates { justify-content: flex-end; }
 .task-category { justify-self: start; padding: .2rem .5rem; border-radius: 999px; font-size: .68rem; font-weight: 800; }
 .task-category--short { background: #fef3c7; color: #8a5b00; }
 .task-category--long { background: #dbeafe; color: #1d4ed8; }
@@ -21044,8 +21044,6 @@ button.gite-task-card__title:hover { text-decoration: underline; text-underline-
   .cleaning-page__header, .cleaning-page__toolbar, .cleaning-task { align-items: stretch; flex-direction: column; }
   .cleaning-task__actions { justify-content: flex-start; }
   .actions-panel__template { align-items: flex-start; flex-direction: column; }
-  .tasks-page__header { align-items: stretch; }
-  .tasks-page__header .cleaning-page__dates { justify-content: flex-start; }
 }
 
 /* Keep the final gîte actions above the shared completion assistant. */

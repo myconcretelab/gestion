@@ -77,7 +77,7 @@ export default function PlanningReminderHistory({
       open
       className="po-reminder-history-drawer"
       title="Historique des rappels"
-      eyebrow="Tâches & plannings"
+      eyebrow="Plannings"
       summary={[period.label]}
       onClose={onClose}
       headerAside={

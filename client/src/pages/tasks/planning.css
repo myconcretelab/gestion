@@ -9,12 +9,14 @@
   align-items: center;
   gap: 20px;
 }
-.po-heading h2 {
-  margin: 5px 0 8px;
-  font-size: 1.5rem;
-  letter-spacing: -0.03em;
+.po-heading h1 {
+  margin: .15rem 0;
 }
-.po-heading p,
+.po-heading__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
 .po-card p {
   margin: 5px 0;
   color: var(--text-muted, #647168);
@@ -68,6 +70,7 @@
   margin-top: auto;
 }
 .po-card-actions a,
+.po-heading__actions > a,
 .po-legacy > a {
   text-decoration: none;
   display: inline-flex;
@@ -533,81 +536,6 @@
   border: 1px solid var(--border);
   min-width: 85px;
 }
-.po-workspace-tabs {
-  display: flex;
-  gap: 5px;
-  padding: 5px;
-  border: 1px solid var(--border);
-  border-radius: 15px;
-  background: var(--surface, #fff);
-  width: fit-content;
-  max-width: 100%;
-  margin-bottom: 24px;
-}
-.po-workspace-tabs button {
-  min-height: 44px;
-  padding: 10px 18px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.po-workspace-tabs button[aria-selected="true"] {
-  background: var(--primary);
-  color: #fff;
-}
-.po-workspace-filter {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 22px;
-  flex-wrap: wrap;
-}
-.po-workspace-filter button {
-  border: 1px solid var(--border);
-  padding: 8px 14px;
-  border-radius: 30px;
-  color: inherit;
-  background: var(--surface, #fff);
-  cursor: pointer;
-  min-height: 40px;
-  font: inherit;
-  font-size: 0.85rem;
-}
-.po-workspace-filter button[aria-pressed="true"] {
-  background: var(--primary-soft);
-  color: var(--primary-ink);
-  border-color: var(--primary);
-}
-.po-workspace-group {
-  display: grid;
-  gap: 18px;
-  margin-bottom: 28px;
-}
-.po-workspace-group > .cleaning-page {
-  padding: 0;
-}
-.po-workspace-group h2 {
-  font-size: 1.2rem;
-}
-.task-workspace [hidden],
-.cleaning-page [hidden] {
-  display: none !important;
-}
-.po-routine {
-  margin-top: 28px;
-  padding-top: 24px;
-  border-top: 1px solid var(--border);
-}
-.po-routine > summary {
-  font-weight: 600;
-  cursor: pointer;
-  margin-bottom: 18px;
-  line-height: 1.6;
-}
 .po-form .sr-only {
   position: absolute;
   width: 1px;
@@ -647,16 +575,6 @@
   }
   .po-card-meta {
     gap: 8px;
-  }
-  .po-workspace-tabs {
-    width: 100%;
-    box-sizing: border-box;
-    overflow: auto;
-  }
-  .po-workspace-tabs button {
-    padding: 10px;
-    font-size: 0.82rem;
-    flex: 1;
   }
   .po-recipients > div {
     align-items: flex-start;
@@ -764,18 +682,12 @@
 .po-chip,
 .po-step,
 .po-gites > label.is-selected,
-.po-workspace-filter button[aria-pressed="true"],
 .po-notice,
 .po-review {
   color: var(--text, #263d32);
 }
 .po-eyebrow {
   color: var(--text-muted, #647168);
-}
-.po-workspace-tabs button[aria-selected="true"] {
-  background: var(--primary-soft);
-  color: var(--text, #263d32);
-  box-shadow: inset 0 -2px var(--primary);
 }
 .po-drawer .reservation-details-drawer__header-side,
 .po-document-drawer .reservation-details-drawer__header-side {

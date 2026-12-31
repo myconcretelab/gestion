@@ -14,7 +14,8 @@ const iconPaths = {
   user: "M20 21a8 8 0 0 0-16 0M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z",
   today: "M12 3 14.7 9h6.5l-4.9 4.5 1.5 6.8-5.8-3.6-5.8 3.6 1.5-6.8L2.8 9h6.5L12 3Z",
   tasks: "M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01",
-  interventions: "M4 20h16M6 17V7l6-3 6 3v10M9 10h6m-6 3h6",
+  cleaning: "M4 20h16M6 17V7l6-3 6 3v10M9 10h6m-6 3h6",
+  planning: "M3 5h18v16H3zM7 3v4m10-4v4M3 10h18",
   contracts: "M7 3h7l4 4v14H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm7 0v5h5M9 12h6m-6 4h6",
   quotes: "M7 3h10a2 2 0 0 1 2 2v16l-3-2-4 2-4-2-3 2V5a2 2 0 0 1 2-2Zm2 5h6m-6 4h6",
   invoices: "M7 3h10a2 2 0 0 1 2 2v16l-3-2-4 2-4-2-3 2V5a2 2 0 0 1 2-2Zm2 5h6m-6 4h6m-6 4h4",
@@ -44,7 +45,12 @@ const groups = {
   gestion: [
     { title: "Tarifs", links: [{ to: "/tarifs", icon: "rates" }] },
     { title: "Dépenses", links: [{ to: "/frais-professionnels", icon: "expenses" }, { to: "/frais-personnels", icon: "expenses" }] },
-    { title: "Opérations", links: [{ to: "/taches", icon: "tasks" }, { to: "/interventions", icon: "interventions" }] },
+    { title: "Exploitation", links: [
+      { to: "/menages", icon: "cleaning" },
+      { to: "/taches", icon: "tasks" },
+      { to: "/plannings", icon: "planning" },
+      { to: "/interventions", icon: "expenses" },
+    ] },
   ],
   proprietaire: [
     { title: "Analyses", links: [{ to: "/statistiques", icon: "statistics" }] },

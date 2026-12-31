@@ -363,8 +363,8 @@ async function loadReminders({
           className="journals__link"
           to={
             attempt.period.organized
-              ? `/taches?view=plannings#planning-${attempt.period.id}`
-              : `/menages/partages?planning=${encodeURIComponent(attempt.period.id)}`
+              ? `/plannings/partages#planning-${attempt.period.id}`
+              : `/plannings/imprimer?planning=${encodeURIComponent(attempt.period.id)}`
           }
         >
           {attempt.period.label}

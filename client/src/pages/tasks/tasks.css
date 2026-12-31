@@ -944,29 +944,6 @@ button.tw-danger {
   white-space: nowrap;
   border: 0;
 }
-.tasks-page__header {
-  padding-bottom: 6px;
-}
-.tasks-page__header h1 {
-  letter-spacing: -1.5px;
-}
-.tasks-page__period {
-  color: var(--muted);
-  font-size: 11px;
-}
-.tasks-page__period summary {
-  cursor: pointer;
-  padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--card);
-}
-.tasks-page__period .cleaning-page__dates {
-  padding-top: 12px;
-}
-.tasks-page__period input {
-  max-width: 150px;
-}
 @media (max-width: 1050px) {
   .tw-metric {
     gap: 10px !important;
@@ -1162,9 +1139,6 @@ button.tw-danger {
   .tw-form-grid input {
     padding: 10px 7px;
     font-size: 14px;
-  }
-  .tasks-page__period {
-    width: 100%;
   }
 }
 @media (max-width: 360px) {

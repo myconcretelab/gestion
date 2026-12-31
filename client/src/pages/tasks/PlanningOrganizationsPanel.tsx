@@ -1,6 +1,7 @@
 import HelpPopover from "../shared/HelpPopover";
 import helpDocumentation from "../shared/helpDocumentation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { useScrollToHash } from "../../utils/useScrollToHash";
 import {
   planningOrganizationSchema,
@@ -22,6 +23,7 @@ import ReservationDetailsDrawer from "../shared/ReservationDetailsDrawer";
 import PlanningDocument from "./PlanningDocument";
 import PlanningReminderHistory from "./PlanningReminderHistory";
 import PublicPlanningRelayPage from "../PublicPlanningRelayPage";
+import "./tasks.css";
 import "./planning.css";
 
 type Draft = Pick<
@@ -130,13 +132,7 @@ const newDraft = (
   ],
 });
 
-export default function PlanningOrganizationsPanel({
-  mode,
-  onChanged,
-}: {
-  mode: "automations" | "documents";
-  onChanged?: () => void;
-}) {
+export default function PlanningOrganizationsPanel() {
   const [periods, setPeriods] = useState<PlanningRelayPeriod[]>([]);
   const [workers, setWorkers] = useState<PlanningRelayWorker[]>([]);
   const [gites, setGites] = useState<ActionResponse["gites"]>([]);
@@ -305,7 +301,6 @@ export default function PlanningOrganizationsPanel({
       setEditing(null);
       setReview(null);
       await load();
-      onChanged?.();
       setNotice(
         "Organisation enregistrée. Les interventions et les plannings sont à jour.",
       );
@@ -343,7 +338,6 @@ export default function PlanningOrganizationsPanel({
         setEditing(null);
       }
       await load();
-      onChanged?.();
       setNotice(
         "Organisation supprimée. Les interventions terminées restent conservées.",
       );
@@ -377,37 +371,22 @@ export default function PlanningOrganizationsPanel({
   return (
     <section className="planning-organizations" aria-busy={busy || loading}>
       <div className="po-heading">
-        <div>
-          <span className="po-eyebrow">
-            {mode === "automations"
-              ? "Organisation de l’équipe"
-              : "Un même programme, tous les supports"}
-          </span>
-          <h2>
-            {mode === "automations"
-              ? "Organiser une période"
-              : "Plannings & PDF"}
-          </h2>
-          <p>
-            {mode === "automations"
-              ? "Un remplacement, une livraison ou une prestation liée aux séjours."
-              : "Retrouvez les interventions à jour, partagez un lien ou préparez une feuille A4."}
-          </p>
-        </div>
+        <h1>
+          Plannings partagés
+          <HelpPopover label="Plannings partagés" documentationHref={helpDocumentation("README.md", "ménages")}>
+            Préparez un programme à partager par lien ou en PDF. Il peut être commun à l’équipe ou personnalisé pour chaque intervenant.
+          </HelpPopover>
+        </h1>
         {canManage && (
-          <button
-            type="button"
-            className="tw-primary"
-            onClick={() => {
+          <div className="po-heading__actions">
+            <Link to="/plannings/imprimer" className="tw-secondary">Plannings relais et impression</Link>
+            <button type="button" className="tw-primary" onClick={() => {
               setChoosing(true);
               setError(null);
-            }}
-          >
-            +{" "}
-            {mode === "documents"
-              ? "Préparer un planning"
-              : "Organiser une période"}
-          </button>
+            }}>
+              Préparer un planning
+            </button>
+          </div>
         )}
       </div>
       {!draft && error && (
@@ -423,8 +402,7 @@ export default function PlanningOrganizationsPanel({
       {loading && <p className="po-empty">Chargement des plannings…</p>}
       {!loading && !canManage && (
         <p className="po-empty">
-          Votre planning individuel reste accessible depuis le lien reçu.
-          Retrouvez vos interventions dans l’onglet Interventions.
+            Retrouvez les ménages et tâches qui vous sont attribués dans <Link to="/plannings">Plannings</Link>.
         </p>
       )}
       {!loading && canManage && !organizations.length && (
@@ -537,21 +515,6 @@ export default function PlanningOrganizationsPanel({
           </article>
         ))}
       </div>
-      {canManage && (
-        <details className="po-legacy">
-          <summary>
-            Plannings relais existants et outils détaillés ·{" "}
-            {periods.filter((period) => !period.organization_config).length}{" "}
-            planning(s)
-          </summary>
-          <p>
-            Vos liens, périodes et modèles de messages existants sont conservés.
-          </p>
-          <a className="tw-secondary" href="/menages/partages">
-            Ouvrir les plannings relais existants
-          </a>
-        </details>
-      )}
       {historyPeriod && (
         <PlanningReminderHistory period={historyPeriod} onClose={() => setHistoryPeriod(null)} />
       )}
@@ -559,7 +522,7 @@ export default function PlanningOrganizationsPanel({
         <ReservationDetailsDrawer
           open
           title="Que souhaitez-vous organiser ?"
-          eyebrow="Tâches & plannings"
+          eyebrow="Plannings"
           onClose={() => setChoosing(false)}
         >
           <div className="po-choices">
@@ -605,7 +568,7 @@ export default function PlanningOrganizationsPanel({
           open
           className="po-drawer"
           title={editing ? "Modifier l’organisation" : "Organiser une période"}
-          eyebrow="Tâches & plannings"
+          eyebrow="Plannings"
           busy={busy}
           headerAside={
             <HelpPopover

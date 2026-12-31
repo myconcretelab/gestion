@@ -45,6 +45,9 @@ const JournalsPage = lazy(() => import("./pages/journals/JournalsPage"));
 const TodayPage = lazy(() => import("./pages/TodayPage"));
 const OperationsPrintPage = lazy(() => import("./pages/OperationsPrintPage"));
 const TasksPage = lazy(() => import("./pages/TasksPage"));
+const CleaningPage = lazy(() => import("./pages/CleaningPage"));
+const PlanningPage = lazy(() => import("./pages/PlanningPage"));
+const SharedPlanningsPage = lazy(() => import("./pages/tasks/PlanningOrganizationsPanel"));
 const PublicPlanningRelayPage = lazy(() => import("./pages/PublicPlanningRelayPage"));
 const OnboardingPage = lazy(() => import("./pages/OnboardingPage"));
 const ClientOnboardingPage = lazy(() => import("./pages/ClientOnboardingPage"));
@@ -355,9 +358,10 @@ const App = () => {
   const canAccessCalendars = canAccessPage("calendar") && moduleEnabled("reservations");
   const canAccessReports = canAccessPage("statistics") && moduleEnabled("finances") && canViewAmounts;
   const canAccessPlannings = canAccessPage("planning_relay") && moduleEnabled("worker_planning");
+  const canManagePlannings = canAccessPlannings && (!currentUser || currentUser.permissions.isOwner || (currentUser.status !== "worker" && canWrite));
   const journalAccess = {
     imports: canAccessSettings,
-    rappels: canAccessPlannings && (!currentUser || currentUser.permissions.isOwner || (currentUser.status !== "worker" && canWrite)),
+    rappels: canManagePlannings,
     interventions: canAccessSettings && canAccessPlannings && canViewAmounts,
     airbnb: canAccessReports,
     smartlife: canAccessSettings && moduleEnabled("smart_life") && (!currentUser || currentUser.permissions.isOwner),
@@ -382,10 +386,10 @@ const App = () => {
   const isCalendarSection =
     location.pathname === "/calendrier" ||
     location.pathname.startsWith("/calendrier/");
-  const isOperationsSection =
-    location.pathname === "/menages" ||
-    location.pathname.startsWith("/menages/");
-  const isTasksSection = location.pathname === "/taches" || location.pathname.startsWith("/taches/");
+  const tasksSearch = new URLSearchParams(location.search);
+  const legacyTasksView = tasksSearch.get("view");
+  const legacyTasksPath = legacyTasksView === "cleaning" ? "/menages" : legacyTasksView === "plannings" ? "/plannings/partages" : null;
+  tasksSearch.delete("view");
   const isStatsSection =
     location.pathname === "/statistiques" ||
     location.pathname.startsWith("/statistiques/");
@@ -441,10 +445,24 @@ const App = () => {
       module: "reservations" as const,
     },
     {
+      to: "/menages",
+      pageId: "planning_relay" as const,
+      label: "Ménages",
+      isActive: location.pathname === "/menages" || location.pathname === "/menages/",
+      module: "worker_planning" as const,
+    },
+    {
       to: "/taches",
       pageId: "planning_relay" as const,
-      label: "Tâches et plannings",
-      isActive: isTasksSection,
+      label: "Tâches",
+      isActive: location.pathname === "/taches" || location.pathname === "/taches/",
+      module: "worker_planning" as const,
+    },
+    {
+      to: "/plannings",
+      pageId: "planning_relay" as const,
+      label: "Plannings",
+      isActive: location.pathname === "/plannings" || location.pathname.startsWith("/plannings/"),
       module: "worker_planning" as const,
     },
     {
@@ -521,7 +539,7 @@ const App = () => {
     {
       to: "/interventions",
       pageId: "settings" as const,
-      label: "Suivi des interventions",
+      label: "À payer par intervenant",
       isActive: isInterventionsSection,
       requiresAmounts: true,
       module: "worker_planning" as const,
@@ -1022,10 +1040,15 @@ const App = () => {
             <Route path="/reservations" element={<PageAccess allowed={canAccessPage("reservations")}><ReservationsView reportsEnabled={canAccessReports} /></PageAccess>} />
             <Route path="/calendrier" element={<PageAccess allowed={canAccessPage("calendar")}><CalendrierPage smsEnabled={moduleEnabled("sms")} interventionsEnabled={moduleEnabled("worker_planning")} /></PageAccess>} />
             <Route path="/multicalendrier" element={<PageAccess allowed={canAccessCalendars}><MultiCalendarPage smsEnabled={moduleEnabled("sms")} interventionsEnabled={moduleEnabled("worker_planning")} /></PageAccess>} />
-            <Route path="/planning-relais" element={<Navigate to="/taches" replace />} />
-            <Route path="/menages" element={<PageAccess allowed={canAccessPage("planning_relay")}><Navigate to="/taches?view=cleaning" replace /></PageAccess>} />
-            <Route path="/taches" element={<PageAccess allowed={canAccessPage("planning_relay")}><TasksPage /></PageAccess>} />
-            <Route path="/menages/partages" element={<PageAccess allowed={canAccessPage("planning_relay") && (!currentUser || currentUser.permissions.isOwner || (currentUser.status !== "worker" && currentUser.permissions.canWrite))}><OperationsPrintPage /></PageAccess>} />
+            <Route path="/menages" element={<PageAccess allowed={canAccessPlannings}><CleaningPage /></PageAccess>} />
+            <Route path="/taches" element={legacyTasksPath ? (
+              <Navigate to={{ pathname: legacyTasksPath, search: tasksSearch.toString(), hash: location.hash }} replace />
+            ) : <PageAccess allowed={canAccessPlannings}><TasksPage canManage={canManagePlannings} /></PageAccess>} />
+            <Route path="/plannings" element={<PageAccess allowed={canAccessPlannings}><PlanningPage canManage={canManagePlannings} /></PageAccess>} />
+            <Route path="/plannings/partages" element={<PageAccess allowed={canManagePlannings}><SharedPlanningsPage /></PageAccess>} />
+            <Route path="/plannings/imprimer" element={<PageAccess allowed={canManagePlannings}><OperationsPrintPage /></PageAccess>} />
+            <Route path="/planning-relais" element={<Navigate to={{ pathname: "/plannings", search: location.search, hash: location.hash }} replace />} />
+            <Route path="/menages/partages" element={<Navigate to={{ pathname: "/plannings/imprimer", search: location.search, hash: location.hash }} replace />} />
             <Route path="/statistiques" element={<PageAccess allowed={canAccessPage("statistics")}><AmountsAccess allowed={canViewAmounts}><StatisticsPage /></AmountsAccess></PageAccess>} />
             <Route path="/rapports/*" element={<PageAccess allowed={canAccessPage("statistics") && moduleEnabled("finances")}><AmountsAccess allowed={canViewAmounts}><ReportsPage /></AmountsAccess></PageAccess>} />
             <Route path="/frais-personnels" element={<PageAccess allowed={canAccessPage("personal_expenses")}><AmountsAccess allowed={canViewAmounts}><PersonalExpensesPage /></AmountsAccess></PageAccess>} />

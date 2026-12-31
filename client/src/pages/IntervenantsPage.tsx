@@ -297,7 +297,7 @@ export default function IntervenantsPage({ currentUser }: { currentUser: AppUser
 
   return <div className="intervenants-page">
     <header className="intervenants-hero">
-      <div><span className="intervenants-hero__eyebrow">Activité et rémunération</span><h1>Interventions</h1>
+      <div><span className="intervenants-hero__eyebrow">Activité et rémunération</span><h1>Rémunération des intervenants</h1>
         <p>Suivez les heures, les contrôles, les ménages, les tâches rémunérées et les montants restant à payer.</p></div>
       <Link className="secondary button-link" to="/parametres/utilisateurs">Tarifs et utilisateurs</Link>
     </header>
@@ -315,7 +315,7 @@ export default function IntervenantsPage({ currentUser }: { currentUser: AppUser
     <section className="card intervenants-summary">
       <div className="intervenants-history__header"><div><span className="intervenants-hero__eyebrow">Synthèse</span><h2>À payer par intervenant</h2></div></div>
       <div className="intervenants-history__table-wrap"><table className="table intervenants-summary__table"><thead><tr>
-        <th>Intervenant</th><th>Période à payer</th><th>Heures</th><th>Contrôles</th><th>Ménages</th><th>Tâches</th><th>Total</th><th></th>
+        <th>Intervenant</th><th>Période à payer</th><th>Heures</th><th>Contrôles</th><th>Ménages</th><th>Tâches au forfait</th><th>Total</th><th></th>
       </tr></thead><tbody>{summaries.map(({ worker, minutes, checks, cleanings, tasks, total, firstUnpaidOn, lastUnpaidOn }) => <tr key={worker.id}>
         <td><strong>{worker.nom}</strong><small>{worker.is_active ? "Actif" : "Inactif"}</small></td>
         <td>{firstUnpaidOn && lastUnpaidOn ? <div className="intervenants-summary__period">
