@@ -30,10 +30,14 @@
   gap: 12px;
 }
 
-.desktop-reservation-dialog .reservation-interventions__fields label,
-.reservation-interventions__duration > div:first-child {
+.reservation-interventions__fields > div {
   display: grid;
   gap: 6px;
+  min-width: 0;
+}
+
+.desktop-reservation-dialog .reservation-interventions__fields label,
+.reservation-interventions__duration > div:first-child {
   color: var(--ink);
   font-size: .85rem;
   font-weight: 600;
@@ -50,6 +54,17 @@
   font-size: 16px;
 }
 
+.reservation-interventions__fields select {
+  appearance: none;
+  padding-inline-end: 30px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--ink) 50%),
+    linear-gradient(135deg, var(--ink) 50%, transparent 50%);
+  background-position: calc(100% - 17px) center, calc(100% - 12px) center;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+
 .reservation-interventions__duration {
   display: grid;
   gap: 7px;
@@ -57,6 +72,7 @@
 
 .reservation-interventions__duration > div:first-child {
   display: flex;
+  gap: 6px;
   justify-content: space-between;
   align-items: baseline;
 }

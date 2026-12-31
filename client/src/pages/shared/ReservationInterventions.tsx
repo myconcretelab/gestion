@@ -13,11 +13,13 @@ type EntryDetails = {
   date: string;
   paid: boolean;
 };
-type HourEntry = EntryDetails & { minutes: number; updated_at: string; editable: boolean };
+type HourEntry = EntryDetails & { minutes: number; worker_id: string | null; updated_at: string; editable: boolean };
 type Entry = HourEntry | (EntryDetails & { minutes: null; editable?: false });
-type Result = { entries: Entry[]; workers: { id: string; name: string }[] };
-type Submission = { id: string; workerId: string; worked_on: string; minutes: number };
-type RowAction = { kind: "edit" | "delete"; entry: HourEntry };
+type WorkerOption = { id: string; name: string };
+type Result = { entries: Entry[]; workers: WorkerOption[] };
+type HourDraft = { workerId: string; worked_on: string; minutes: number };
+type Submission = HourDraft & { id: string };
+type RowAction = { kind: "edit"; entry: HourEntry; draft: HourDraft } | { kind: "delete"; entry: HourEntry };
 type Operation = "add" | RowAction["kind"];
 type Feedback = { area: "add" | "history"; message: string; error?: boolean };
 
@@ -32,6 +34,42 @@ const labels: Record<string, string> = {
 const workDateFormat: Intl.DateTimeFormatOptions = {
   day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
 };
+const byLatestDate = (a: Entry, b: Entry) => b.date.localeCompare(a.date);
+
+function InterventionDetailsFields({ workers, workerId, workedOn, originalWorker, onWorkerChange, onDateChange }: {
+  workers: WorkerOption[];
+  workerId: string;
+  workedOn: string;
+  originalWorker?: WorkerOption;
+  onWorkerChange: (id: string) => void;
+  onDateChange: (date: string) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="reservation-interventions__fields">
+      <div>
+        <label htmlFor={`${id}-worker`}>Intervenant</label>
+        <select id={`${id}-worker`} required={!originalWorker} value={workerId} onChange={(event) => onWorkerChange(event.target.value)}>
+          {!originalWorker && <option value="" disabled>Choisir une personne</option>}
+          {originalWorker && !workers.some((worker) => worker.id === originalWorker.id) && (
+            <option value={originalWorker.id}>{originalWorker.name}</option>
+          )}
+          {workers.map((worker) => <option key={worker.id} value={worker.id}>{worker.name}</option>)}
+        </select>
+      </div>
+      <div>
+        <label htmlFor={`${id}-date`}>Date</label>
+        <input id={`${id}-date`} type="date" required value={workedOn} onChange={(event) => onDateChange(event.target.value)} />
+      </div>
+    </div>
+  );
+}
+
+const changedHours = ({ entry, draft }: Extract<RowAction, { kind: "edit" }>): Partial<HourDraft> => ({
+  ...(draft.workerId !== (entry.worker_id ?? "") ? { workerId: draft.workerId } : {}),
+  ...(draft.worked_on !== entry.date ? { worked_on: draft.worked_on } : {}),
+  ...(draft.minutes !== entry.minutes ? { minutes: draft.minutes } : {}),
+});
 
 function DurationControl({ minutes, minimum = quarterHour, onChange }: {
   minutes: number;
@@ -81,7 +119,6 @@ export default function ReservationInterventions({
   const [minutes, setMinutes] = useState(60);
   const [pending, setPending] = useState<Operation>();
   const [rowAction, setRowAction] = useState<RowAction>();
-  const [editMinutes, setEditMinutes] = useState(0);
   const submitting = useRef(false);
   const loadController = useRef<AbortController>();
   const lastSubmission = useRef<Submission>();
@@ -90,6 +127,8 @@ export default function ReservationInterventions({
   const workedOn = selectedDate ?? defaultDate;
   const workerId = data?.workers.some((worker) => worker.id === selectedWorker)
     ? selectedWorker : data?.workers.length === 1 ? data.workers[0].id : "";
+  const actionKind = rowAction?.kind;
+  const actionEntryId = rowAction?.entry.id;
 
   useEffect(() => {
     if (!active) return;
@@ -107,8 +146,8 @@ export default function ReservationInterventions({
   }, [active, path, retry]);
 
   useEffect(() => {
-    if (active && rowAction) actionHeading.current?.focus();
-  }, [active, rowAction]);
+    if (active && actionKind && actionEntryId) actionHeading.current?.focus();
+  }, [active, actionKind, actionEntryId]);
 
   const closeRowAction = () => {
     setRowAction(undefined);
@@ -117,8 +156,15 @@ export default function ReservationInterventions({
 
   const openRowAction = (kind: RowAction["kind"], entry: HourEntry) => {
     setFeedback(undefined);
-    setEditMinutes(entry.minutes);
-    setRowAction({ kind, entry });
+    setRowAction(kind === "delete" ? { kind, entry } : {
+      kind,
+      entry,
+      draft: { workerId: entry.worker_id ?? "", worked_on: entry.date, minutes: entry.minutes },
+    });
+  };
+
+  const updateEditDraft = (change: Partial<HourDraft>) => {
+    setRowAction((current) => current?.kind === "edit" ? { ...current, draft: { ...current.draft, ...change } } : current);
   };
 
   const mutate = async (operation: Operation, perform: () => Promise<string>) => {
@@ -161,15 +207,18 @@ export default function ReservationInterventions({
       setData((current) => current && ({
         ...current,
         entries: [entry, ...current.entries.filter((item) => item.id !== entry.id || item.minutes === null)]
-          .sort((a, b) => b.date.localeCompare(a.date)),
+          .sort(byLatestDate),
       }));
       lastSubmission.current = undefined;
       return `Intervention enregistrée pour ${entry.person_name}.`;
     });
   };
 
-  const submitRowAction = (event: FormEvent<HTMLFormElement>, { kind, entry }: RowAction) => {
+  const submitRowAction = (event: FormEvent<HTMLFormElement>, action: RowAction) => {
     event.preventDefault();
+    const { kind, entry } = action;
+    const changes = action.kind === "edit" ? changedHours(action) : {};
+    if (action.kind === "edit" && (!action.draft.worked_on || !Object.keys(changes).length)) return;
     void mutate(kind, async () => {
       const entryPath = `${path}/${encodeURIComponent(entry.id)}`;
       const version = { expected_updated_at: entry.updated_at };
@@ -179,13 +228,14 @@ export default function ReservationInterventions({
           ...current, entries: current.entries.filter((item) => item.id !== entry.id || item.minutes === null),
         }));
       } else {
-        const updated = await apiFetch<HourEntry>(entryPath, { method: "PATCH", json: { ...version, minutes: editMinutes } });
+        const updated = await apiFetch<HourEntry>(entryPath, { method: "PATCH", json: { ...version, ...changes } });
         setData((current) => current && ({
-          ...current, entries: current.entries.map((item) => item.id === entry.id && item.minutes !== null ? updated : item),
+          ...current,
+          entries: current.entries.map((item) => item.id === entry.id && item.minutes !== null ? updated : item).sort(byLatestDate),
         }));
       }
       closeRowAction();
-      return kind === "delete" ? "Intervention supprimée." : "Durée de l’intervention modifiée.";
+      return kind === "delete" ? "Intervention supprimée." : "Intervention modifiée.";
     });
   };
 
@@ -215,31 +265,19 @@ export default function ReservationInterventions({
               label="Saisir une intervention"
               documentationHref={helpDocumentation("docs/intervenant-hours.md", "interventions-sur-une-réservation")}
             >
-              Ajustez la durée par quarts d’heure. Pour corriger une saisie manuelle avant règlement, ouvrez son menu dans l’historique.
+              Avant règlement, le menu d’une saisie manuelle permet de corriger l’intervenant, la date et la durée.
             </HelpPopover>
           </div>
           {data.workers.length === 0 ? <p className="reservation-interventions__muted">Aucun intervenant actif disponible.</p> : (
             <form onSubmit={add}>
               <fieldset disabled={waiting}>
-                <div className="reservation-interventions__fields">
-                  <label>
-                    Intervenant
-                    <select required value={workerId} onChange={(event) => {
-                      setSelectedWorker(event.target.value);
-                      setFeedback(undefined);
-                    }}>
-                      <option value="" disabled>Choisir une personne</option>
-                      {data.workers.map((worker) => <option key={worker.id} value={worker.id}>{worker.name}</option>)}
-                    </select>
-                  </label>
-                  <label>
-                    Date
-                    <input type="date" required value={workedOn} onChange={(event) => {
-                      setSelectedDate(event.target.value);
-                      setFeedback(undefined);
-                    }} />
-                  </label>
-                </div>
+                <InterventionDetailsFields
+                  workers={data.workers}
+                  workerId={workerId}
+                  workedOn={workedOn}
+                  onWorkerChange={(value) => { setSelectedWorker(value); setFeedback(undefined); }}
+                  onDateChange={(value) => { setSelectedDate(value); setFeedback(undefined); }}
+                />
                 <DurationControl minutes={minutes} onChange={(value) => {
                   setMinutes(value);
                   setFeedback(undefined);
@@ -292,7 +330,7 @@ export default function ReservationInterventions({
                       ariaLabel={`Actions pour l’intervention de ${entry.person_name}`}
                       disabled={waiting}
                       items={[
-                        { id: "edit", label: "Modifier la durée", icon: "edit", onSelect: () => openRowAction("edit", entry) },
+                        { id: "edit", label: "Modifier l’intervention", icon: "edit", onSelect: () => openRowAction("edit", entry) },
                         { id: "delete", label: "Supprimer l’intervention", icon: "trash", danger: true, onSelect: () => openRowAction("delete", entry) },
                       ]}
                     />
@@ -311,11 +349,25 @@ export default function ReservationInterventions({
                     }}
                   >
                     <h4 id={`${id}-row-action`} ref={actionHeading} tabIndex={-1}>
-                      {rowAction.kind === "edit" ? "Modifier la durée" : "Supprimer cette intervention ?"}
+                      {rowAction.kind === "edit" ? "Modifier l’intervention" : "Supprimer cette intervention ?"}
                     </h4>
                     <fieldset disabled={waiting}>
                       {rowAction.kind === "edit" ? (
-                        <DurationControl minutes={editMinutes} minimum={rowAction.entry.minutes % quarterHour ? 1 : quarterHour} onChange={setEditMinutes} />
+                        <>
+                          <InterventionDetailsFields
+                            workers={data.workers}
+                            workerId={rowAction.draft.workerId}
+                            workedOn={rowAction.draft.worked_on}
+                            originalWorker={{ id: rowAction.entry.worker_id ?? "", name: rowAction.entry.person_name }}
+                            onWorkerChange={(workerId) => updateEditDraft({ workerId })}
+                            onDateChange={(worked_on) => updateEditDraft({ worked_on })}
+                          />
+                          <DurationControl
+                            minutes={rowAction.draft.minutes}
+                            minimum={rowAction.entry.minutes % quarterHour ? 1 : quarterHour}
+                            onChange={(minutes) => updateEditDraft({ minutes })}
+                          />
+                        </>
                       ) : (
                         <p>Cette saisie de {formatWorkMinutes(rowAction.entry.minutes)} sera retirée du suivi des heures.</p>
                       )}
@@ -323,8 +375,8 @@ export default function ReservationInterventions({
                       <div className="reservation-interventions__editor-actions">
                         <button type="button" className="secondary" onClick={closeRowAction}>Annuler</button>
                         {rowAction.kind === "edit" ? (
-                          <button type="submit" disabled={editMinutes === rowAction.entry.minutes}>
-                            {pending === "edit" ? "Enregistrement…" : "Enregistrer la durée"}
+                          <button type="submit" disabled={!rowAction.draft.worked_on || !Object.keys(changedHours(rowAction)).length}>
+                            {pending === "edit" ? "Enregistrement…" : "Enregistrer la saisie"}
                           </button>
                         ) : (
                           <button type="submit" className="reservation-interventions__delete">

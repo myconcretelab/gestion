@@ -169,6 +169,8 @@ test("un intervenant est refusé sur les familles hors rôle et ne peut pas empr
   assert.equal(canActAsRequestedUser(worker, "/interventions", { userId: "user-2" }), false);
   assert.equal(canActAsRequestedUser(worker, "/intervenants/hours/worker-2", {}), false);
   assert.equal(canActAsRequestedUser(worker, "/intervenants/hours/worker-1", {}), true);
+  assert.equal(canActAsRequestedUser(worker, "/reservations/r1/interventions/h1", { workerId: "worker-2" }), false);
+  assert.equal(canActAsRequestedUser(worker, "/reservations/r1/interventions/h1", { worked_on: "2026-12-10" }), true);
   const readOnlyWorker = { ...worker, permissions: { ...worker.permissions, canWrite: false } };
   assert.equal(hasBusinessPermission(readOnlyWorker, "cleaning:execute"), true);
   assert.equal(hasBusinessPermission(readOnlyWorker, "actions:execute"), true);

@@ -10,11 +10,20 @@ const router = Router();
 const path = "/:id/interventions";
 const entryPath = `${path}/:entryId`;
 const versionSchema = z.object({ expected_updated_at: z.iso.datetime() });
-const changeSchema = versionSchema.extend({ minutes: z.number().int().min(1).max(MAX_WORK_MINUTES) });
+const workDate = z.string().refine(isValidWorkDate, "Date invalide.");
+const workerIdSchema = z.string().trim().min(1);
+const changeSchema = versionSchema.extend({
+  workerId: workerIdSchema.optional(),
+  worked_on: workDate.optional(),
+  minutes: z.number().int().min(1).max(MAX_WORK_MINUTES).optional(),
+}).refine(
+  (change) => change.workerId !== undefined || change.worked_on !== undefined || change.minutes !== undefined,
+  "Indiquez les champs à modifier.",
+);
 const createSchema = z.object({
   id: z.string().uuid(),
-  workerId: z.string().trim().min(1),
-  worked_on: z.string().refine(isValidWorkDate, "Date invalide."),
+  workerId: workerIdSchema,
+  worked_on: workDate,
   minutes: z.number().int().min(15).max(MAX_WORK_MINUTES).multipleOf(15),
 });
 
@@ -22,6 +31,17 @@ const allowedWorkerId = (user: AppUserSummary | undefined) =>
   !user || user.permissions.isOwner ? undefined : user.intervenantId;
 
 const isManualHours = (id: string) => !id.startsWith("action-task:");
+
+const findWorker = (id: string) => prisma.planningRelayWorker.findUnique({
+  where: { id },
+  select: {
+    id: true,
+    nom: true,
+    is_active: true,
+    organization_id: true,
+    app_user: { select: { display_name: true } },
+  },
+});
 
 const serializeHours = (entry: {
   id: string;
@@ -36,6 +56,7 @@ const serializeHours = (entry: {
   return {
     id: entry.id,
     kind: "hours",
+    worker_id: entry.intervenant_id,
     person_name: entry.intervenant_nom,
     date: entry.worked_on,
     minutes: entry.minutes,
@@ -128,10 +149,7 @@ router.post(path, async (req, res, next) => {
     const reservationId = req.params.id;
     const [reservation, worker] = await Promise.all([
       prisma.reservation.findUnique({ where: { id: reservationId }, select: { id: true } }),
-      prisma.planningRelayWorker.findUnique({
-        where: { id: payload.workerId },
-        select: { id: true, nom: true, is_active: true, app_user: { select: { display_name: true } } },
-      }),
+      findWorker(payload.workerId),
     ]);
     if (!reservation) return res.status(404).json({ error: "Réservation introuvable." });
     if (!worker) return res.status(404).json({ error: "Intervenant introuvable." });
@@ -180,11 +198,23 @@ const mutateHours: RequestHandler<{ id: string; entryId: string }> = async (req,
       return res.status(409).json({ error: "Corrigez la durée de cette intervention depuis la tâche associée." });
     }
 
-    const deleting = req.method === "DELETE";
-    const input = deleting
-      ? { ...versionSchema.parse(req.body), minutes: undefined }
-      : changeSchema.parse(req.body);
-    const data = input.minutes === undefined ? { deleted_at: new Date() } : { minutes: input.minutes };
+    const change = req.method === "PATCH" ? changeSchema.parse(req.body) : null;
+    const version = change ?? versionSchema.parse(req.body);
+    const worker = change?.workerId ? await findWorker(change.workerId) : null;
+    if (change?.workerId && !worker) {
+      return res.status(404).json({ error: "Intervenant introuvable." });
+    }
+    if (worker && !worker.is_active) {
+      return res.status(400).json({ error: "Choisissez un intervenant actif." });
+    }
+    const data: Prisma.IntervenantHourEntryUpdateInput = change ? {
+      minutes: change.minutes,
+      worked_on: change.worked_on,
+      ...(worker && {
+        intervenant: { connect: { id: worker.id, organization_id: worker.organization_id, is_active: true } },
+        intervenant_nom: worker.app_user?.display_name ?? worker.nom,
+      }),
+    } : { deleted_at: new Date() };
     const entry = await prisma.intervenantHourEntry.update({
       where: {
         id: entryId,
@@ -192,11 +222,11 @@ const mutateHours: RequestHandler<{ id: string; entryId: string }> = async (req,
         intervenant_id: workerId,
         paid_at: null,
         deleted_at: null,
-        updatedAt: new Date(input.expected_updated_at),
+        updatedAt: new Date(version.expected_updated_at),
       },
       data,
     });
-    if (deleting) return res.status(204).end();
+    if (!change) return res.status(204).end();
     return res.json(serializeHours(entry, user));
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
