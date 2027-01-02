@@ -5,7 +5,7 @@ import { createBookingCheckout, prepareBookingPayment } from "../modules/booking
 import { lockBookingGite, assertTransactionAvailability } from "../modules/bookingPayments/locking.js";
 import { localizeGite, resolveGiteLanguage } from "../services/giteTranslations.js";
 import { Router, type Request, type Response, type NextFunction } from "express";
-import { BOOKING_TERMS_VERSION, bookingTermsUrl, confirmGuestTermsBooking, guestBookingUrl, newGuestBookingCode } from "../modules/bookingPayments/guestBooking.js";
+import { BOOKING_ARRHES_REFUND_DAYS, BOOKING_TERMS_VERSION, bookingTermsUrl, confirmGuestTermsBooking, guestBookingUrl, newGuestBookingCode } from "../modules/bookingPayments/guestBooking.js";
 import { cents } from "../modules/bookingPayments/money.js";
 import { z } from "zod";
 import prisma from "../db/prisma.js";
@@ -204,7 +204,7 @@ router.get("/gites/:id/config", async (req, res, next) => {
       booking_contract_required: gite.booking_contract_required,
       booking_deposit_required: gite.booking_deposit_required,
       booking_terms: gite.booking_terms_enabled && !gite.booking_contract_required
-        ? { version: BOOKING_TERMS_VERSION, url: bookingTermsUrl() }
+        ? { version: BOOKING_TERMS_VERSION, url: bookingTermsUrl(), refund_days: BOOKING_ARRHES_REFUND_DAYS }
         : null,
       payments: { online: await bookingPaymentsEnabled(), mode: bookingStripePlatformConfig()?.mode ?? null },
     });

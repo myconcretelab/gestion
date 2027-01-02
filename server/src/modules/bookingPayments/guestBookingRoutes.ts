@@ -4,8 +4,8 @@ import prisma, { systemPrisma } from "../../db/prisma.js";
 import { runWithOrganization } from "../organizations/context.js";
 import { enforceRequestRateLimit, PUBLIC_API_THROTTLE_CONFIG, sendThrottleResponse } from "../../services/requestThrottle.js";
 import { hydrateBookingRequest } from "../../services/booked.js";
-import { acceptGuestBooking, bookingTermsUrl, guestBookingUrl, guestDepositReceived } from "./guestBooking.js";
-import { bookingPaymentsEnabled } from "./provider.js";
+import { BOOKING_ARRHES_REFUND_DAYS, acceptGuestBooking, bookingTermsUrl, guestBookingUrl, guestDepositReceived } from "./guestBooking.js";
+import { bookingPaymentsEnabled, bookingStripePlatformConfig } from "./provider.js";
 import { refreshPayment, startGuestDepositCheckout } from "./service.js";
 
 export const guestBookingRouter = Router();
@@ -82,10 +82,10 @@ guestBookingRouter.get("/:code", withGuest(async (code, _req, res) => {
   const paid = request.contract?.statut_paiement_arrhes === "recu" || guestDepositReceived(request) ||
     (request.payment?.status === "paid" && request.payment.paid_amount_cents >= amount && !request.payment.refunded_amount_cents);
   const base = guestBookingUrl(code);
-  const refundDeadline = new Date(request.date_entree.getTime() - 60 * 86_400_000);
+  const refundDeadline = new Date(request.date_entree.getTime() - BOOKING_ARRHES_REFUND_DAYS * 86_400_000);
   const conditions = request.guest_terms_version ? `
     <h2>Conditions de réservation</h2>
-    <p>Si des arrhes sont versées, elles sont remboursées si vous annulez au plus tard le <strong>${stayDay.format(refundDeadline)}</strong> (60 jours avant l’arrivée). Passé ce délai, elles sont conservées.</p>
+    <p>Si des arrhes sont versées, elles sont remboursées si vous annulez au plus tard le <strong>${stayDay.format(refundDeadline)}</strong> (${BOOKING_ARRHES_REFUND_DAYS} jours avant l’arrivée). Passé ce délai, elles sont conservées.</p>
     <p><a href="${escape(bookingTermsUrl(request.guest_terms_version))}" target="_blank" rel="noopener">Lire les conditions complètes</a></p>
     ${request.guest_terms_accepted_at ? '<p>Conditions acceptées.</p>' : active ? `
       <form method="post" action="${escape(base)}/accept">
@@ -101,11 +101,13 @@ guestBookingRouter.get("/:code", withGuest(async (code, _req, res) => {
   const cardAvailable = amount >= 50 && !paid && (active || confirmed) &&
     (!request.contract_required || Boolean(request.contract?.pdf_sent_path)) &&
     (!request.payment || ["pending", "expired"].includes(request.payment.status)) && await bookingPaymentsEnabled();
+  const testMode = cardAvailable && bookingStripePlatformConfig()?.mode === "test";
   const payment = amount > 0 && (active || confirmed || paid) ? `
     <h2 id="arrhes">Arrhes</h2>
     <p>${euro.format(amount / 100)} · ${paid ? "Reçues" : "À régler"}</p>
     ${!paid && (active || confirmed) ? `
       <p>Vous pouvez payer par chèque ou virement. Pour un virement, indiquez votre nom et la date d’arrivée.${request.gite.iban?.trim() ? `<br>IBAN ${escape(request.gite.iban)}<br>Titulaire ${escape(request.gite.titulaire)}` : ""}</p>
+      ${testMode ? "<p>Mode test Stripe · aucun paiement réel.</p>" : ""}
       ${cardAvailable ? `<form method="post" action="${escape(base)}/pay"><button>Payer les arrhes par carte</button></form>` : ""}` : ""}
     ${paid && !active && !confirmed ? "<p>Contactez le propriétaire pour le suivi du versement.</p>" : ""}` : "";
   const formattedTotal = request.contract

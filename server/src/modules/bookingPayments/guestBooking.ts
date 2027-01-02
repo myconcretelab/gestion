@@ -8,6 +8,7 @@ import { assertTransactionAvailability, lockBookingGite } from "./locking.js";
 import { bookingReservationData } from "./reservation.js";
 
 export const BOOKING_TERMS_VERSION = "2026-11-28";
+export const BOOKING_ARRHES_REFUND_DAYS = 60;
 
 export const bookingTermsUrl = (version = BOOKING_TERMS_VERSION) =>
   new URL(`/conditions-de-location/${version}.html`, env.APP_PUBLIC_URL).href;
