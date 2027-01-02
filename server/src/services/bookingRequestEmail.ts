@@ -1,3 +1,4 @@
+import { guestBookingUrl } from "../modules/bookingPayments/guestBooking.js";
 import { buildBookingManagementAction as ownerBookingAction } from "./bookingManagementLinks.js";
 import {
   buildBookingRequestOptionsTemplateValues,
@@ -39,6 +40,13 @@ export type BookingPaymentEmailInfo = {
 export type BookingRequestEmailPayload = {
   id: string;
   approved_reservation_id?: string | null;
+  guest_url?: string;
+  guest_code?: string | null;
+  guest_terms_version?: string | null;
+  guest_terms_accepted_at?: Date | null;
+  required_deposit_cents?: number;
+  offline_deposit_at?: Date | null;
+  guest_contract_arrhes_due?: number;
   hote_nom: string;
   telephone?: string | null;
   email?: string | null;
@@ -218,7 +226,11 @@ const buildApprovedTemplateValues = (
       decisionNote: context?.decisionNote?.trim() || "",
       paymentSummary: paymentSummary(context?.payment, context?.audience),
       stayPaymentInstruction: !context?.payment
-        ? "Ce montant sera à régler sur place."
+        ? payload.guest_contract_arrhes_due
+          ? `Les arrhes de ${formatPrice(payload.guest_contract_arrhes_due)} restent à régler. Les moyens de règlement figurent sur votre page de réservation.`
+          : payload.offline_deposit_at && payload.required_deposit_cents
+            ? `Les arrhes de ${formatPrice(payload.required_deposit_cents / 100)} ont été reçues. Le solde restant est de ${formatPrice(Math.max(0, payload.pricing_snapshot.total_global - payload.required_deposit_cents / 100))}.`
+            : "Ce montant sera à régler sur place."
         : context.payment.status === "requires_review"
           ? "Le règlement nécessite une vérification."
           : context.payment.refunded_amount_cents > 0
@@ -334,6 +346,17 @@ export const buildBookingEmailMessage = (
   let text =
     context?.customMessage?.body?.replace(/\r\n/g, "\n").trim() ||
     renderBodyLines(template.bodyLines, values);
+  if (audience === "client" && type === "bookingRequestReceived" && payload.guest_terms_version) {
+    const nextStep = payload.guest_terms_accepted_at
+      ? "Vos conditions sont acceptées. Retrouvez les modalités de règlement des arrhes sur votre page de réservation."
+      : "Ouvrez votre réservation pour consulter et accepter les conditions." +
+        (payload.required_deposit_cents ? " La réception des arrhes est aussi nécessaire pour confirmer." : "");
+    text = [
+      values.greeting,
+      `Les dates de votre séjour sont en option jusqu’au ${formatDateTimeFr(payload.hold_expires_at)}.`,
+      nextStep,
+    ].join("\n\n");
+  }
   // Financial facts remain present when an older customized confirmation omits the new variables.
   if (
     context?.payment &&
@@ -369,13 +392,14 @@ export const buildBookingEmailMessage = (
   };
   // Internal navigation belongs only in the owner's copy, never the guest receipt
   // or the public confirmation page (which uses the same message builder).
+  const guestUrl = payload.guest_url || (payload.guest_code ? guestBookingUrl(payload.guest_code) : undefined);
   const action =
     audience === "owner"
       ? ownerBookingAction(
           payload,
           context?.reservationId || payload.approved_reservation_id,
         )
-      : undefined;
+      : guestUrl ? { label: "Voir ma réservation", url: guestUrl } : undefined;
   return {
     recipient:
       context?.customMessage?.recipient?.trim() || payload.email?.trim() || "",
@@ -546,7 +570,7 @@ export const sendBookingPaymentEmails = async (
   if (guest) recipients.set(guest, "client");
   const owner = context.payload.gite.email?.trim();
   if (owner && emailRule !== false && !useNotificationQueue) recipients.set(owner, "owner");
-  const reservationId = existingReservation ? payload.id : payload.approved_reservation_id;
+  const reservationId = payload.approved_reservation_id ?? (existingReservation && !payload.guest_url ? payload.id : undefined);
   const replyTo = resolveReplyTo(context.payload.gite.email);
   if (emailRule !== false && useNotificationQueue) {
     const message = buildBookingEmailMessage(type, context.payload, {

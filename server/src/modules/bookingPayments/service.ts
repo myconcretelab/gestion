@@ -1,3 +1,5 @@
+import type { BookingRequest } from "@prisma/client";
+import { bookingTermsUrl, confirmGuestTermsBooking, guestBookingConflict, guestBookingUrl } from "./guestBooking.js";
 import { runContractConfirmationJobBatch } from "./contractOptionNotifications.js";
 import { sendBookingPaymentEmails } from "../../services/bookingRequestEmail.js";
 import { env } from "../../config/env.js";
@@ -56,9 +58,10 @@ export const prepareBookingPayment = (
   quote: BookingQuote,
   purpose: "deposit" | "full",
   accountId?: string | null,
+  guestCode?: string,
 ) => {
   const { amount, total } = paymentAmounts(quote, purpose);
-  const token = crypto.randomBytes(32).toString("base64url");
+  const token = guestCode ?? crypto.randomBytes(32).toString("base64url");
   const expires = Math.floor(Date.now() / 1000) + 31 * 60;
   const tax =
     purpose === "full" ? cents(quote.tourist_tax_result?.host_amount ?? 0) : 0;
@@ -68,7 +71,7 @@ export const prepareBookingPayment = (
       organization_id: getOrganizationId(),
       stripe_mode: bookingStripePlatformConfig()?.mode ?? "test",
       stripe_account_id: accountId ?? null,
-      terms_required: true,
+      terms_required: !guestCode,
       purpose,
       amount_cents: amount,
       total_cents: total,
@@ -100,12 +103,10 @@ export const createBookingCheckout = async (
   const purpose = payment.purpose;
   const amount = payment.amount_cents;
   const expires = Math.floor(payment.expires_at.getTime() / 1000);
-  const termsUrl = payment.terms_required
-    ? new URL("/conditions-de-location/2026-11-28.html", env.APP_PUBLIC_URL)
-        .href
-    : null;
-  const resultUrl = (result: string) =>
-    `${config.returnUrl}#booked_payment=${encodeURIComponent(payment.id)}&token=${token}&result=${result}`;
+  const termsUrl = payment.terms_required ? bookingTermsUrl() : null;
+  const resultUrl = (result: string) => request.guest_code
+    ? guestBookingUrl(request.guest_code)
+    : `${config.returnUrl}#booked_payment=${encodeURIComponent(payment.id)}&token=${token}&result=${result}`;
   // Persist the intent first. A timed-out create call can still have created Checkout;
   // the same idempotency key is then used by reconciliation, never another charge.
   const session = await stripe.checkout.sessions.create(
@@ -156,6 +157,43 @@ export const createBookingCheckout = async (
   };
 };
 
+export const startGuestDepositCheckout = async (input: BookingRequest) => {
+  const { config, connected } = await getBookingStripe();
+  const code = input.guest_code;
+  if (!code) throw guestBookingConflict("Lien de séjour indisponible.");
+  await prisma.$transaction(async (tx) => {
+    await lockBookingGite(tx, input.gite_id);
+    const request = await tx.bookingRequest.findUniqueOrThrow({
+      where: { id: input.id },
+      include: { contract: true, payment: true },
+    });
+    const contract = request.contract;
+    const active = ["pending", "option"].includes(request.status) && request.hold_expires_at > new Date(Date.now() + 32 * 60_000);
+    const confirmed = request.status === "approved" && !!request.approved_reservation_id;
+    if (
+      request.guest_code !== code || (!active && !confirmed) ||
+      request.offline_deposit_at ||
+      (request.contract_required && (!contract?.pdf_sent_path || contract.statut_paiement_arrhes === "recu"))
+    ) throw guestBookingConflict("Les arrhes ne peuvent pas être réglées en ligne pour ce séjour.");
+
+    if (request.payment) {
+      if (request.payment.status === "pending" && request.payment.expires_at > new Date()) return;
+      if (request.payment.status !== "expired" || request.payment.paid_at) {
+        throw guestBookingConflict("Vérifiez le règlement en cours avant de réessayer.");
+      }
+      await tx.bookingPayment.delete({ where: { id: request.payment.id } });
+    }
+    const quote = hydrateBookingRequest(request).pricing_snapshot as BookingQuote;
+    const data = prepareBookingPayment({
+      ...quote,
+      arrhes_theoriques: contract ? Number(contract.arrhes_montant) : request.required_deposit_cents / 100,
+      total_global: contract ? Number(contract.arrhes_montant) + Number(contract.solde_montant) : quote.total_global,
+    }, "deposit", connected ? config.accountId : null, code).data;
+    await tx.bookingPayment.create({ data: { ...data, booking_request_id: request.id } });
+  });
+  return createBookingCheckout(input.id, code);
+};
+
 export const applyVerifiedSession = async (
   session: Stripe.Checkout.Session,
   accountId: string | null = null,
@@ -193,7 +231,7 @@ export const applyVerifiedSession = async (
           where: { id: payment.id, status: "pending" },
           data: { status: "expired", stripe_session_id: session.id },
         });
-        if (changed.count)
+        if (changed.count && !payment.booking_request!.guest_code)
           await tx.bookingRequest.updateMany({
             where: { id: payment.booking_request_id!, status: "pending" },
             data: { status: "expired", decided_at: new Date() },
@@ -214,6 +252,7 @@ export const applyVerifiedSession = async (
       include: { booking_request: true },
     });
     if (current.paid_at) return "duplicate";
+    if (current.stripe_session_id && current.stripe_session_id !== session.id) return "ignored";
     const request = current.booking_request;
     if (!request) return "ignored";
     let review =
@@ -221,11 +260,22 @@ export const applyVerifiedSession = async (
       session.amount_total !== current.amount_cents
         ? `Montant ou devise Stripe différent du devis : ${session.amount_total} centimes ${session.currency || "inconnue"}.`
         : null;
-    if (
-      !["pending", "expired"].includes(request.status) ||
-      request.approved_reservation_id
-    )
-      review = "La demande a déjà été traitée.";
+    const guest = Boolean(request.guest_code);
+    const confirmedGuest = guest && request.status === "approved" && Boolean(request.approved_reservation_id);
+    const activeGuest = guest && ["pending", "option"].includes(request.status) && request.hold_expires_at > new Date();
+    if (guest ? !confirmedGuest && !activeGuest : !["pending", "expired"].includes(request.status) || request.approved_reservation_id)
+      review = "La demande a déjà été traitée ou l’option a expiré.";
+    if (guest && request.offline_deposit_at)
+      review = "Un règlement par chèque ou virement figure déjà dans le dossier.";
+    if (guest && request.contract_required) {
+      const contract = await tx.contrat.findUnique({
+        where: { booking_request_id: request.id },
+        select: { statut_paiement_arrhes: true },
+      });
+      if (!contract || contract.statut_paiement_arrhes === "recu") {
+        review = "Le contrat ou son suivi de règlement a changé pendant le paiement.";
+      }
+    }
     const acceptedTerms = session.consent?.terms_of_service === "accepted";
     if (current.terms_required && !acceptedTerms)
       review ??=
@@ -233,7 +283,7 @@ export const applyVerifiedSession = async (
     if (current.refunded_amount_cents > 0)
       review =
         "Ce paiement a déjà fait l’objet d’un remboursement ; ne pas confirmer automatiquement.";
-    if (!review) {
+    if (!review && !confirmedGuest) {
       try {
         await assertTransactionAvailability(tx, request);
       } catch (error) {
@@ -243,7 +293,7 @@ export const applyVerifiedSession = async (
       }
     }
     const recordedAt = new Date();
-    await tx.bookingPayment.update({
+    const updatedPayment = await tx.bookingPayment.update({
       where: { id: current.id },
       data: {
         stripe_session_id: session.id,
@@ -256,6 +306,17 @@ export const applyVerifiedSession = async (
       },
     });
     if (review) return "requires_review";
+    if (guest) {
+      if (request.contract_required) {
+        await tx.contrat.updateMany({
+          where: { booking_request_id: request.id },
+          data: { statut_paiement_arrhes: "recu", date_paiement_arrhes: recordedAt, mode_paiement_arrhes: "Stripe" },
+        });
+        return "paid";
+      }
+      const updatedRequest = await confirmGuestTermsBooking(tx, { ...request, payment: updatedPayment });
+      return updatedRequest.status === "approved" ? "confirmed" : "paid";
+    }
     const reservation = await tx.reservation.create({
       data: bookingReservationData(request),
     });
@@ -322,8 +383,9 @@ export const deliverPaymentNotification = async (id: string) => {
     if (!payment.booking_request)
       throw new Error("Demande de paiement introuvable.");
     const request = hydrateBookingRequest(payment.booking_request);
-    await sendBookingPaymentEmails(request, payment);
-    await queueBookingPaymentSms(payment);
+    const guestUrl = payment.booking_request.guest_code ? guestBookingUrl(payment.booking_request.guest_code) : undefined;
+    await sendBookingPaymentEmails({ ...request, guest_url: guestUrl }, payment, Boolean(guestUrl));
+    if (!guestUrl) await queueBookingPaymentSms(payment);
     await prisma.bookingPayment.update({
       where: { id },
       data: { notification_sent_at: new Date(), notification_lease_at: null },
@@ -391,7 +453,7 @@ export const refreshPayment = async (id: string) => {
         });
         if (payment.booking_request_id)
           await tx.bookingRequest.updateMany({
-            where: { id: payment.booking_request_id!, status: "pending" },
+            where: { id: payment.booking_request_id!, status: "pending", guest_code: null },
             data: { status: "expired" },
           });
       });

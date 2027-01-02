@@ -1,9 +1,12 @@
+import { prepareGuestContract, sendGuestContract } from "./contracts.js";
 import { blockingGiteWhere } from "../services/giteAvailabilityLinks.js";
 import { bookingStripePlatformConfig, bookingPaymentsEnabled, getBookingStripe } from "../modules/bookingPayments/provider.js";
 import { createBookingCheckout, prepareBookingPayment } from "../modules/bookingPayments/service.js";
 import { lockBookingGite, assertTransactionAvailability } from "../modules/bookingPayments/locking.js";
 import { localizeGite, resolveGiteLanguage } from "../services/giteTranslations.js";
-import { Router } from "express";
+import { Router, type Request, type Response, type NextFunction } from "express";
+import { BOOKING_TERMS_VERSION, bookingTermsUrl, confirmGuestTermsBooking, guestBookingUrl, newGuestBookingCode } from "../modules/bookingPayments/guestBooking.js";
+import { cents } from "../modules/bookingPayments/money.js";
 import { z } from "zod";
 import prisma from "../db/prisma.js";
 import { optionsSchema } from "./shared/rentalDocument.js";
@@ -16,6 +19,7 @@ import {
   expireStaleBookingRequests,
   formatBookedDateInput,
   getBookingRequestHoldExpiresAt,
+  getBookingOptionDeadline,
   hydrateBookingRequest,
   hydrateSeasonRate,
   loadBookedConflicts,
@@ -51,6 +55,7 @@ const quoteSchema = z.object({
 
 const bookingRequestCreateSchema = quoteSchema.extend({
   payment_choice: z.enum(["manual", "deposit", "full"]).default("manual"),
+  accepted_terms_version: z.string().optional(),
   gite_id: z.string().trim().min(1),
   hote_nom: z.string().trim().min(1),
   telephone: z.preprocess(emptyStringToNull, z.string().trim().nullable()).optional(),
@@ -86,6 +91,8 @@ const loadPublicGite = async (giteId: string) =>
       email: true,
       arrhes_taux_defaut: true,
       booking_contract_required: true,
+      booking_terms_enabled: true,
+      booking_deposit_required: true,
       prix_nuit_liste: true,
       prix_nuit_basse_saison: true,
       prix_nuit_haute_saison: true,
@@ -195,6 +202,10 @@ router.get("/gites/:id/config", async (req, res, next) => {
       taxe_sejour_par_personne_par_nuit: Number(gite.taxe_sejour_par_personne_par_nuit) || 0,
       arrhes_taux_defaut: Number(gite.arrhes_taux_defaut) || 0,
       booking_contract_required: gite.booking_contract_required,
+      booking_deposit_required: gite.booking_deposit_required,
+      booking_terms: gite.booking_terms_enabled && !gite.booking_contract_required
+        ? { version: BOOKING_TERMS_VERSION, url: bookingTermsUrl() }
+        : null,
       payments: { online: await bookingPaymentsEnabled(), mode: bookingStripePlatformConfig()?.mode ?? null },
     });
   } catch (error) {
@@ -431,67 +442,87 @@ router.post("/gites/:id/quote", async (req, res, next) => {
   }
 });
 
-router.post("/requests", async (req, res, next) => {
+const createBookingRequest = (telephone: boolean) => async (req: Request, res: Response, next: NextFunction) => {
   try {
     const payload = bookingRequestCreateSchema.parse(req.body ?? {});
     const gite = await loadPublicGite(payload.gite_id);
-    if (!gite) {
-      return res.status(404).json({ error: "Gîte introuvable." });
-    }
+    if (!gite) return res.status(404).json({ error: "Gîte introuvable." });
 
     const dateEntree = parseBookedDateInput(payload.date_entree, "date_entree");
     const dateSortie = parseBookedDateInput(payload.date_sortie, "date_sortie");
-
-    await assertBookedAvailability({
-      giteId: gite.id,
-      dateEntree,
-      dateSortie,
-    });
+    await assertBookedAvailability({ giteId: gite.id, dateEntree, dateSortie });
 
     const pricingSnapshot = await computeBookedQuote({
-      gite,
-      dateEntree,
-      dateSortie,
+      gite, dateEntree, dateSortie,
       nbAdultes: payload.nb_adultes,
       nbEnfants: payload.nb_enfants_2_17,
       options: payload.options,
     });
 
-    const online = payload.payment_choice !== "manual";
-    let paymentAccountId: string | null = null;
-    if (online) {
-      if (!payload.email) return res.status(400).json({ error: "Une adresse email est nécessaire pour le paiement." });
-      const merchant = await getBookingStripe();
-      paymentAccountId = merchant.connected ? merchant.config.accountId : null;
-
+    const contractRequired = gite.booking_contract_required;
+    const termsRequired = !contractRequired && gite.booking_terms_enabled;
+    const guestFlow = contractRequired || termsRequired;
+    const online = !telephone && !guestFlow && payload.payment_choice !== "manual";
+    if (telephone && (!guestFlow || !payload.email)) {
+      return res.status(400).json({ error: "Sélectionnez un gîte avec contrat ou conditions à cocher et renseignez l’adresse e-mail du voyageur." });
     }
-    const preparedPayment = online ? prepareBookingPayment(pricingSnapshot, payload.payment_choice as "deposit" | "full", paymentAccountId) : null;
-    const created = await prisma.$transaction(async tx => {
-      await lockBookingGite(tx, gite.id);
+    if (termsRequired && !telephone && payload.accepted_terms_version !== BOOKING_TERMS_VERSION) {
+      return res.status(400).json({ error: "Veuillez consulter et accepter les conditions de réservation." });
+    }
+    if ((online || guestFlow) && !payload.email) {
+      return res.status(400).json({ error: "Renseignez l’adresse e-mail du voyageur." });
+    }
+    let preparedPayment: ReturnType<typeof prepareBookingPayment> | null = null;
+    if (online) {
+      const merchant = await getBookingStripe();
+      preparedPayment = prepareBookingPayment(
+        pricingSnapshot,
+        payload.payment_choice as "deposit" | "full",
+        merchant.connected ? merchant.config.accountId : null,
+      );
+    }
+
+    const created = await prisma.$transaction(async (tx) => {
+      const current = await lockBookingGite(tx, gite.id);
+      if (
+        current.booking_contract_required !== gite.booking_contract_required ||
+        current.booking_terms_enabled !== gite.booking_terms_enabled ||
+        current.booking_deposit_required !== gite.booking_deposit_required
+      ) {
+        throw Object.assign(new Error("Le mode de validation de ce gîte a changé. Rechargez la page."), {
+          statusCode: 409, code: "booking_settings_changed",
+        });
+      }
       await assertTransactionAvailability(tx, { gite_id: gite.id, date_entree: dateEntree, date_sortie: dateSortie });
-      return tx.bookingRequest.create({
-      data: {
-        ...(preparedPayment ? { payment: { create: preparedPayment.data } } : {}),
-        gite_id: gite.id,
-        hote_nom: payload.hote_nom,
-        telephone: payload.telephone ?? null,
-        email: payload.email ?? null,
-        date_entree: dateEntree,
-        date_sortie: dateSortie,
-        nb_nuits: pricingSnapshot.nb_nuits,
-        nb_adultes: payload.nb_adultes,
-        nb_enfants_2_17: payload.nb_enfants_2_17,
-        options: encodeBookingRequestOptions({ ...payload.options, ...(pricingSnapshot.tourist_tax ? { tourist_tax: pricingSnapshot.tourist_tax } : {}) }),
-        message_client: payload.message_client ?? null,
-        pricing_snapshot: encodeBookingRequestPricingSnapshot(pricingSnapshot),
-        status: "pending",
-        contract_required: !online && gite.booking_contract_required,
-        hold_expires_at: online ? new Date(Date.now() + 34 * 60_000) : getBookingRequestHoldExpiresAt(),
-      },
-      include: {
-        gite: { select: { id: true, nom: true, email: true } },
-      },
+      const request = await tx.bookingRequest.create({
+        data: {
+          ...(preparedPayment ? { payment: { create: preparedPayment.data } } : {}),
+          gite_id: gite.id,
+          hote_nom: payload.hote_nom,
+          telephone: payload.telephone ?? null,
+          email: payload.email ?? null,
+          date_entree: dateEntree,
+          date_sortie: dateSortie,
+          nb_nuits: pricingSnapshot.nb_nuits,
+          nb_adultes: payload.nb_adultes,
+          nb_enfants_2_17: payload.nb_enfants_2_17,
+          options: encodeBookingRequestOptions({ ...payload.options, ...(pricingSnapshot.tourist_tax ? { tourist_tax: pricingSnapshot.tourist_tax } : {}) }),
+          message_client: payload.message_client ?? null,
+          pricing_snapshot: encodeBookingRequestPricingSnapshot(pricingSnapshot),
+          status: contractRequired ? "option" : "pending",
+          contract_required: contractRequired,
+          guest_code: guestFlow ? newGuestBookingCode() : null,
+          guest_terms_version: termsRequired ? BOOKING_TERMS_VERSION : null,
+          guest_terms_accepted_at: termsRequired && !telephone ? new Date() : null,
+          required_deposit_cents: termsRequired && gite.booking_deposit_required ? cents(pricingSnapshot.arrhes_theoriques) : 0,
+          hold_expires_at: contractRequired
+            ? getBookingOptionDeadline(dateEntree)
+            : online ? new Date(Date.now() + 34 * 60_000) : getBookingRequestHoldExpiresAt(),
+        },
+        include: { payment: true },
       });
+      const confirmed = await confirmGuestTermsBooking(tx, request);
+      return { ...request, ...confirmed };
     });
     if (online) {
       try {
@@ -503,26 +534,39 @@ router.post("/requests", async (req, res, next) => {
       }
     }
 
-    try {
-      await sendBookingRequestCreatedEmails({
-        ...hydrateBookingRequest(created),
-        gite: created.gite,
-      });
-    } catch (emailError) {
-      console.error("[booked] booking request email failed:", emailError);
+    const guestUrl = created.guest_code ? guestBookingUrl(created.guest_code) : undefined;
+    if (contractRequired) {
+      try {
+        const contract = await prepareGuestContract(created);
+        if (!telephone) await sendGuestContract(contract.id);
+      } catch (error) {
+        console.error("[booked] Contrat à reprendre dans Gestion", error instanceof Error ? error.name : "");
+      }
     }
+    if (created.status !== "approved" && !contractRequired) {
+      try {
+        await sendBookingRequestCreatedEmails({
+          ...hydrateBookingRequest(created),
+          guest_url: guestUrl,
+          gite,
+        });
+      } catch (emailError) {
+        console.error("[booked] booking request email failed:", emailError);
+      }
+    }
+    if (created.status !== "approved") await notifyBookingRequestCreated(hydrateBookingRequest(created));
 
-    await notifyBookingRequestCreated(hydrateBookingRequest(created));
-
-    return res.status(201).json(hydrateBookingRequest(created));
+    const { guest_code, payment, ...publicRequest } = created;
+    return res.status(201).json({ ...hydrateBookingRequest(publicRequest), guest_url: guestUrl });
   } catch (error) {
     const mapped = mapBookedError(error);
-    if (mapped) {
-      return res.status(mapped.status).json(mapped.body);
-    }
+    if (mapped) return res.status(mapped.status).json(mapped.body);
     next(error);
   }
-});
+};
+
+export const createTelephoneBooking = createBookingRequest(true);
+router.post("/requests", createBookingRequest(false));
 
 router.get("/gites/:id/conflicts", async (req, res, next) => {
   try {

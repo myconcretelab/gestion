@@ -1,3 +1,4 @@
+import { guestBookingRouter } from "./modules/bookingPayments/guestBookingRoutes.js";
 import { reservationPaymentLinksRouter, publicReservationPaymentRouter } from "./modules/bookingPayments/linkRoutes.js";
 import { bookingStripeWebhook, bookingPaymentRouter } from "./modules/bookingPayments/routes.js";
 import { stripeConnectRouter } from "./modules/bookingPayments/connectRoutes.js";
@@ -144,6 +145,7 @@ export const createApp = () => {
   );
 
   app.use("/p", publicReservationPaymentRouter);
+  app.use("/api/sejours", guestBookingRouter);
 
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true });

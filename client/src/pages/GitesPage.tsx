@@ -108,6 +108,8 @@ const emptyForm = {
   cheque_menage_montant_defaut: 0,
   arrhes_taux_defaut: 0.2,
   booking_contract_required: false,
+  booking_terms_enabled: false,
+  booking_deposit_required: false,
   electricity_price_per_kwh: 0,
   frais_gestion: {
     version: 1,
@@ -1663,6 +1665,8 @@ const giteFormFromRecord = (gite: Gite): FormState => ({
   cheque_menage_montant_defaut: gite.cheque_menage_montant_defaut ?? 0,
   arrhes_taux_defaut: gite.arrhes_taux_defaut ?? 0.2,
   booking_contract_required: gite.booking_contract_required ?? false,
+  booking_terms_enabled: gite.booking_terms_enabled ?? false,
+  booking_deposit_required: gite.booking_deposit_required ?? false,
   electricity_price_per_kwh: gite.electricity_price_per_kwh ?? 0,
   frais_gestion: normalizeExpenseManagement(gite.frais_gestion),
   prix_nuit_basse_saison: gite.prix_nuit_basse_saison ?? 0,
@@ -2329,6 +2333,8 @@ const GitesPage = () => {
         cheque_menage_montant_defaut: toNumberOrDefault(form.cheque_menage_montant_defaut),
         arrhes_taux_defaut: toNumberOrDefault(form.arrhes_taux_defaut, 0.2),
         booking_contract_required: form.booking_contract_required,
+        booking_terms_enabled: form.booking_terms_enabled,
+        booking_deposit_required: form.booking_deposit_required,
         electricity_price_per_kwh: toNumberOrDefault(form.electricity_price_per_kwh),
         frais_gestion: normalizeExpenseManagement(form.frais_gestion, expenseCategories),
         prix_nuit_basse_saison: toNumberOrDefault(form.prix_nuit_basse_saison),
@@ -4725,16 +4731,30 @@ const GitesPage = () => {
             </div>
           </div>
           <label className="field gite-details-dialog__booking-rule">
-            Confirmation des demandes sans paiement en ligne
+            Validation des réservations
+            <HelpPopover label="Validation des réservations">Le contrat signé confirme le séjour. Avec les conditions à cocher, la confirmation attend aussi les arrhes si elles sont obligatoires.</HelpPopover>
             <select
-              value={form.booking_contract_required ? "contract" : "direct"}
-              onChange={(event) => handleChange("booking_contract_required", event.target.value === "contract")}
+              value={form.booking_contract_required ? "contract" : form.booking_terms_enabled ? "terms" : "direct"}
+              onChange={(event) => {
+                handleChange("booking_contract_required", event.target.value === "contract");
+                handleChange("booking_terms_enabled", event.target.value === "terms");
+              }}
             >
-              <option value="direct">Confirmation directe</option>
+              <option value="direct">Approbation manuelle</option>
               <option value="contract">Après retour du contrat signé</option>
+              <option value="terms">Conditions à cocher</option>
             </select>
-            <small>S’applique aux demandes sans paiement en ligne encore en attente. Sur Stripe, le voyageur accepte les conditions générales au moment de payer.</small>
           </label>
+          {form.booking_terms_enabled && !form.booking_contract_required ? (
+            <label className="gite-details-dialog__booking-rule">
+              <input
+                type="checkbox"
+                checked={form.booking_deposit_required}
+                onChange={(event) => handleChange("booking_deposit_required", event.target.checked)}
+              />
+              {" "}Arrhes obligatoires pour confirmer
+            </label>
+          ) : null}
         </div>
 
               </fieldset>

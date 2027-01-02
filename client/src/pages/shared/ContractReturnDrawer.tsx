@@ -761,8 +761,7 @@ const ContractReturnDrawer = ({ open, contract, mode = "return", onClose, onUpda
               type="button"
               onClick={() => void submit(true)}
               disabled={saving || preparingSignedDocument || (optionExpired && !acceptExpired)
-                || !(contractReceived || signedDocumentSaved || pendingSignedDocument)
-                || (contract.arrhes_montant > 0 && !arrhesPaid)}
+                || !(contractReceived || signedDocumentSaved || pendingSignedDocument)}
             >
               Confirmer et prévenir le voyageur
             </button>

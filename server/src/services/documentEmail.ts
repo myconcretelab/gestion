@@ -36,6 +36,8 @@ export type ContractEmailDocument = BaseDocumentEmail & {
   arrhes_montant: number;
   arrhes_date_limite: string | Date;
   booking_option?: "pending" | "confirmed";
+  guest_url?: string;
+  guest_card_payment?: boolean;
   is_reminder?: boolean;
   contract_received?: boolean;
   statut_paiement_solde?: "non_regle" | "regle";
@@ -372,13 +374,23 @@ export const buildContractEmailMessage = (
   };
 
   const message = normalizeCustomEmailContent(options?.customMessage, fallback);
+  const linkLabel = "Voir ma réservation";
+  const text = contract.guest_url && !message.text.includes(contract.guest_url)
+    ? [
+        message.text,
+        linkLabel + "\n" + contract.guest_url,
+        ...(contract.guest_card_payment ? ["Payer les arrhes par carte\n" + contract.guest_url + "#arrhes"] : []),
+      ].join("\n\n")
+    : message.text;
   return {
     ...message,
+    text,
     html: renderEmailPresentation({
       subject: message.subject,
-      text: message.text,
+      text,
       branding: options?.branding || { name: giteName || "Votre séjour" },
       label: "Votre contrat de location",
+      action: contract.guest_url ? { label: linkLabel, url: contract.guest_url } : undefined,
       facts: [
         { label: "Gîte", value: giteName },
         { label: "Arrivée", value: formatLongDate(contract.date_debut) },

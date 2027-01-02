@@ -1,18 +1,16 @@
 # Réservations : paiement Stripe en test ou en réel
 
-Le client choisit, après ses coordonnées et options :
+## Validation selon le gîte
 
-- **Paiement sur place** : demande en attente et blocage initial de 24 h. Le mode par gîte détermine si l’approbation confirme le séjour ou ouvre une option en attendant le contrat.
-- **Arrhes par carte** : montant `arrhes_theoriques` du devis existant (taux du gîte sur l’hébergement). Les options restent comprises dans le total du séjour et le solde restant.
-- **Totalité par carte** : montant `total_global`, options et taxe collectée comprises.
+Dans la fiche du gîte, **Validation des réservations** détermine comment les demandes sont confirmées. La liste **Demandes de réservation** permet aussi de commencer un séjour par téléphone. Gestion vérifie les dates et calcule le prix avant de les mettre en option.
 
-Le serveur recalcule le devis. Aucune somme envoyée par le navigateur ne fixe le prix encaissé. Les coordonnées bancaires sont saisies chez Stripe Checkout ; elles ne transitent pas par WordPress ou Gestion.
+- **Conditions à cocher**. Sur le site, le voyageur valide les conditions dans le formulaire. Pour un séjour préparé par téléphone, il les valide depuis le lien reçu par e-mail. Si **Arrhes obligatoires pour confirmer** est coché et qu’un montant est dû, l’acceptation et la réception des arrhes sont toutes deux nécessaires. Dans Gestion, les boutons **Chèque reçu** et **Virement reçu** enregistrent le règlement du montant affiché.
+- **Après retour du contrat signé**. Gestion prépare le PDF lors de la mise en option. Une demande web reçoit le contrat par e-mail. Par téléphone, l’équipe peut vérifier et modifier le brouillon avant l’envoi. Le retour signé se traite depuis **Traiter le retour → Confirmer et prévenir le voyageur**. Les arrhes restent suivies séparément et peuvent être payées à partir de la page voyageur si Stripe est disponible.
+- **Approbation manuelle**. Le formulaire historique propose le règlement sur place ou, lorsque Stripe est configuré, les arrhes et la totalité par carte. Les demandes avec règlement sur place sont confirmées dans Gestion. Un paiement Stripe confirmé avec acceptation des conditions confirme le séjour.
 
-## Demandes confirmées après retour du contrat
+La page privée indique le prix, les dates, l’échéance de l’option et les étapes encore attendues. Un retour de contrat après échéance demande une vérification des disponibilités. Un règlement après expiration de l’option est signalé pour traitement dans Gestion.
 
-Dans la fiche du gîte, choisir **Après retour du contrat signé** pour les demandes sans paiement en ligne encore en attente, y compris celles reçues avant le changement de réglage. Une demande expirée reprend le réglage actuel si elle est réactivée. Dans **Demandes**, mettre les dates en option et vérifier son échéance. La durée proposée est de sept jours, au plus tard le jour de l’arrivée. Le contrat reprend les dates, les coordonnées disponibles, les options et le prix du séjour.
-
-Le calendrier distingue les options actives par un motif hachuré. Depuis la demande, on peut préparer le contrat, suivre les éléments reçus et ouvrir le courriel d’envoi ou de relance. Depuis **Traiter le retour**, enregistrer la signature et les arrhes prévues, puis choisir **Confirmer et prévenir le voyageur**. Un retour après l’échéance demande une vérification explicite des disponibilités.
+Le serveur recalcule le devis. Les coordonnées bancaires de la carte sont saisies chez Stripe Checkout.
 
 ## Configuration séparée
 
@@ -39,7 +37,7 @@ La page de retour doit charger le widget Booked. L’URL est imposée par la con
 
 `NODE_ENV=production` ne déclenche jamais à lui seul le mode réel. Un choix inconnu, une clé incompatible ou une configuration incomplète masque le paiement en ligne ; le parcours sur place avec approbation manuelle reste disponible. Le réel est refusé hors production et vers une page de retour locale. Le fournisseur vérifie aussi que la clé appartient au compte configuré et que l’organisme courant est autorisé.
 
-L’acceptation des CGV est obligatoire dans Checkout pour les arrhes ou la totalité du séjour, quel que soit le réglage de confirmation du gîte. Le lien de la case renvoie à la version publiée dans Gestion, sous `/conditions-de-location/2026-11-28.html` sur `APP_PUBLIC_URL`. La session Stripe conserve l’URL présentée au voyageur dans `booking_terms_url`.
+Avec le parcours historique de paiement sur le site, l’acceptation des CGV est obligatoire dans Checkout pour les arrhes ou la totalité du séjour. Avec les nouveaux parcours, l’acceptation est recueillie dans le formulaire ou sur la page du voyageur, ou matérialisée par le contrat signé. Le lien de la case renvoie à la version publiée dans Gestion, sous `/conditions-de-location/2026-11-28.html` sur `APP_PUBLIC_URL`. La session Stripe conserve l’URL présentée au voyageur dans `booking_terms_url`.
 
 Renseigner cette même URL dans les [informations publiques du compte Stripe](https://dashboard.stripe.com/settings/public). Vérifier en mode test que Checkout ouvre les bonnes CGV et exige de cocher la case avant le paiement. Les CGV acceptées et le paiement déclenchent la confirmation des nouvelles réservations par carte. Pour une nouvelle version des CGV, créer une page datée et conserver les versions déjà acceptées.
 
@@ -63,7 +61,7 @@ Checkout expire après environ 31 minutes ; les dates sont bloquées environ 34 
 
 Un verrou de base de données protège les allocations concurrentes du parcours Booked. La confirmation et la création de réservation se font dans la même transaction. Les notifications sont reprises en cas d’échec d’envoi ; elles peuvent exceptionnellement être répétées si le processus s’interrompt après l’envoi et avant son enregistrement.
 
-Une demande liée à un paiement est protégée contre les actions manuelles de modification, approbation, rejet ou réouverture. Les notes internes restent éditables. Une somme reçue après réattribution des dates ou avec un montant inattendu reste enregistrée avec un signalement **à vérifier** ; elle ne crée pas de seconde réservation. Les remboursements signalés par Stripe sont suivis sans annuler automatiquement le séjour. La gestion manuelle d’un remboursement se fait depuis Stripe.
+Une demande liée à un paiement est protégée contre les actions manuelles de modification, approbation, rejet ou réouverture. Le retour signé reste traité depuis le contrat correspondant. Les notes internes restent éditables. Une somme reçue après réattribution des dates ou avec un montant inattendu reste enregistrée avec un signalement **à vérifier** ; elle ne crée pas de seconde réservation. Les remboursements signalés par Stripe sont suivis sans annuler automatiquement le séjour. La gestion manuelle d’un remboursement se fait depuis Stripe.
 
 Le détail d’une demande et la fiche de réservation affichent les montants encaissés, la date du paiement et le solde. La fiche tient aussi compte d’un solde ensuite marqué réglé sur le contrat. Le contrat créé depuis cette réservation reprend les arrhes reçues et marque le solde réglé si le séjour est payé en entier. Un changement de dates ou de total du contrat est bloqué pour demander une vérification du paiement.
 

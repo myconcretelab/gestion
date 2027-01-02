@@ -260,6 +260,128 @@ test("Checkout affiche les mêmes CGV pour chaque gîte, quel que soit le régla
   }
 });
 
+test("Une option sans contrat confirme après acceptation et, si nécessaire, après réception des arrhes", async () => {
+  const guest = await import("../src/modules/bookingPayments/guestBooking.js");
+  const create = (required: number) => inOrg(() => {
+    const date = new Date(Date.UTC(2088, 0, ++sequence * 8));
+    return db.default.bookingRequest.create({ data: {
+      gite_id: "gite-payment-test",
+      hote_nom: "Voyageur de test",
+      date_entree: date,
+      date_sortie: new Date(+date + 4 * 86_400_000),
+      nb_nuits: 4,
+      nb_adultes: 2,
+      pricing_snapshot: JSON.stringify(quote),
+      hold_expires_at: new Date(Date.now() + 3_600_000),
+      guest_code: guest.newGuestBookingCode(),
+      guest_terms_version: guest.BOOKING_TERMS_VERSION,
+      required_deposit_cents: required,
+    } });
+  });
+
+  const noDeposit = await create(0);
+  await assert.rejects(inOrg(() => guest.acceptGuestBooking(noDeposit, "ancienne-version")), /conditions ont changé/);
+  const approved = await inOrg(() => guest.acceptGuestBooking(noDeposit, guest.BOOKING_TERMS_VERSION));
+  assert.equal(approved.status, "approved");
+  const repeated = await inOrg(() => guest.acceptGuestBooking(noDeposit, guest.BOOKING_TERMS_VERSION));
+  assert.equal(repeated.approved_reservation_id, approved.approved_reservation_id);
+
+  const termsFirst = await create(9_000);
+  assert.equal((await inOrg(() => guest.acceptGuestBooking(termsFirst, guest.BOOKING_TERMS_VERSION))).status, "pending");
+  const paidSecond = await inOrg(() => guest.recordGuestOfflineDeposit(termsFirst, "transfer"));
+  assert.equal(paidSecond.status, "approved");
+
+  const depositFirst = await create(9_000);
+  assert.equal((await inOrg(() => guest.recordGuestOfflineDeposit(depositFirst, "check"))).status, "pending");
+  const acceptedSecond = await inOrg(() => guest.acceptGuestBooking(depositFirst, guest.BOOKING_TERMS_VERSION));
+  assert.equal(acceptedSecond.status, "approved");
+  const ledger = await inOrg(() => db.default.reservationRecordedPayment.findMany({
+    where: { reservation_id: acceptedSecond.approved_reservation_id! },
+  }));
+  assert.equal(ledger.length, 1);
+  assert.equal(ledger[0].amount_cents, 9_000);
+
+  const expired = await create(0);
+  await inOrg(() => db.default.bookingRequest.update({ where: { id: expired.id }, data: { hold_expires_at: new Date(0) } }));
+  await assert.rejects(inOrg(() => guest.acceptGuestBooking(expired, guest.BOOKING_TERMS_VERSION)), /option a expiré/);
+});
+
+test("Le lien voyageur recueille le consentement et Stripe seul ne confirme pas une option avec contrat", async () => {
+  const guest = await import("../src/modules/bookingPayments/guestBooking.js");
+  const { guestBookingRouter } = await import("../src/modules/bookingPayments/guestBookingRoutes.js");
+  const { request } = await fixture();
+  const code = guest.newGuestBookingCode();
+  await inOrg(() => db.default.bookingRequest.update({
+    where: { id: request.id },
+    data: { guest_code: code, guest_terms_version: guest.BOOKING_TERMS_VERSION },
+  }));
+  await inOrg(() => db.default.bookingPayment.delete({ where: { id: request.payment!.id } }));
+  const app = express();
+  app.use("/api/sejours", guestBookingRouter);
+  const server = app.listen(0);
+  const address = server.address() as import("node:net").AddressInfo;
+  const url = `http://localhost:${address.port}/api/sejours/${code}`;
+  try {
+    const page = await fetch(url);
+    assert.equal(page.status, 200);
+    assert.equal(page.headers.get("cache-control"), "no-store");
+    assert.match(await page.text(), /J’accepte les conditions/);
+    const submit = (origin: string) => fetch(url + "/accept", {
+      method: "POST",
+      redirect: "manual",
+      headers: { origin, "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ accepted: "yes", version: guest.BOOKING_TERMS_VERSION }),
+    });
+    assert.equal((await submit("https://autre-site.example.test")).status, 403);
+    assert.equal((await submit(new URL(guest.guestBookingUrl(code)).origin)).status, 303);
+    assert.match(await (await fetch(url)).text(), /Réservation confirmée/);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+
+  const contractOption = await fixture();
+  await inOrg(async () => {
+    await db.default.bookingRequest.update({
+      where: { id: contractOption.request.id },
+      data: { guest_code: guest.newGuestBookingCode(), status: "option", contract_required: true },
+    });
+    await db.default.bookingPayment.update({
+      where: { id: contractOption.request.payment!.id }, data: { terms_required: false },
+    });
+    await db.default.contrat.create({ data: {
+      gite_id: contractOption.request.gite_id,
+      booking_request_id: contractOption.request.id,
+      numero_contrat: "GUEST-PAY-031",
+      locataire_nom: "Voyageur test",
+      locataire_tel: "",
+      locataire_adresse: "",
+      date_debut: contractOption.request.date_entree,
+      date_fin: contractOption.request.date_sortie,
+      heure_arrivee: "17:00",
+      heure_depart: "12:00",
+      nb_adultes: 2,
+      nb_enfants_2_17: 0,
+      options: "{}",
+      clauses: "{}",
+      nb_nuits: 4,
+      prix_par_nuit: 75,
+      arrhes_montant: 90,
+      arrhes_date_limite: contractOption.request.hold_expires_at,
+      solde_montant: 270,
+      caution_montant: 0,
+      cheque_menage_montant: 0,
+      pdf_path: "contract.pdf",
+    } });
+  });
+  const result = await inOrg(() => service.applyVerifiedSession({ ...contractOption.session, consent: null }));
+  assert.equal(result, "paid");
+  const stillPending = await inOrg(() => db.default.bookingRequest.findUniqueOrThrow({
+    where: { id: contractOption.request.id }, include: { contract: true },
+  }));
+  assert.equal(stillPending.approved_reservation_id, null);
+  assert.equal(stillPending.contract?.statut_paiement_arrhes, "recu");
+});
+
 test("Stripe confirme uniquement une nouvelle session qui atteste l’acceptation des CGV", async () => {
   await inOrg(async () => {
     const withoutConsent = await fixture();
@@ -1704,8 +1826,6 @@ test("une ancienne demande reprend le mode du gîte puis conserve son option jus
     assert.equal((await post(`/contracts/${contract.id}/create-linked-reservation`)).status, 409);
     assert.equal((await post(confirmPath)).status, 409);
     assert.equal((await post(returnPath, { statut_reception_contrat: "recu" }, "PATCH")).status, 200);
-    assert.equal((await post(confirmPath)).status, 409);
-    assert.equal((await post(returnPath, { statut_paiement_arrhes: "recu" }, "PATCH")).status, 200);
     const elapsedDay = new Date(Date.now() - 2 * 86_400_000);
     await inOrg(async () => {
       await db.default.bookingRequest.update({ where: { id: request.id }, data: { hold_expires_at: elapsedDay } });
@@ -1729,7 +1849,9 @@ test("une ancienne demande reprend le mode du gîte puis conserve son option jus
     await inOrg(() => db.default.reservation.delete({ where: { id: overlapping.id } }));
     const confirmed = await post(confirmPath, { accept_expired: true });
     assert.equal(confirmed.status, 200);
-    const reservationId = (await confirmed.json()).reservation_id;
+    const confirmedContract = await confirmed.json();
+    assert.equal(confirmedContract.statut_paiement_arrhes, "non_recu");
+    const reservationId = confirmedContract.reservation_id;
     assert.ok(reservationId);
     assert.equal((await (await post(confirmPath)).json()).reservation_id, reservationId);
     assert.deepEqual(await (await fetch(base + emailStatusPath)).json(), { status: "pending" });

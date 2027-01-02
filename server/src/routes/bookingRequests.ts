@@ -1,3 +1,5 @@
+import { createTelephoneBooking } from "./booked.js";
+import { guestBookingUrl, guestBookingConflict, loadGuestBookingValidation, recordGuestOfflineDeposit } from "../modules/bookingPayments/guestBooking.js";
 import { bookingReservationData } from "../modules/bookingPayments/reservation.js";
 import { lockBookingGite, assertTransactionAvailability } from "../modules/bookingPayments/locking.js";
 import { Prisma } from "@prisma/client";
@@ -136,9 +138,10 @@ const mapBookedError = (error: unknown) => {
 
 type BookingRequestWithDetails = Prisma.BookingRequestGetPayload<{ include: typeof bookingRequestInclude }>;
 
-const toBookingRequestPayload = (bookingRequest: BookingRequestWithDetails) => hydrateBookingRequest({
+const toBookingRequestPayload = ({ guest_code, ...bookingRequest }: BookingRequestWithDetails) => hydrateBookingRequest({
   ...bookingRequest,
-  contract_required: bookingRequest.status === "pending" && !bookingRequest.payment
+  guest_url: guest_code ? guestBookingUrl(guest_code) : undefined,
+  contract_required: !guest_code && bookingRequest.status === "pending" && !bookingRequest.payment
     ? Boolean(bookingRequest.gite.booking_contract_required)
     : bookingRequest.contract_required,
 });
@@ -149,11 +152,28 @@ const loadBookingRequest = async (id: string) =>
     include: bookingRequestInclude,
   });
 
+router.post("/telephone", createTelephoneBooking);
+
+router.post("/:id/guest-deposit", async (req, res, next) => {
+  try {
+    const { method } = z.object({ method: z.enum(["check", "transfer"]) }).parse(req.body);
+    const request = await loadBookingRequest(req.params.id);
+    if (!request) return res.status(404).json({ error: "Demande introuvable." });
+    await recordGuestOfflineDeposit(request, method);
+    return res.json(toBookingRequestPayload((await loadBookingRequest(request.id))!));
+  } catch (error) {
+    next(error);
+  }
+});
+
 router.use("/:id", async (req, res, next) => {
   if (!["POST", "PUT", "PATCH", "DELETE"].includes(req.method) || req.path === "/internal-note") return next();
   try {
-    const payment = await prisma.bookingPayment.findUnique({ where: { booking_request_id: req.params.id } });
-    if (payment) return res.status(409).json({ error: "Cette demande est liée à un paiement en ligne. Son suivi est automatique ; contactez le client avant toute modification.", code: "online_payment_locked" });
+    const request = await loadGuestBookingValidation(req.params.id);
+    if (request?.guest_terms_version && ["/approve", "/option", "/refresh", "/dates", "/options"].includes(req.path)) {
+      throw guestBookingConflict("Le voyageur doit valider la proposition depuis son lien de réservation.");
+    }
+    if (request?.payment) return res.status(409).json({ error: "Cette demande est liée à un paiement en ligne. Son suivi est automatique ; contactez le client avant toute modification.", code: "online_payment_locked" });
     next();
   } catch (error) { next(error); }
 });

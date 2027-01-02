@@ -52,6 +52,8 @@ export type Gite = {
   nom_avec_preposition?: string | null;
   prefixe_contrat: string;
   booking_contract_required?: boolean;
+  booking_terms_enabled?: boolean;
+  booking_deposit_required?: boolean;
   adresse_ligne1: string;
   adresse_ligne2?: string | null;
   public_slug?: string | null;
@@ -532,6 +534,11 @@ export type BookingPaymentSummary = {
  total_cents: number; refunded_amount_cents: number; paid_at?: string | null; terms_accepted_at?: string | null; review_reason?: string | null;
 };
 export type BookingRequest = {
+  guest_url?: string;
+  guest_terms_version?: string | null;
+  guest_terms_accepted_at?: string | null;
+  required_deposit_cents?: number;
+  offline_deposit_at?: string | null;
   contract_required?: boolean;
   contract?: Pick<Contrat, "id" | "numero_contrat" | "date_envoi_email" | "statut_reception_contrat" | "signed_document_path" | "statut_paiement_arrhes" | "arrhes_montant"> | null;
   payment?: BookingPaymentSummary | null;

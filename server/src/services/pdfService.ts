@@ -89,6 +89,7 @@ export type ContractRenderInput = {
   remise_montant: NumericLike;
   arrhes_montant: NumericLike;
   arrhes_date_limite: Date;
+  confirmationOnSignature?: boolean;
   statut_paiement_solde?: "non_regle" | "regle";
   statut_paiement_arrhes?: "non_recu" | "recu";
   date_paiement_arrhes?: Date | string | null;
@@ -612,6 +613,8 @@ const buildPaiementSurPlaceHtml = (params: {
 
 const buildReservationTermsHtml = (params: {
   emailContact: string;
+  confirmationOnSignature?: boolean;
+  hasDeposit: boolean;
   arrhesDateLimite: string;
   arrhesMontant: string;
   statutPaiementArrhes?: "non_recu" | "recu";
@@ -642,6 +645,18 @@ const buildReservationTermsHtml = (params: {
       <p>
         Au-delà de cette date et sans nouvelle de votre part cette proposition sera annulée et je disposerai de la location à ma convenance. Le présent contrat est établi en 2 exemplaires.
       </p>
+    `;
+  }
+
+  if (params.confirmationOnSignature) {
+    const payment = params.hasDeposit
+      ? `<p>Merci de régler les arrhes de ${params.arrhesMontant} au retour du contrat, par chèque ou virement.</p>`
+      : "";
+    return `
+      <p>Merci de retourner un exemplaire du contrat daté et signé avant le ${escapeHtml(params.arrhesDateLimite)}.
+      La réception du contrat signé confirme la réservation.</p>
+      ${payment}
+      <p>Après cette date, le logement pourra être proposé à d’autres voyageurs.</p>
     `;
   }
 
@@ -1155,6 +1170,8 @@ const buildContractHtml = async (params: {
     arrhesMontant: formatEuro(toNumber(params.contract.arrhes_montant)),
     arrhesDateLimite: formatDate(params.contract.arrhes_date_limite),
     reservationTermsHtml: buildReservationTermsHtml({
+      confirmationOnSignature: params.contract.confirmationOnSignature,
+      hasDeposit: toNumber(params.contract.arrhes_montant) > 0,
       emailContact: params.gite.email ?? "",
       arrhesDateLimite: formatDate(params.contract.arrhes_date_limite),
       arrhesMontant: formatEuro(toNumber(params.contract.arrhes_montant)),
@@ -1179,7 +1196,10 @@ const buildContractHtml = async (params: {
     clausesHtml: buildClausesHtml({ gite: params.gite, options, clauses }),
     lieuSignature: params.gite.adresse_ligne2 ?? params.gite.adresse_ligne1,
     dateSignature: formatDate(new Date()),
-    conditionsHtml,
+    conditionsHtml: params.contract.confirmationOnSignature ? conditionsHtml.replace(
+      /<p>La réservation deviendra effective[^<]+<\/p>/,
+      "<p>La réservation est confirmée à la réception du contrat signé dans le délai indiqué en première page. Les arrhes éventuellement prévues sont dues au retour du contrat.</p>",
+    ) : conditionsHtml,
   });
 };
 

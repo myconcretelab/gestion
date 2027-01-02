@@ -1,3 +1,7 @@
+import type { BookingRequest } from "@prisma/client";
+import { guestBookingUrl, loadGuestBookingValidation, loadGuestContractDefaults } from "../modules/bookingPayments/guestBooking.js";
+import { hydrateBookingRequest } from "../services/booked.js";
+import { bookingPaymentsEnabled } from "../modules/bookingPayments/provider.js";
 import { assertActiveContractOption, assertOptionContractTerms, confirmContractOption, loadContractOption, optionConflict, getContractConfirmationEmailStatus } from "../modules/bookingPayments/contractOption.js";
 import { notifyContractReceived } from "../services/ownerNotificationEvents.js";
 import { cleaningBillingSuffix } from "@contrats/shared";
@@ -28,7 +32,7 @@ import { SmtpConfigurationError, SmtpDeliveryError } from "../services/mailer.js
 import { getRemainingDueAmount, toNumber, round2 } from "../utils/money.js";
 import { getPdfPaths, getSentPdfPaths, getSignedContractPaths } from "../utils/paths.js";
 import { fromJsonString, encodeJsonField } from "../utils/jsonFields.js";
-import { recordUsageEvent } from "../modules/billing/service.js";
+import { assertCreationQuota, assertSubscriptionWriteAllowed, recordUsageEvent } from "../modules/billing/service.js";
 import { getOrganizationId } from "../services/organizationContext.js";
 import { registerGeneratedDocumentAsset } from "../modules/documents/storage.js";
 import {
@@ -382,6 +386,7 @@ const toContractRenderInput = (contrat: any): ContractRenderInput => ({
   remise_montant: contrat.remise_montant,
   arrhes_montant: contrat.arrhes_montant,
   arrhes_date_limite: contrat.arrhes_date_limite,
+  confirmationOnSignature: Boolean(contrat.booking_request_id),
   statut_paiement_solde: contrat.statut_paiement_solde ?? "non_regle",
   statut_paiement_arrhes: contrat.statut_paiement_arrhes ?? "non_recu",
   date_paiement_arrhes: contrat.date_paiement_arrhes ?? null,
@@ -734,180 +739,212 @@ router.get("/:id", async (req, res, next) => {
   }
 });
 
+const createContractDocument = async (input: unknown) => {
+  const data = contractSchema.parse(input);
+  const gite = await prisma.gite.findUnique({ where: { id: data.gite_id } });
+  if (!gite) throw Object.assign(new Error("Gîte introuvable"), { statusCode: 404 });
+  const occupancyError = validateDocumentOccupancy({
+    gite,
+    nbAdultes: data.nb_adultes,
+    nbEnfants: data.nb_enfants_2_17,
+  });
+  if (occupancyError) throw occupancyError;
+  if (data.reservation_id) {
+    const reservation = await prisma.reservation.findUnique({
+      where: { id: data.reservation_id },
+      select: { id: true, gite_id: true },
+    });
+    if (!reservation) throw Object.assign(new Error("Réservation introuvable."), { statusCode: 404 });
+    if (reservation.gite_id && reservation.gite_id !== data.gite_id) {
+      throw Object.assign(new Error("La réservation sélectionnée est rattachée à un autre gîte."), { statusCode: 400 });
+    }
+  }
+
+  const dateDebut = parseDate(data.date_debut);
+  const dateFin = parseDate(data.date_fin);
+  ensureValidDate(dateDebut, "date_debut");
+  ensureValidDate(dateFin, "date_fin");
+  if (dateFin <= dateDebut) {
+    throw Object.assign(new Error("La date de fin doit être postérieure à la date de début."), { statusCode: 400 });
+  }
+
+  const bookingOption = data.booking_request_id ? await loadContractOption(data.booking_request_id) : null;
+  if (!bookingOption && !data.locataire_tel.trim()) {
+    throw Object.assign(new Error("Le téléphone du locataire est requis."), { statusCode: 400 });
+  }
+  if (bookingOption) {
+    assertActiveContractOption(bookingOption);
+    assertOptionContractTerms(bookingOption, {
+      giteId: data.gite_id, dateDebut, dateFin, deadline: parseDate(data.arrhes_date_limite),
+    });
+    if (data.reservation_id) throw optionConflict("La réservation est créée lors de la confirmation de l’option.");
+  }
+
+  const options = normalizeOptions(data.options as OptionsInput, gite);
+
+  const totalsPre = computeTotals({
+    dateDebut,
+    dateFin,
+    prixParNuit: data.prix_par_nuit,
+    remiseMontant: data.remise_montant ?? 0,
+    nbAdultes: data.nb_adultes,
+    nbEnfants: data.nb_enfants_2_17,
+    arrhesMontant: data.arrhes_montant ?? 0,
+    options,
+    gite,
+  });
+
+  const arrhesRate =
+    gite.arrhes_taux_defaut !== undefined && gite.arrhes_taux_defaut !== null
+      ? toNumber(gite.arrhes_taux_defaut)
+      : env.DEFAULT_ARRHES_RATE;
+  const arrhesMontant =
+    data.arrhes_montant !== undefined ? data.arrhes_montant : round2(totalsPre.totalSansOptions * arrhesRate);
+
+  const totals = computeTotals({
+    dateDebut,
+    dateFin,
+    prixParNuit: data.prix_par_nuit,
+    remiseMontant: data.remise_montant ?? 0,
+    nbAdultes: data.nb_adultes,
+    nbEnfants: data.nb_enfants_2_17,
+    arrhesMontant,
+    options,
+    gite,
+  });
+  const arrhesTracking = resolveArrhesTracking({
+    statutPaiementArrhes: data.statut_paiement_arrhes ?? "non_recu",
+    datePaiementArrhes: data.date_paiement_arrhes,
+    modePaiementArrhes: data.mode_paiement_arrhes,
+  });
+
+  assertTouristTaxReady(totals);
+
+  const stripeTracking = await contractStripeTracking(data.reservation_id, { giteId: data.gite_id, dateDebut, dateFin, total: totals.totalGlobal, arrhes: arrhesMontant });
+  const numeroContrat = await generateContractNumber(
+    data.gite_id,
+    gite.prefixe_contrat,
+    dateDebut.getFullYear()
+  );
+
+  const { relativePath: pdfRelativePath, absolutePath: pdfAbsolutePath } = getPdfPaths(
+    numeroContrat,
+    dateDebut
+  );
+
+  const reservationId = bookingOption ? null : await syncReservationFromDocument({
+    explicitReservationId: data.reservation_id ?? null,
+    giteId: data.gite_id,
+    locataireNom: data.locataire_nom,
+    locataireAdresse: data.locataire_adresse,
+    locataireTel: data.locataire_tel,
+    locataireEmail: data.locataire_email ?? null,
+    dateDebut,
+    dateFin,
+    nbNuits: totals.nbNuits,
+    nbAdultes: data.nb_adultes,
+    nbEnfants: data.nb_enfants_2_17,
+    prixParNuit: data.prix_par_nuit,
+    prixTotal: totals.montantBase,
+    remiseMontant: data.remise_montant ?? 0,
+    options,
+    optionsTotal: totals.optionsTotal,
+  });
+
+  let contrat = await prisma.contrat.create({
+    data: {
+      numero_contrat: numeroContrat,
+      gite_id: data.gite_id,
+      locataire_nom: data.locataire_nom,
+      locataire_adresse: data.locataire_adresse,
+      locataire_tel: data.locataire_tel,
+      locataire_email: data.locataire_email ?? null,
+      nb_adultes: data.nb_adultes,
+      nb_enfants_2_17: data.nb_enfants_2_17,
+      date_debut: dateDebut,
+      heure_arrivee: data.heure_arrivee,
+      date_fin: dateFin,
+      heure_depart: data.heure_depart,
+      nb_nuits: totals.nbNuits,
+      prix_par_nuit: data.prix_par_nuit,
+      remise_montant: data.remise_montant ?? 0,
+      taxe_sejour_calculee: totals.taxeSejourCalculee,
+      options: encodeJsonField(options),
+      arrhes_montant: arrhesMontant,
+      arrhes_date_limite: parseDate(data.arrhes_date_limite),
+      solde_montant: totals.solde,
+      caution_montant: data.caution_montant,
+      cheque_menage_montant: data.cheque_menage_montant,
+      afficher_caution_phrase: data.afficher_caution_phrase ?? true,
+      afficher_cheque_menage_phrase: data.afficher_cheque_menage_phrase ?? true,
+      clauses: encodeJsonField(data.clauses ?? {}),
+      pdf_path: pdfRelativePath,
+      date_envoi_email: null,
+      statut_reception_contrat: data.statut_reception_contrat ?? "non_recu",
+      date_reception_contrat: parseOptionalTrackedDate(data.date_reception_contrat, "date_reception_contrat") ?? null,
+      statut_paiement_arrhes: arrhesTracking.statut_paiement_arrhes,
+      date_paiement_arrhes: arrhesTracking.date_paiement_arrhes,
+      mode_paiement_arrhes: arrhesTracking.mode_paiement_arrhes,
+      notes: data.notes ?? null,
+      reservation_id: reservationId,
+      booking_request_id: bookingOption?.id,
+      ...stripeTracking,
+    },
+    include: { gite: true },
+  });
+
+  if (reservationId && await isManagedReservation(reservationId)) {
+    await syncManagedContractPayments(reservationId);
+    contrat = (await getContractPaymentContext(contrat.id))!;
+  }
+  const contractForPdf = toContractRenderInput(contrat);
+  await generateContractPdf({
+    contract: contractForPdf,
+    gite,
+    totals,
+    outputPath: pdfAbsolutePath,
+  });
+  await registerGeneratedDocumentAsset({ organizationId: getOrganizationId(), storageKey: `contracts/${contrat.id}.pdf`, absolutePath: pdfAbsolutePath, legacyPath: pdfRelativePath });
+  await recordUsageEvent({ organizationId: getOrganizationId(), metricKey: "documents_generated", idempotencyKey: `contract:${contrat.id}:generated`, source: "contract_pdf", metadata: { documentType: "contract" } });
+
+  return contrat;
+};
+
+
 router.post("/", async (req, res, next) => {
   try {
-    const data = contractSchema.parse(req.body);
-    const gite = await prisma.gite.findUnique({ where: { id: data.gite_id } });
-    if (!gite) return res.status(404).json({ error: "Gîte introuvable" });
-    const occupancyError = validateDocumentOccupancy({
-      gite,
-      nbAdultes: data.nb_adultes,
-      nbEnfants: data.nb_enfants_2_17,
-    });
-    if (occupancyError) throw occupancyError;
-    if (data.reservation_id) {
-      const reservation = await prisma.reservation.findUnique({
-        where: { id: data.reservation_id },
-        select: { id: true, gite_id: true },
-      });
-      if (!reservation) return res.status(404).json({ error: "Réservation introuvable." });
-      if (reservation.gite_id && reservation.gite_id !== data.gite_id) {
-        return res.status(400).json({ error: "La réservation sélectionnée est rattachée à un autre gîte." });
-      }
-    }
-
-    const dateDebut = parseDate(data.date_debut);
-    const dateFin = parseDate(data.date_fin);
-    ensureValidDate(dateDebut, "date_debut");
-    ensureValidDate(dateFin, "date_fin");
-    if (dateFin <= dateDebut) {
-      return res.status(400).json({ error: "La date de fin doit être postérieure à la date de début." });
-    }
-
-    const bookingOption = data.booking_request_id ? await loadContractOption(data.booking_request_id) : null;
-    if (!bookingOption && !data.locataire_tel.trim()) {
-      return res.status(400).json({ error: "Le téléphone du locataire est requis." });
-    }
-    if (bookingOption) {
-      assertActiveContractOption(bookingOption);
-      assertOptionContractTerms(bookingOption, {
-        giteId: data.gite_id, dateDebut, dateFin, deadline: parseDate(data.arrhes_date_limite),
-      });
-      if (data.reservation_id) throw optionConflict("La réservation est créée lors de la confirmation de l’option.");
-    }
-
-    const options = normalizeOptions(data.options as OptionsInput, gite);
-
-    const totalsPre = computeTotals({
-      dateDebut,
-      dateFin,
-      prixParNuit: data.prix_par_nuit,
-      remiseMontant: data.remise_montant ?? 0,
-      nbAdultes: data.nb_adultes,
-      nbEnfants: data.nb_enfants_2_17,
-      arrhesMontant: data.arrhes_montant ?? 0,
-      options,
-      gite,
-    });
-
-    const arrhesRate =
-      gite.arrhes_taux_defaut !== undefined && gite.arrhes_taux_defaut !== null
-        ? toNumber(gite.arrhes_taux_defaut)
-        : env.DEFAULT_ARRHES_RATE;
-    const arrhesMontant =
-      data.arrhes_montant !== undefined ? data.arrhes_montant : round2(totalsPre.totalSansOptions * arrhesRate);
-
-    const totals = computeTotals({
-      dateDebut,
-      dateFin,
-      prixParNuit: data.prix_par_nuit,
-      remiseMontant: data.remise_montant ?? 0,
-      nbAdultes: data.nb_adultes,
-      nbEnfants: data.nb_enfants_2_17,
-      arrhesMontant,
-      options,
-      gite,
-    });
-    const arrhesTracking = resolveArrhesTracking({
-      statutPaiementArrhes: data.statut_paiement_arrhes ?? "non_recu",
-      datePaiementArrhes: data.date_paiement_arrhes,
-      modePaiementArrhes: data.mode_paiement_arrhes,
-    });
-
-    assertTouristTaxReady(totals);
-
-    const stripeTracking = await contractStripeTracking(data.reservation_id, { giteId: data.gite_id, dateDebut, dateFin, total: totals.totalGlobal, arrhes: arrhesMontant });
-    const numeroContrat = await generateContractNumber(
-      data.gite_id,
-      gite.prefixe_contrat,
-      dateDebut.getFullYear()
-    );
-
-    const { relativePath: pdfRelativePath, absolutePath: pdfAbsolutePath } = getPdfPaths(
-      numeroContrat,
-      dateDebut
-    );
-
-    const reservationId = bookingOption ? null : await syncReservationFromDocument({
-      explicitReservationId: data.reservation_id ?? null,
-      giteId: data.gite_id,
-      locataireNom: data.locataire_nom,
-      locataireAdresse: data.locataire_adresse,
-      locataireTel: data.locataire_tel,
-      locataireEmail: data.locataire_email ?? null,
-      dateDebut,
-      dateFin,
-      nbNuits: totals.nbNuits,
-      nbAdultes: data.nb_adultes,
-      nbEnfants: data.nb_enfants_2_17,
-      prixParNuit: data.prix_par_nuit,
-      prixTotal: totals.montantBase,
-      remiseMontant: data.remise_montant ?? 0,
-      options,
-      optionsTotal: totals.optionsTotal,
-    });
-
-    let contrat = await prisma.contrat.create({
-      data: {
-        numero_contrat: numeroContrat,
-        gite_id: data.gite_id,
-        locataire_nom: data.locataire_nom,
-        locataire_adresse: data.locataire_adresse,
-        locataire_tel: data.locataire_tel,
-        locataire_email: data.locataire_email ?? null,
-        nb_adultes: data.nb_adultes,
-        nb_enfants_2_17: data.nb_enfants_2_17,
-        date_debut: dateDebut,
-        heure_arrivee: data.heure_arrivee,
-        date_fin: dateFin,
-        heure_depart: data.heure_depart,
-        nb_nuits: totals.nbNuits,
-        prix_par_nuit: data.prix_par_nuit,
-        remise_montant: data.remise_montant ?? 0,
-        taxe_sejour_calculee: totals.taxeSejourCalculee,
-        options: encodeJsonField(options),
-        arrhes_montant: arrhesMontant,
-        arrhes_date_limite: parseDate(data.arrhes_date_limite),
-        solde_montant: totals.solde,
-        caution_montant: data.caution_montant,
-        cheque_menage_montant: data.cheque_menage_montant,
-        afficher_caution_phrase: data.afficher_caution_phrase ?? true,
-        afficher_cheque_menage_phrase: data.afficher_cheque_menage_phrase ?? true,
-        clauses: encodeJsonField(data.clauses ?? {}),
-        pdf_path: pdfRelativePath,
-        date_envoi_email: null,
-        statut_reception_contrat: data.statut_reception_contrat ?? "non_recu",
-        date_reception_contrat: parseOptionalTrackedDate(data.date_reception_contrat, "date_reception_contrat") ?? null,
-        statut_paiement_arrhes: arrhesTracking.statut_paiement_arrhes,
-        date_paiement_arrhes: arrhesTracking.date_paiement_arrhes,
-        mode_paiement_arrhes: arrhesTracking.mode_paiement_arrhes,
-        notes: data.notes ?? null,
-        reservation_id: reservationId,
-        booking_request_id: bookingOption?.id,
-        ...stripeTracking,
-      },
-      include: { gite: true },
-    });
-
-    if (reservationId && await isManagedReservation(reservationId)) {
-      await syncManagedContractPayments(reservationId);
-      contrat = (await getContractPaymentContext(contrat.id))!;
-    }
-    const contractForPdf = toContractRenderInput(contrat);
-    await generateContractPdf({
-      contract: contractForPdf,
-      gite,
-      totals,
-      outputPath: pdfAbsolutePath,
-    });
-    await registerGeneratedDocumentAsset({ organizationId: getOrganizationId(), storageKey: `contracts/${contrat.id}.pdf`, absolutePath: pdfAbsolutePath, legacyPath: pdfRelativePath });
-    await recordUsageEvent({ organizationId: getOrganizationId(), metricKey: "documents_generated", idempotencyKey: `contract:${contrat.id}:generated`, source: "contract_pdf", metadata: { documentType: "contract" } });
-
-    res.status(201).json(hydrateContract(contrat));
-  } catch (err) {
-    next(err);
+    res.status(201).json(hydrateContract(await createContractDocument(req.body)));
+  } catch (error) {
+    next(error);
   }
 });
+
+export const prepareGuestContract = async (request: BookingRequest) => {
+  await assertSubscriptionWriteAllowed(request.organization_id);
+  await assertCreationQuota(request.organization_id, "documents_generated");
+  const gite = await loadGuestContractDefaults(request.gite_id);
+  const hydrated = hydrateBookingRequest(request);
+  const quote = hydrated.pricing_snapshot;
+  return createContractDocument({
+    booking_request_id: request.id,
+    gite_id: request.gite_id,
+    locataire_nom: request.hote_nom,
+    locataire_tel: request.telephone ?? "",
+    locataire_email: request.email,
+    date_debut: request.date_entree.toISOString().slice(0, 10),
+    date_fin: request.date_sortie.toISOString().slice(0, 10),
+    heure_arrivee: gite.heure_arrivee_defaut,
+    heure_depart: gite.heure_depart_defaut,
+    nb_adultes: request.nb_adultes,
+    nb_enfants_2_17: request.nb_enfants_2_17,
+    prix_par_nuit: quote.montant_hebergement / quote.nb_nuits,
+    arrhes_montant: quote.arrhes_theoriques,
+    arrhes_date_limite: request.hold_expires_at.toISOString().slice(0, 10),
+    caution_montant: Number(gite.caution_montant_defaut),
+    cheque_menage_montant: Number(gite.cheque_menage_montant_defaut),
+    options: hydrated.options,
+  });
+};
 
 router.put("/:id", async (req, res, next) => {
   try {
@@ -1095,48 +1132,56 @@ router.patch("/:id/email-sent", async (req, res, next) => {
   }
 });
 
+const deliverContract = async (
+  id: string,
+  emailDraft: z.infer<typeof sendEmailSchema>,
+  internalDocumentUrl?: string,
+) => {
+  const contrat = await getContractPaymentContext(id);
+  if (!contrat) throw new DocumentEmailError(404, "Contrat introuvable.");
+  const request = contrat.booking_request_id ? await loadContractOption(contrat.booking_request_id) : null;
+  if (request && !contrat.reservation_id) assertActiveContractOption(request);
+
+  let absolutePath = path.join(process.cwd(), contrat.pdf_path);
+  if (!isFrozenContract(contrat) && (await shouldRegeneratePdf(contrat, absolutePath))) {
+    absolutePath = (await regenerateStoredContractPdf(contrat)).pdfAbsolutePath;
+  }
+  const archive = await ensureSentContractArchive(contrat, absolutePath);
+  const guestUrl = request?.guest_code ? guestBookingUrl(request.guest_code) : undefined;
+  const cardAvailable = guestUrl && Number(contrat.arrhes_montant) >= 0.5 &&
+    contrat.statut_paiement_arrhes !== "recu" && await bookingPaymentsEnabled();
+
+  const emailDocument = {
+    ...toContractEmailDocument(contrat),
+    guest_url: guestUrl,
+    guest_card_payment: Boolean(cardAvailable),
+  };
+  await sendContractEmail(emailDocument, archive.sentPdfAbsolutePath, {
+    documentUrl: guestUrl ? guestUrl + "/contrat" : internalDocumentUrl,
+    deliveryMode: emailDraft.deliveryMode,
+    customMessage: emailDraft,
+  });
+  return prisma.contrat.update({
+    where: { id },
+    data: {
+      date_envoi_email: new Date(),
+      pdf_sent_path: archive.sentPdfRelativePath,
+      snapshot_json: archive.snapshotJson ?? contrat.snapshot_json ?? null,
+    },
+    include: { gite: true },
+  });
+};
+
+export const sendGuestContract = (id: string) => deliverContract(id, { deliveryMode: "attachment" });
+
 router.post("/:id/send-email", async (req, res, next) => {
   try {
     const emailDraft = sendEmailSchema.parse(req.body ?? {});
-    const contrat = await prisma.contrat.findUnique({
-      where: { id: req.params.id },
-      include: { gite: true },
-    });
-    if (!contrat) return res.status(404).json({ error: "Contrat introuvable" });
-
-    if (contrat.booking_request_id && !contrat.reservation_id) {
-      assertActiveContractOption(await loadContractOption(contrat.booking_request_id));
-    }
-
-    let absolutePath = path.join(process.cwd(), contrat.pdf_path);
-    if (!isFrozenContract(contrat) && (await shouldRegeneratePdf(contrat, absolutePath))) {
-      const regenerated = await regenerateStoredContractPdf(contrat);
-      absolutePath = regenerated.pdfAbsolutePath;
-    }
-
-    const archive = await ensureSentContractArchive(contrat, absolutePath);
-    absolutePath = archive.sentPdfAbsolutePath;
-
     const documentUrl = new URL(`/api/contracts/${req.params.id}/pdf`, `${req.protocol}://${req.get("host")}`).toString();
-    await sendContractEmail(toContractEmailDocument(contrat), absolutePath, {
-      documentUrl,
-      deliveryMode: emailDraft.deliveryMode,
-      customMessage: emailDraft,
-    });
-
-    const updated = await prisma.contrat.update({
-      where: { id: req.params.id },
-      data: {
-        date_envoi_email: new Date(),
-        pdf_sent_path: archive.sentPdfRelativePath,
-        snapshot_json: archive.snapshotJson ?? contrat.snapshot_json ?? null,
-      },
-      include: { gite: true },
-    });
-
+    const updated = await deliverContract(req.params.id, emailDraft, documentUrl);
     res.json(hydrateContract(updated));
-  } catch (err) {
-    return handleDocumentEmailError(err, res, next);
+  } catch (error) {
+    return handleDocumentEmailError(error, res, next);
   }
 });
 
@@ -1255,6 +1300,13 @@ router.patch("/:id/return-processing", async (req, res, next) => {
           ? existing.date_reception_contrat
           : explicitReceptionDate;
 
+    if (existing.booking_request_id && data.statut_paiement_arrhes === "recu" &&
+        existing.statut_paiement_arrhes !== "recu") {
+      const payment = (await loadGuestBookingValidation(existing.booking_request_id))?.payment;
+      if (payment && payment.status !== "expired") {
+        throw optionConflict("Vérifiez d’abord le paiement par carte associé au contrat.");
+      }
+    }
     const nextArrhesStatus = data.statut_paiement_arrhes ?? existing.statut_paiement_arrhes;
     const explicitArrhesDate =
       data.date_paiement_arrhes === undefined

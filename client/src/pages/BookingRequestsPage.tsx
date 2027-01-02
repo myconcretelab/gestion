@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useLocation, useSearchParams } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { apiFetch, isAbortError } from "../utils/api";
 import { formatDate } from "../utils/format";
 import type { BookingRequest, BookingRequestStatus, Gite } from "../utils/types";
@@ -28,6 +28,10 @@ const ChevronIcon = () => (
 
 const BookingRequestsPage = () => {
   const location = useLocation();
+  const navigate = useNavigate();
+  const [telephoneOpen, setTelephoneOpen] = useState(false);
+  const [telephoneSaving, setTelephoneSaving] = useState(false);
+  const [telephoneError, setTelephoneError] = useState<string | null>(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const [requests, setRequests] = useState<BookingRequest[]>([]);
   const [gites, setGites] = useState<Gite[]>([]);
@@ -112,6 +116,24 @@ const BookingRequestsPage = () => {
     });
   }, [hasActiveFilters, requests]);
 
+  const createTelephoneRequest = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    setTelephoneSaving(true);
+    setTelephoneError(null);
+    try {
+      const request = await apiFetch<BookingRequest>("/booking-requests/telephone", {
+        method: "POST",
+        json: Object.fromEntries(values),
+      });
+      navigate(`/demandes/${request.id}`);
+    } catch (failure) {
+      setTelephoneError(failure instanceof Error ? failure.message : "La réservation n’a pas pu être préparée.");
+    } finally {
+      setTelephoneSaving(false);
+    }
+  };
+
   const listingTarget = `${location.pathname}${location.search}`;
 
   return (
@@ -120,8 +142,11 @@ const BookingRequestsPage = () => {
         <div className="booking-requests-page__header">
           <div>
             <h1>Demandes de réservation</h1>
-            <p className="section-subtitle">Consultez et traitez les demandes reçues depuis le site.</p>
+            <p className="section-subtitle">Suivez les demandes du site et les réservations prises par téléphone.</p>
           </div>
+          <button type="button" aria-expanded={telephoneOpen} onClick={() => setTelephoneOpen(!telephoneOpen)}>
+            Réserver par téléphone
+          </button>
           <button
             type="button"
             className={`booking-requests-page__search-toggle${mobileSearchOpen ? " booking-requests-page__search-toggle--active" : ""}`}
@@ -134,6 +159,26 @@ const BookingRequestsPage = () => {
           </button>
         </div>
 
+        {telephoneOpen ? (
+          <form onSubmit={createTelephoneRequest} className="booking-requests-page__filters">
+            <label className="field">Gîte
+              <select name="gite_id" required defaultValue="">
+                <option value="" disabled>Choisir un gîte</option>
+                {gites.filter((gite) => gite.booking_contract_required || gite.booking_terms_enabled)
+                  .map((gite) => <option key={gite.id} value={gite.id}>{gite.nom}</option>)}
+              </select>
+            </label>
+            <label className="field">Arrivée<input type="date" name="date_entree" required /></label>
+            <label className="field">Départ<input type="date" name="date_sortie" required /></label>
+            <label className="field">Nom du voyageur<input name="hote_nom" autoComplete="name" required /></label>
+            <label className="field">E-mail<input type="email" name="email" autoComplete="email" required /></label>
+            <label className="field">Téléphone<input type="tel" name="telephone" autoComplete="tel" /></label>
+            <label className="field">Adultes<input type="number" name="nb_adultes" min="1" defaultValue="2" required /></label>
+            <label className="field">Enfants<input type="number" name="nb_enfants_2_17" min="0" defaultValue="0" required /></label>
+            {telephoneError ? <p className="note note--danger" role="alert">{telephoneError}</p> : null}
+            <button type="submit" disabled={telephoneSaving}>{telephoneSaving ? "Préparation…" : "Mettre les dates en option"}</button>
+          </form>
+        ) : null}
         <div className="booking-requests-page__filters">
           <label className="field">
             Statut

@@ -477,6 +477,8 @@ model Gite {
   nom_avec_preposition                String?
   prefixe_contrat                     String
   booking_contract_required           Boolean   @default(false)
+  booking_terms_enabled               Boolean   @default(false)
+  booking_deposit_required            Boolean   @default(false)
   adresse_ligne1                      String
   adresse_ligne2                      String?
   capacite_max                        Int
@@ -1906,6 +1908,12 @@ model BookingRequest {
   status                  String    @default("pending")
   hold_expires_at         DateTime
   contract_required       Boolean   @default(false)
+  guest_code              String?   @unique
+  guest_terms_version     String?
+  guest_terms_accepted_at DateTime?
+  required_deposit_cents  Int       @default(0)
+  offline_deposit_at      DateTime?
+  offline_deposit_method  String?
   decided_at              DateTime?
   decision_note           String?
   createdAt               DateTime  @default(now())

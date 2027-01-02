@@ -168,15 +168,6 @@ export const confirmContractOption = async (
     gite: contract.gite,
   });
   assertTouristTaxReady(totals);
-  if (
-    arrhesMontant > 0 &&
-    contract.statut_paiement_arrhes !== "recu"
-  ) {
-    throw optionConflict(
-      "Enregistrez les arrhes avant de confirmer la réservation.",
-    );
-  }
-
   const quote: BookingQuote = hydrateBookingRequest(request).pricing_snapshot;
   const { departTardif, ...optionsDetail } = totals.optionsDetail;
   const pricing = encodeBookingRequestPricingSnapshot({
@@ -237,11 +228,18 @@ export const confirmContractOption = async (
     include: { gite: true },
   });
 
+  await queueBookingConfirmation(tx, request, updatedRequest);
+  return updatedContract;
+};
+
+export const queueBookingConfirmation = async (
+  tx: TenantTransactionClient,
+  request: Pick<BookingRequest, "id" | "organization_id">,
+  contact: Pick<BookingRequest, "email" | "telephone">,
+) => {
   const notificationTypes = [CONTRACT_CONFIRMATION_OWNER_JOB];
-  if (updatedRequest.email)
-    notificationTypes.push(CONTRACT_CONFIRMATION_EMAIL_JOB);
-  if (updatedRequest.telephone)
-    notificationTypes.push(CONTRACT_CONFIRMATION_SMS_JOB);
+  if (contact.email) notificationTypes.push(CONTRACT_CONFIRMATION_EMAIL_JOB);
+  if (contact.telephone) notificationTypes.push(CONTRACT_CONFIRMATION_SMS_JOB);
   for (const type of notificationTypes) {
     await tx.organizationJob.create({
       data: {
@@ -252,5 +250,4 @@ export const confirmContractOption = async (
       },
     });
   }
-  return updatedContract;
 };

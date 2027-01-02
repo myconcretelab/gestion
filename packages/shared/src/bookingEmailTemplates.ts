@@ -78,13 +78,12 @@ export const buildContractOptionEmail = (params: {
   documentUrl: string;
 }) => {
   const stay = [params.giteName, "du " + params.arrival + " au " + params.departure].filter(Boolean).join(" ");
-  const missing = [
-    ...(!params.contractReceived ? ["nous retourner le contrat signé"] : []),
-    ...(params.arrhesDue ? ["régler les arrhes de " + params.arrhesDue] : []),
-  ];
-  const instructions = missing.length
-    ? "Pour confirmer votre réservation, merci de " + missing.join(" et de ") + " d’ici cette date."
-    : "Nous avons reçu les éléments nécessaires et reviendrons vers vous pour confirmer votre réservation.";
+  const instructions = params.contractReceived
+    ? "Nous avons reçu votre contrat signé."
+    : "Merci de nous retourner le contrat signé d’ici cette date. Sa réception confirmera votre réservation.";
+  const payment = params.arrhesDue
+    ? "Les arrhes de " + params.arrhesDue + " sont à régler au retour du contrat, par chèque ou virement."
+    : "";
   return {
     subject: params.confirmed ? "Copie de votre contrat de location"
       : params.reminder ? "Relance pour votre séjour en option" : "Vos dates sont en option · contrat de location",
@@ -95,6 +94,7 @@ export const buildContractOptionEmail = (params: {
             "Nous vous gardons les dates pour votre séjour " + stay + " jusqu’au " + params.deadline + " inclus.",
             instructions,
           ]),
+      ...(payment ? [payment] : []),
       params.documentUrl ? "Télécharger votre contrat\n" + params.documentUrl : "Vous trouverez le contrat en pièce jointe.",
       "À bientôt !",
     ].join("\n\n"),

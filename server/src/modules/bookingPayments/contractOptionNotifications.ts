@@ -30,17 +30,22 @@ const loadRequest = async (job: Parameters<OrganizationJobHandler>[0]) => {
     where: {
       id: requestId,
       status: "approved",
-      contract_required: true,
       approved_reservation_id: { not: null },
     },
-    include: { gite: true },
+    include: { gite: true, contract: true, payment: true },
   });
 };
 
 const email: OrganizationJobHandler = async (job) => {
   const request = await loadRequest(job);
   if (request?.email) {
-    await sendBookingRequestApprovedEmail(hydrateBookingRequest(request));
+    const payload = hydrateBookingRequest(request);
+    await sendBookingRequestApprovedEmail({
+      ...payload,
+      guest_contract_arrhes_due: request.guest_code && request.contract?.statut_paiement_arrhes !== "recu"
+        ? Number(request.contract?.arrhes_montant ?? 0)
+        : undefined,
+    });
   }
 };
 

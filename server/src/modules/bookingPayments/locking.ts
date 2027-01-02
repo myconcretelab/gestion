@@ -14,14 +14,14 @@ export const lockBookingGite = async (tx: TenantTransactionClient, giteId: strin
     return tx.gite.update({
       where: { id: giteId },
       data: { updatedAt: new Date() },
-      select: { booking_contract_required: true },
+      select: { booking_contract_required: true, booking_terms_enabled: true, booking_deposit_required: true },
     });
   }
 
   const linkedIds = await loadBookingGiteIds(tx, giteId);
   await lockGiteRows(tx, [giteId, ...linkedIds]);
   const [gite, currentIds] = await Promise.all([
-    tx.gite.findUniqueOrThrow({ where: { id: giteId }, select: { booking_contract_required: true } }),
+    tx.gite.findUniqueOrThrow({ where: { id: giteId }, select: { booking_contract_required: true, booking_terms_enabled: true, booking_deposit_required: true } }),
     loadBookingGiteIds(tx, giteId),
   ]);
   if (currentIds.some((id) => !linkedIds.includes(id))) {
@@ -79,7 +79,7 @@ export const assertNoContractOption = async (
   const option = await tx.bookingRequest.findFirst({
     where: {
       ...blockingGiteWhere(giteId),
-      status: "option",
+      OR: [{ status: "option" }, { status: "pending", guest_code: { not: null } }],
       hold_expires_at: { gt: new Date() },
       date_entree: { lt: dateSortie },
       date_sortie: { gt: dateEntree },

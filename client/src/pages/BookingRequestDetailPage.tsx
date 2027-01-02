@@ -54,7 +54,7 @@ const BookingRequestDetailPage = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [submittingAction, setSubmittingAction] = useState<"approve" | "approve-email" | "reject" | "refresh" | "option" | null>(null);
+  const [submittingAction, setSubmittingAction] = useState<"approve" | "approve-email" | "reject" | "refresh" | "option" | "deposit" | null>(null);
   const [dateEditor, setDateEditor] = useState<{ date_entree: string; date_sortie: string } | null>(null);
   const [optionDeadline, setOptionDeadline] = useState("");
   const focusContractForRequest = useRef<string | null>(null);
@@ -99,6 +99,26 @@ const BookingRequestDetailPage = () => {
 
     return () => controller.abort();
   }, [requestId]);
+
+  const recordDeposit = async (method: "check" | "transfer") => {
+    if (!request) return;
+    setSubmittingAction("deposit");
+    setError(null);
+    try {
+      const updated = await apiFetch<BookingRequest>(`/booking-requests/${request.id}/guest-deposit`, {
+        method: "POST",
+        json: { method },
+      });
+      setRequest(updated);
+      dispatchBookingRequestsChanged();
+      dispatchRecentImportsChanged();
+      setNotice("Règlement enregistré.");
+    } catch (actionError) {
+      setError(actionError instanceof Error ? actionError.message : "Le règlement n’a pas pu être enregistré.");
+    } finally {
+      setSubmittingAction(null);
+    }
+  };
 
   const approveRequest = async (email?: { recipient: string; subject: string; body: string }) => {
     if (!request) return;
@@ -369,12 +389,31 @@ const BookingRequestDetailPage = () => {
               </div>
             </div>
 
+            {request.guest_url ? (
+              <section className="booking-option-followup" aria-label="Suivi du voyageur">
+                <a href={request.guest_url} target="_blank" rel="noreferrer">Ouvrir la page du voyageur</a>
+                {request.guest_terms_version ? (
+                  <p>{request.guest_terms_accepted_at
+                    ? `Conditions du ${request.guest_terms_version} acceptées le ${new Date(request.guest_terms_accepted_at).toLocaleString("fr-FR")}`
+                    : "Acceptation des conditions attendue."}</p>
+                ) : null}
+                {request.offline_deposit_at ? <p>Arrhes enregistrées.</p> : null}
+                {Boolean(request.required_deposit_cents) && !request.offline_deposit_at &&
+                  (!request.payment || request.payment.status === "expired") && request.status === "pending" ? (
+                    <div className="actions">
+                      <span>Arrhes attendues · {formatEuro((request.required_deposit_cents ?? 0) / 100)}</span>
+                      <button type="button" disabled={Boolean(submittingAction)} onClick={() => void recordDeposit("check")}>Chèque reçu</button>
+                      <button type="button" disabled={Boolean(submittingAction)} onClick={() => void recordDeposit("transfer")}>Virement reçu</button>
+                    </div>
+                  ) : null}
+              </section>
+            ) : null}
             {request.payment ? <div className="note" role="status">
               <strong>Paiement par carte — {request.payment.purpose === "deposit" ? "arrhes" : "totalité"}</strong>
               <p>{request.payment.status === "pending"
-                ? "Paiement en cours. La réservation sera confirmée après encaissement et acceptation des conditions générales."
+                ? request.guest_url ? "Paiement en cours." : "Paiement en cours. La réservation sera confirmée après encaissement et acceptation des conditions générales."
                 : request.payment.status === "paid"
-                  ? "Paiement reçu. Réservation confirmée."
+                  ? request.status === "approved" ? "Paiement reçu. Réservation confirmée." : "Paiement reçu. Validation du séjour en attente."
                   : request.payment.status === "expired" ? "Paiement expiré ou annulé." : "Ce paiement nécessite votre vérification."}</p>
               <p>Encaissé : {formatEuro(request.payment.paid_amount_cents / 100)} · Solde initial : {formatEuro(Math.max(0, request.payment.total_cents - request.payment.paid_amount_cents) / 100)}</p>
               {request.payment.terms_accepted_at ? <p>✓ Conditions générales acceptées · {new Date(request.payment.terms_accepted_at).toLocaleString("fr-FR")}</p> : null}
@@ -404,14 +443,14 @@ const BookingRequestDetailPage = () => {
                       Préparer le contrat
                     </Link>
                   ) : null}
-                  {contract ? <Link to={`/contrats/${contract.id}`}>Voir le contrat</Link> : null}
+                  {contract ? <Link to={`/contrats/${contract.id}`}>{contract.date_envoi_email ? "Voir le contrat" : "Vérifier et modifier le contrat"}</Link> : null}
                   {contract && isOption && request.email && (!signed || (arrhesRequired && !arrhesReceived)) ? (
                     <Link className={contract.date_envoi_email ? undefined : "booking-option-followup__primary"} to={`/contrats/${contract.id}?action=email`}>
                       {contract.date_envoi_email ? "Relancer" : "Envoyer le contrat"}
                     </Link>
                   ) : null}
                   {contract && (isOption || request.status === "option_expired") ? (
-                    <Link className={signed && (!arrhesRequired || arrhesReceived) ? "booking-option-followup__primary" : undefined}
+                    <Link className={signed ? "booking-option-followup__primary" : undefined}
                       to={`/contrats/${contract.id}?action=return`}>Traiter le retour</Link>
                   ) : null}
                 </div>
@@ -424,7 +463,7 @@ const BookingRequestDetailPage = () => {
                 <strong>Dates du séjour</strong>
                 <span>{formatDate(request.date_entree)} → {formatDate(request.date_sortie)}</span>
                 <small>{request.nb_nuits} nuit{request.nb_nuits > 1 ? "s" : ""}</small>
-                {request.status === "pending" && !request.payment ? (
+                {request.status === "pending" && !request.payment && !request.guest_terms_version ? (
                   <button
                     type="button"
                     className="button-secondary booking-requests-page__date-edit-button"
@@ -487,7 +526,7 @@ const BookingRequestDetailPage = () => {
                       ))}
                     </ul>
                   ) : <p>Aucune option choisie.</p>}
-                  {request.status === "pending" && !request.payment && !optionsEditor ? (
+                  {request.status === "pending" && !request.payment && !request.guest_terms_version && !optionsEditor ? (
                     <button type="button" className="button-secondary" onClick={() => void openOptionsEditor()} disabled={editingStay || Boolean(submittingAction)}>
                       {loadingOptions ? "Chargement…" : "Modifier les options"}
                     </button>
@@ -560,7 +599,7 @@ const BookingRequestDetailPage = () => {
                   </div>
                 )}
 
-                {request.status === "pending" && !request.payment ? (
+                {request.status === "pending" && !request.payment && !request.guest_terms_version ? (
                   <label className="field booking-request-detail-page__decision-note">
                     Note de décision
                     <textarea
@@ -592,7 +631,7 @@ const BookingRequestDetailPage = () => {
               </aside>
             </div>
 
-            {request.status === "pending" && !request.payment ? (
+            {request.status === "pending" && !request.payment && !request.guest_terms_version ? (
               <div className="actions booking-request-detail-page__actions">
                 {request.contract_required ? (
                   <>
