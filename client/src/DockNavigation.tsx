@@ -21,11 +21,17 @@ function Icon({ name }: { name: IconName }) {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d={paths[name]} /></svg>;
 }
 
+const operationsSections = [
+  { id: "organisation", label: "Organisation", links: ["/menages", "/taches", "/plannings"] },
+  { id: "tarifs", label: "Rémunération et tarifs", links: ["/interventions", "/tarifs"] },
+  { id: "historique", label: "Historique", links: ["/journaux"] },
+] as const;
+
 const groups = [
   { id: "today", label: "Aujourd’hui", icon: "home", to: "/aujourdhui" },
   { id: "stays", label: "Séjours", icon: "calendar", links: ["/calendrier", "/multicalendrier", "/reservations", "/demandes"] },
   { id: "documents", label: "Documents", icon: "documents", links: ["/devis", "/contrats", "/factures"] },
-  { id: "operations", label: "Exploitation", icon: "grid", links: ["/menages", "/taches", "/plannings", "/interventions", "/tarifs", "/journaux"] },
+  { id: "operations", label: "Exploitation", icon: "grid", links: operationsSections.flatMap((section) => section.links) },
   { id: "finances", label: "Finances", icon: "wallet", links: ["/frais-professionnels", "/frais-personnels", "/statistiques", "/rapports"] },
   { id: "settings", label: "Paramètres", icon: "settings", links: ["/parametres"] },
   { id: "account", label: "Compte", icon: "user", links: ["/compte/apparence"] },
@@ -137,6 +143,14 @@ export function DockNavigation({ brand, headerActionsRef, items, settingsMenu, r
     controls.current[visible[next].id]?.focus();
   };
 
+  const renderDestination = (item: HeaderNavItem) => (
+    <Link key={item.to} to={item.to}
+      className={`nav-dock__link${item.isActive ? " nav-dock__link--active" : ""}`}
+      aria-current={item.isActive ? "page" : undefined} onClick={() => setOpen(null)}>
+      {renderLabel(item)}
+    </Link>
+  );
+
   const renderSettingsLinks = (links: SettingsMenuItem[], prefix: string, depth = 0): ReactNode =>
     links.map((item, index) => {
       const className = `nav-dock__link${item.isActive ? " nav-dock__link--active" : ""}`;
@@ -222,11 +236,15 @@ export function DockNavigation({ brand, headerActionsRef, items, settingsMenu, r
         {selected.id === "account" && userName ? <div className="nav-dock__profile"><strong>{userName}</strong>{userTitle ? <span>{userTitle}</span> : null}</div> : null}
         <div className="nav-dock__links">
           {inSettings ? renderSettingsLinks(settingsMenu, "nav-dock-settings")
-            : selected.destinations.map((item) => <Link key={item.to} to={item.to}
-            className={`nav-dock__link${item.isActive ? " nav-dock__link--active" : ""}`}
-            aria-current={item.isActive ? "page" : undefined} onClick={() => setOpen(null)}>
-            {renderLabel(item)}
-          </Link>)}
+            : selected.id === "operations" ? operationsSections.map((section) => {
+              const destinations = selected.destinations.filter((item) => section.links.some((path) => path === item.to));
+              if (!destinations.length) return null;
+              const headingId = `nav-dock-operations-${section.id}`;
+              return <div key={section.id} className="nav-dock__section" role="group" aria-labelledby={headingId}>
+                <p id={headingId} className="nav-dock__section-title">{section.label}</p>
+                <div className="nav-dock__links">{destinations.map(renderDestination)}</div>
+              </div>;
+            }) : selected.destinations.map(renderDestination)}
         </div>
         {selected.id === "account" && (!canWrite || !canViewAmounts || canLogout) ? <div className="nav-dock__footer">
           {!canWrite ? <span className="nav-dock__access">Lecture seule</span> : null}
